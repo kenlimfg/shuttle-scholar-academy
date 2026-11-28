@@ -2,6 +2,8 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 
+import { DataMode } from '../../accounts/data-access/auth.models';
+
 export interface Lesson {
   readonly id: string;
   readonly title: string;
@@ -12,7 +14,7 @@ export interface Lesson {
 }
 
 export interface LessonListResponse {
-  readonly data_mode: 'sample';
+  readonly data_mode: DataMode;
   readonly business_timezone: string;
   readonly lessons: readonly Lesson[];
 }

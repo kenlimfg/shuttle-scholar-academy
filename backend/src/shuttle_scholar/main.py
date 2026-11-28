@@ -1,10 +1,25 @@
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import RequestResponseEndpoint
 
+from shuttle_scholar.auth.api import router as authentication_router
+from shuttle_scholar.auth.domain import (
+    AccountAlreadyExists,
+    AuthenticationError,
+    AuthenticationRequired,
+    InvalidCredentials,
+    LoginThrottled,
+    PermissionDenied,
+    SetupAlreadyComplete,
+)
+from shuttle_scholar.config import Settings
+from shuttle_scholar.persistence.database import Database
 from shuttle_scholar.scheduling.api import router as scheduling_router
 
 
@@ -17,9 +32,65 @@ def default_frontend_directory() -> Path:
     return repository_directory / "frontend" / "dist" / "shuttle-scholar-academy" / "browser"
 
 
-def create_app(static_directory: Path | None = None) -> FastAPI:
-    application = FastAPI(title="Shuttle Scholar Academy", version="0.1.0")
+def create_app(static_directory: Path | None = None, settings: Settings | None = None) -> FastAPI:
+    app_settings = settings if settings is not None else Settings.from_environment()
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        database = Database(app_settings.database_path)
+        try:
+            database.initialize()
+            application.state.database = database
+            yield
+        finally:
+            database.close()
+
+    application = FastAPI(title="Shuttle Scholar Academy", version="0.1.0", lifespan=lifespan)
+    application.state.settings = app_settings
     application.include_router(scheduling_router, prefix="/api/v1")
+    application.include_router(authentication_router, prefix="/api/v1")
+
+    @application.middleware("http")
+    async def protect_api_requests(
+        request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        if not request.url.path.startswith("/api/"):
+            return await call_next(request)
+        origin = request.headers.get("origin")
+        expected_origin = f"{request.url.scheme}://{request.headers.get('host', '')}"
+        allowed_origins = {
+            expected_origin.casefold(),
+            *(value.casefold() for value in app_settings.trusted_origins),
+        }
+        if (
+            request.method not in {"GET", "HEAD", "OPTIONS"}
+            and origin is not None
+            and origin.rstrip("/").casefold() not in allowed_origins
+        ):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Requests must come from this application's origin."},
+                headers={"Cache-Control": "no-store"},
+            )
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @application.exception_handler(AuthenticationError)
+    async def authentication_error(request: Request, error: AuthenticationError) -> JSONResponse:
+        status_codes: dict[type[AuthenticationError], int] = {
+            AuthenticationRequired: 401,
+            InvalidCredentials: 401,
+            PermissionDenied: 403,
+            SetupAlreadyComplete: 409,
+            AccountAlreadyExists: 409,
+            LoginThrottled: 429,
+        }
+        return JSONResponse(
+            status_code=status_codes.get(type(error), 500),
+            content={"detail": str(error)},
+            headers={"Retry-After": "900"} if isinstance(error, LoginThrottled) else None,
+        )
 
     @application.get("/api/v1/health", tags=["health"])
     def health() -> dict[str, str]:

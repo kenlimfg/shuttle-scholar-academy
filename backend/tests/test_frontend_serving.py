@@ -4,7 +4,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from shuttle_scholar.config import Settings
 from shuttle_scholar.main import create_app
+from tests.support import bootstrap_owner
 
 INDEX_HTML = '<html><body><app-root></app-root><script src="main-123.js"></script></body></html>'
 SCRIPT = 'console.log("compiled frontend fixture");'
@@ -21,8 +23,12 @@ def frontend_directory(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def client(frontend_directory: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_directory=frontend_directory)) as test_client:
+def client(frontend_directory: Path, settings: Settings) -> Iterator[TestClient]:
+    with TestClient(
+        create_app(static_directory=frontend_directory, settings=settings),
+        base_url="http://127.0.0.1",
+        client=("127.0.0.1", 50000),
+    ) as test_client:
         yield test_client
 
 
@@ -48,6 +54,7 @@ def test_serves_compiled_javascript(client: TestClient) -> None:
 
 
 def test_static_mount_does_not_hide_api_routes(client: TestClient) -> None:
+    bootstrap_owner(client)
     response = client.get("/api/v1/lessons")
 
     assert response.status_code == 200
@@ -82,8 +89,12 @@ def test_cannot_serve_files_outside_frontend_directory(client: TestClient, route
     assert "Do not expose this file." not in response.text
 
 
-def test_missing_frontend_build_returns_actionable_error(tmp_path: Path) -> None:
-    with TestClient(create_app(static_directory=tmp_path / "unbuilt")) as test_client:
+def test_missing_frontend_build_returns_actionable_error(
+    tmp_path: Path, settings: Settings
+) -> None:
+    with TestClient(
+        create_app(static_directory=tmp_path / "unbuilt", settings=settings)
+    ) as test_client:
         response = test_client.get("/")
 
     assert response.status_code == 503
@@ -91,10 +102,10 @@ def test_missing_frontend_build_returns_actionable_error(tmp_path: Path) -> None
 
 
 def test_environment_can_select_frontend_directory(
-    frontend_directory: Path, monkeypatch: pytest.MonkeyPatch
+    frontend_directory: Path, monkeypatch: pytest.MonkeyPatch, settings: Settings
 ) -> None:
     monkeypatch.setenv("SHUTTLE_FRONTEND_DIST", str(frontend_directory))
-    with TestClient(create_app()) as test_client:
+    with TestClient(create_app(settings=settings)) as test_client:
         response = test_client.get("/")
 
     assert response.status_code == 200

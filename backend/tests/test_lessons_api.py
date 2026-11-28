@@ -1,13 +1,12 @@
-from pathlib import Path
-
 from fastapi.testclient import TestClient
 
-from shuttle_scholar.main import create_app
+from shuttle_scholar.auth.api import SessionResponse
 
 
-def test_lists_explicit_sample_data_with_utc_times(tmp_path: Path) -> None:
-    with TestClient(create_app(static_directory=tmp_path / "unbuilt")) as client:
-        response = client.get("/api/v1/lessons")
+def test_lists_explicit_sample_data_with_utc_times(
+    client: TestClient, owner: SessionResponse
+) -> None:
+    response = client.get("/api/v1/lessons")
 
     assert response.status_code == 200
     assert response.json() == {
@@ -26,9 +25,12 @@ def test_lists_explicit_sample_data_with_utc_times(tmp_path: Path) -> None:
     }
 
 
-def test_health_works_without_a_frontend_build(tmp_path: Path) -> None:
-    with TestClient(create_app(static_directory=tmp_path / "unbuilt")) as client:
-        response = client.get("/api/v1/health")
+def test_health_works_without_a_frontend_build(client: TestClient) -> None:
+    response = client.get("/api/v1/health")
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_lessons_require_a_session(client: TestClient) -> None:
+    assert client.get("/api/v1/lessons").status_code == 401

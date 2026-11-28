@@ -1,0 +1,113 @@
+.account-card {
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+h1 {
+  margin: 0;
+  color: var(--green);
+  font-size: 1.8rem;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  font-weight: 650;
+}
+.section-copy {
+  margin: 0.85rem 0 1.75rem;
+  color: var(--text-secondary);
+  font-size: 1rem;
+  line-height: 1.65;
+}
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 1.2rem;
+}
+.field label {
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.field input,
+.field select {
+  width: 100%;
+  min-height: 2.9rem;
+  border: 1px solid #c6d0c1;
+  border-radius: 0.5rem;
+  background: white;
+  padding: 0.7rem 0.8rem;
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+.field input[aria-invalid='true'] {
+  border-color: #a33f36;
+}
+.field-help {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.primary-button,
+.secondary-button {
+  min-height: 2.9rem;
+  padding: 0.7rem 1.2rem;
+  border: 1px solid var(--green);
+  border-radius: 0.5rem;
+  background: var(--green);
+  color: white;
+  font-size: 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.primary-button:hover {
+  background: #285548;
+}
+.secondary-button {
+  background: white;
+  color: var(--green);
+}
+.primary-button:disabled,
+.secondary-button:disabled,
+fieldset:disabled .primary-button {
+  cursor: wait;
+  opacity: 0.65;
+}
+.full-width {
+  width: 100%;
+}
+.text-button {
+  display: block;
+  min-height: 2.75rem;
+  margin: 1rem auto 0;
+  padding: 0.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--green);
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.form-message {
+  margin: 0 0 1.2rem;
+  padding: 0.9rem 1rem;
+  border-radius: 0.5rem;
+  background: #eef3e8;
+  color: var(--green);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.error-message {
+  background: #fff1ed;
+  color: #8a302a;
+}

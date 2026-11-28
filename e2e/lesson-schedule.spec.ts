@@ -8,6 +8,12 @@ import {
   type Route,
 } from '@playwright/test';
 
+import { signIn } from './helpers/accounts.js';
+
+test.beforeEach(async ({ page }: Pick<PlaywrightTestArgs, 'page'>): Promise<void> => {
+  await signIn(page);
+});
+
 interface LessonResponse {
   readonly id: string;
   readonly title: string;

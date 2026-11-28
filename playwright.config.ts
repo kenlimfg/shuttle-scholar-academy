@@ -1,6 +1,9 @@
 import { defineConfig } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { resolve } from 'node:path';
 
 const baseURL: string = 'http://127.0.0.1:8765';
+const dataDirectory: string = resolve('.cache', 'e2e', randomUUID());
 
 export default defineConfig({
   testDir: './e2e',
@@ -17,11 +20,19 @@ export default defineConfig({
   },
   projects: [
     {
+      name: 'account-setup',
+      testMatch: /auth\.setup\.ts/,
+    },
+    {
       name: 'desktop-chromium',
+      testMatch: /.*\.spec\.ts/,
+      dependencies: ['account-setup'],
       use: { viewport: { width: 1280, height: 900 } },
     },
     {
       name: 'mobile-chromium',
+      testMatch: /.*\.spec\.ts/,
+      dependencies: ['account-setup'],
       use: {
         viewport: { width: 390, height: 844 },
         isMobile: true,
@@ -34,5 +45,6 @@ export default defineConfig({
     url: `${baseURL}/api/v1/health`,
     reuseExistingServer: false,
     timeout: 60_000,
+    env: { SHUTTLE_DATA_DIR: dataDirectory, SHUTTLE_DATA_MODE: 'sample' },
   },
 });

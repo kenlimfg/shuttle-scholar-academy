@@ -7,11 +7,13 @@ import {
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { DataMode } from '../../../accounts/data-access/auth.models';
+
 import { LessonListResponse } from '../../data-access/lesson-api';
 import { LessonSchedule } from './lesson-schedule';
 
 const sampleResponse: LessonListResponse = {
-  data_mode: 'sample',
+  data_mode: DataMode.Sample,
   business_timezone: 'Asia/Singapore',
   lessons: [
     {
