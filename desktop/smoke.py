@@ -195,6 +195,8 @@ class FrozenApplication:
             )
         else:
             environment["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
+        # Exercise bundled timezone data even when the host provides its own database.
+        environment["PYTHONTZPATH"] = ""
         return environment
 
 
@@ -227,6 +229,55 @@ def check_lesson(client: ApplicationClient, expected_title: str) -> None:
         raise AssertionError("The persisted sample lesson did not match the expected record.")
 
 
+def check_monthly_draft(client: ApplicationClient, csrf_token: str) -> dict[str, object]:
+    class_type = client.request_json(
+        "/api/v1/class-types",
+        "POST",
+        {"name": "Packaged group", "fee_unit": "lesson", "fee_scope": "student"},
+        csrf_token,
+        expected_status=201,
+    )
+    slot = client.request_json(
+        "/api/v1/recurring-slots",
+        "POST",
+        {
+            "name": "Packaged Monday class",
+            "class_type_id": required_string(class_type, "id"),
+            "weekday": 1,
+            "start_time": "19:00",
+            "duration_minutes": 60,
+        },
+        csrf_token,
+        expected_status=201,
+    )
+    client.request_json(
+        "/api/v1/students",
+        "POST",
+        {
+            "name": "Packaged sample student",
+            "recurring_slot_ids": [required_string(slot, "id")],
+        },
+        csrf_token,
+        expected_status=201,
+    )
+    plan = client.request_json(
+        "/api/v1/monthly-plans/2026-12/generate", "POST", {"version": None}, csrf_token
+    )
+    lessons = plan.get("lessons")
+    if not isinstance(lessons, list) or len(lessons) != 4:
+        raise AssertionError("The packaged draft must contain four December Mondays.")
+    first = lessons[0]
+    if (
+        not isinstance(first, dict)
+        or first.get("starts_at") != "2026-12-07T11:00:00Z"
+        or first.get("participant_count") != 1
+        or first.get("venue_name") is not None
+        or first.get("fee_amount_minor") is not None
+    ):
+        raise AssertionError("Packaged planning lost its timezone, enrolment, or unset defaults.")
+    return plan
+
+
 def verify_package(executable: Path, workspace: Path) -> None:
     data_directory = workspace / "business-data"
     password = secrets.token_urlsafe(24)
@@ -247,6 +298,8 @@ def verify_package(executable: Path, workspace: Path) -> None:
         client.request_json("/api/v1/auth/bootstrap", "POST", account, expected_status=201)
         session = client.request_json("/api/v1/auth/session")
         csrf_token = required_string(session, "csrf_token")
+        check_lesson(client, "Adult group")
+        draft = check_monthly_draft(client, csrf_token)
         check_lesson(client, "Adult group")
         client.request_json("/api/v1/auth/logout", "POST", expected_status=403)
         client.request_json(
@@ -276,6 +329,8 @@ def verify_package(executable: Path, workspace: Path) -> None:
             "/api/v1/auth/login", "POST", {"email": account["email"], "password": password}
         )
         check_lesson(client, "Persisted desktop lesson")
+        if client.request_json("/api/v1/monthly-plans/2026-12") != draft:
+            raise AssertionError("Restarting changed the saved monthly draft.")
         session = client.request_json("/api/v1/auth/session")
         client.request_json(
             "/api/v1/auth/logout",
@@ -305,7 +360,7 @@ def main() -> int:
             if log_file.is_file():
                 print(log_file.read_text(encoding="utf-8")[-8000:], file=sys.stderr)
             raise
-    print("Packaged frontend, accounts, persistence, CSRF, and clean shutdown verified.")
+    print("Packaged assets, accounts, planning, persistence, CSRF, and shutdown verified.")
     return 0
 
 

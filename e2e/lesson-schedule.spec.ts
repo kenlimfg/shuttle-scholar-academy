@@ -76,7 +76,10 @@ test('serves the production application and displays the API lesson in Singapore
   expect(lessonsResponse.status()).toBe(200);
   expect(lessonsResponse.headers()['content-type']).toContain('application/json');
   const listing: unknown = await lessonsResponse.json();
-  expect(listing).toEqual(expectedListing);
+  expect(listing).toEqual({
+    ...expectedListing,
+    lessons: expect.arrayContaining([expectedLesson]),
+  });
 
   await expect(page.getByRole('heading', { name: 'Lesson schedule', exact: true })).toBeVisible();
   await expect(page.getByText('Sample data', { exact: true })).toBeVisible();

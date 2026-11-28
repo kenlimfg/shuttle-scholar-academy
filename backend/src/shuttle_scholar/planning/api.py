@@ -1,0 +1,58 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path
+
+from shuttle_scholar.auth.dependencies import CurrentIdentity, DatabaseSession
+from shuttle_scholar.planning.schemas import (
+    ClosuresRequest,
+    GenerateRequest,
+    MonthlyPlanResponse,
+    SelectionsRequest,
+    VersionRequest,
+)
+from shuttle_scholar.planning.service import MonthlyPlanningService
+
+router = APIRouter(prefix="/monthly-plans", tags=["monthly planning"])
+MonthPath = Annotated[str, Path(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")]
+
+
+def get_planning_service(
+    session: DatabaseSession, identity: CurrentIdentity
+) -> MonthlyPlanningService:
+    return MonthlyPlanningService(session, identity)
+
+
+PlanningService = Annotated[MonthlyPlanningService, Depends(get_planning_service)]
+
+
+@router.get("/{month}")
+def read_plan(month: MonthPath, service: PlanningService) -> MonthlyPlanResponse:
+    return service.read(month)
+
+
+@router.post("/{month}/generate")
+def generate_plan(
+    month: MonthPath, body: GenerateRequest, service: PlanningService
+) -> MonthlyPlanResponse:
+    return service.generate(month, body.version)
+
+
+@router.put("/{month}/selections")
+def select_dates(
+    month: MonthPath, body: SelectionsRequest, service: PlanningService
+) -> MonthlyPlanResponse:
+    return service.select_dates(month, body)
+
+
+@router.put("/{month}/closures")
+def close_dates(
+    month: MonthPath, body: ClosuresRequest, service: PlanningService
+) -> MonthlyPlanResponse:
+    return service.close_dates(month, body)
+
+
+@router.post("/{month}/confirm")
+def confirm_plan(
+    month: MonthPath, body: VersionRequest, service: PlanningService
+) -> MonthlyPlanResponse:
+    return service.confirm(month, body.version)

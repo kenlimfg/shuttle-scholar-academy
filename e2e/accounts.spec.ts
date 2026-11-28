@@ -64,6 +64,7 @@ test('an owner can add a coach who cannot administer accounts', async ({
   await expect(page.getByRole('button', { name: 'Students', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Resources', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Regular classes', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Monthly planning', exact: true })).toHaveCount(0);
   const collections: readonly CatalogCollection[] = Object.values(CatalogCollection);
   const catalogResponses: APIResponse[] = await Promise.all(
     collections.map((collection: CatalogCollection): Promise<APIResponse> =>
@@ -84,4 +85,14 @@ test('an owner can add a coach who cannot administer accounts', async ({
     },
   });
   expect(forbiddenCreate.status()).toBe(403);
+  const forbiddenPlan: APIResponse = await page.request.get('/api/v1/monthly-plans/2098-01');
+  expect(forbiddenPlan.status()).toBe(403);
+  const forbiddenGeneration: APIResponse = await page.request.post(
+    '/api/v1/monthly-plans/2098-01/generate',
+    {
+      headers: { 'X-CSRF-Token': csrfToken },
+      data: { version: null },
+    },
+  );
+  expect(forbiddenGeneration.status()).toBe(403);
 });

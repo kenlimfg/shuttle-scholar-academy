@@ -73,7 +73,7 @@
               <path d="M15.5 8.5c0 4-5.5 8-5.5 8s-5.5-4-5.5-8a5.5 5.5 0 0 1 11 0Z" />
               <circle cx="10" cy="8.5" r="1.75" />
             </svg>
-            {{ lesson.venue_name }}
+            {{ lesson.venue_name ?? 'Venue not set' }}
           </p>
         </div>
         <p class="participant-count">

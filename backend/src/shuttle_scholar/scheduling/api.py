@@ -17,7 +17,7 @@ class LessonResponse(BaseModel):
     title: str
     starts_at: datetime
     ends_at: datetime
-    venue_name: str
+    venue_name: str | None
     participant_count: int
 
 

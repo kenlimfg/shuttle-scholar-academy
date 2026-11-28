@@ -1,0 +1,41 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
+
+import { ClosureRequest, MonthlyPlan, StudentSelection } from './monthly-plan.models';
+
+@Injectable({ providedIn: 'root' })
+export class MonthlyPlanApi {
+  private readonly http: HttpClient = inject(HttpClient);
+
+  get(month: string): Observable<MonthlyPlan> {
+    return this.http.get<MonthlyPlan>(this.endpoint(month));
+  }
+
+  generate(month: string, version: number | null): Observable<MonthlyPlan> {
+    return this.http.post<MonthlyPlan>(`${this.endpoint(month)}/generate`, { version });
+  }
+
+  saveSelections(
+    month: string,
+    version: number,
+    selections: readonly StudentSelection[],
+  ): Observable<MonthlyPlan> {
+    return this.http.put<MonthlyPlan>(`${this.endpoint(month)}/selections`, {
+      version,
+      selections,
+    });
+  }
+
+  updateClosures(month: string, request: ClosureRequest): Observable<MonthlyPlan> {
+    return this.http.put<MonthlyPlan>(`${this.endpoint(month)}/closures`, request);
+  }
+
+  confirm(month: string, version: number): Observable<MonthlyPlan> {
+    return this.http.post<MonthlyPlan>(`${this.endpoint(month)}/confirm`, { version });
+  }
+
+  private endpoint(month: string): string {
+    return `/api/v1/monthly-plans/${encodeURIComponent(month)}`;
+  }
+}

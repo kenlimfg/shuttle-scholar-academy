@@ -1,0 +1,262 @@
+<header class="page-heading">
+  <div>
+    <h1>Monthly planning</h1>
+    <p class="page-copy">
+      Prepare the month's regular lessons, review each student's dates, then confirm the schedule.
+    </p>
+  </div>
+  <div class="field month-field">
+    <label for="planning-month">Month</label>
+    <input
+      id="planning-month"
+      type="month"
+      [value]="selectedMonth()"
+      [disabled]="busy() || hasChanges()"
+      (change)="changeMonth($event)"
+    />
+  </div>
+</header>
+
+@if (error(); as message) {
+<div class="form-message error-message" role="alert">
+  <p>{{ message }}</p>
+  @if (stale()) {
+  <p>Reloading replaces your unsaved student selections with the latest saved month.</p>
+  <button class="secondary-button" type="button" [disabled]="busy()" (click)="loadMonth()">
+    Reload latest
+  </button>
+  }
+</div>
+} @if (notice(); as message) {
+<p class="form-message" role="status">{{ message }}</p>
+} @if (saving()) {
+<p class="field-help" role="status">Saving the month…</p>
+} @if (status() === loadStatus.Loading) {
+<div class="state-panel" role="status">Loading the month…</div>
+} @else if (status() === loadStatus.Error) {
+<div class="state-panel">
+  <p>The month could not be loaded.</p>
+  <button class="secondary-button" type="button" (click)="loadMonth()">Retry</button>
+</div>
+} @else if (status() === loadStatus.Unprepared) {
+<section class="state-panel">
+  <h2>Month not prepared</h2>
+  <p>
+    Build a draft from the current regular classes and each student's usual classes. You can review
+    dates before confirming.
+  </p>
+  <button class="primary-button" type="button" [disabled]="busy()" (click)="prepare()">
+    Prepare draft
+  </button>
+</section>
+} @else if (plan(); as currentPlan) {
+<section class="plan-summary" aria-label="Month status">
+  <div>
+    <span class="plan-badge"
+      >{{ currentPlan.status === planStatus.Confirmed ? 'Confirmed' : 'Draft' }}</span
+    >
+    <p class="field-help">Times shown in {{ timeZoneLabel() }}.</p>
+  </div>
+  <button
+    class="secondary-button"
+    type="button"
+    [disabled]="!canEdit() || hasChanges()"
+    (click)="rebuild()"
+  >
+    Rebuild from current defaults
+  </button>
+</section>
+
+@if (currentPlan.status === planStatus.Confirmed) {
+<p class="form-message">
+  This month is confirmed. Its lesson dates, student selections and pricing snapshots are frozen. No
+  charges were created.
+</p>
+} @else {
+<p class="field-help planning-help">
+  Changes to students or regular classes appear here only after rebuilding. Review any new lesson
+  dates after a rebuild.
+</p>
+<form class="closure-panel" [formGroup]="closureForm" aria-label="Class closures">
+  <fieldset [disabled]="!canEdit() || hasChanges()">
+    <legend>Close or reopen class dates</legend>
+    <p class="field-help">
+      Close a holiday or another date range. Reopening keeps individual student exclusions.
+    </p>
+    <div class="closure-fields">
+      <div class="field">
+        <label for="closure-start">Start date</label>
+        <input
+          id="closure-start"
+          type="date"
+          formControlName="start_date"
+          [min]="monthStart()"
+          [max]="monthEnd()"
+        />
+      </div>
+      <div class="field">
+        <label for="closure-end">End date</label>
+        <input
+          id="closure-end"
+          type="date"
+          formControlName="end_date"
+          [min]="monthStart()"
+          [max]="monthEnd()"
+        />
+      </div>
+      <div class="field">
+        <label for="closure-class">Class</label>
+        <select id="closure-class" formControlName="recurring_slot_id">
+          <option value="">All classes</option>
+          @for (option of classOptions(); track option.id) {
+          <option [value]="option.id">{{ option.name }}</option>
+          }
+        </select>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="secondary-button" type="button" (click)="changeClosures(true)">
+        Close dates
+      </button>
+      <button class="secondary-button" type="button" (click)="changeClosures(false)">
+        Reopen dates
+      </button>
+    </div>
+  </fieldset>
+</form>
+}
+
+<section class="lesson-section" aria-label="Planned lessons">
+  <div class="lesson-toolbar">
+    <h2>Lesson dates</h2>
+    <label class="checkbox-label">
+      <input
+        type="checkbox"
+        [checked]="showInactive()"
+        [disabled]="busy()"
+        (change)="showInactive.set(!showInactive())"
+      />
+      Show inactive lessons @if (inactiveCount() > 0) {
+      <span class="count">({{ inactiveCount() }})</span> }
+    </label>
+  </div>
+  @if (hasChanges()) {
+  <div class="selection-actions" aria-label="Unsaved selections">
+    <p>
+      Student date changes are not saved yet. Save or discard them before changing months, closing
+      dates or confirming.
+    </p>
+    <div class="form-actions">
+      <button
+        class="primary-button"
+        type="button"
+        [disabled]="!canEdit()"
+        (click)="saveSelections()"
+      >
+        Save selections
+      </button>
+      <button
+        class="secondary-button"
+        type="button"
+        [disabled]="busy()"
+        (click)="discardSelections()"
+      >
+        Discard selection changes
+      </button>
+    </div>
+  </div>
+  }
+  <div class="lesson-list">
+    @for (view of lessons(); track view.lesson.id) {
+    <article
+      class="lesson-card"
+      [class.inactive]="!view.lesson.source_active"
+      [attr.data-lesson-id]="view.lesson.id"
+      [attr.aria-label]="view.lesson.title + ' — ' + view.lesson.local_date"
+    >
+      <div class="lesson-heading">
+        <div>
+          <p class="lesson-date">{{ view.dateLabel }}</p>
+          <h3>{{ view.lesson.title }}</h3>
+          <p class="lesson-time">
+            <time [attr.datetime]="view.lesson.starts_at">{{ view.startTime }}</time> –
+            <time [attr.datetime]="view.lesson.ends_at">{{ view.endTime }}</time>
+          </p>
+        </div>
+        <div class="lesson-badges">
+          @if (!view.lesson.source_active) { <span class="inactive-badge">Inactive class</span> }
+          @if (view.lesson.is_closed) { <span class="inactive-badge">Closed</span> } @if
+          (view.hasUnsavedSelections) { <span class="plan-badge">Unsaved selections</span> }
+        </div>
+      </div>
+      <p class="lesson-detail">
+        {{ view.lesson.venue_name ?? 'Venue not set' }} · {{ view.lesson.class_type_name }}
+      </p>
+      <p class="lesson-detail">{{ view.feeLabel }}</p>
+      <p class="lesson-detail capacity">
+        {{ view.lesson.players_per_court === null ? 'Court capacity not set' :
+        view.lesson.players_per_court + ' players per court' }} · {{ view.lesson.players_per_coach
+        === null ? 'Coach capacity not set' : view.lesson.players_per_coach + ' players per coach'
+        }}
+      </p>
+      <div class="participants-heading">
+        <h4>Student dates</h4>
+        <span
+          >{{ view.includedCount }} included{{ view.hasUnsavedSelections ? ' (unsaved)' : ''
+          }}</span
+        >
+      </div>
+      @if (view.lesson.participants.length === 0) {
+      <p class="field-help">No students are enrolled in this class.</p>
+      } @else {
+      <ul class="participants">
+        @for (participant of view.lesson.participants; track participant.id) {
+        <li>
+          <label class="checkbox-label" [for]="'participant-' + participant.id">
+            <input
+              [id]="'participant-' + participant.id"
+              type="checkbox"
+              [checked]="selectionIncluded(participant)"
+              [disabled]="!canEdit() || !view.lesson.source_active || !participant.source_active"
+              [attr.aria-describedby]="'participant-status-' + participant.id"
+              (change)="changeSelection(view.lesson, participant, $event)"
+            />
+            {{ participant.student_name }}
+          </label>
+          <span class="participant-state" [id]="'participant-status-' + participant.id"
+            >{{ participantState(view.lesson, participant) }}</span
+          >
+        </li>
+        }
+      </ul>
+      }
+    </article>
+    } @empty {
+    <div class="state-panel">
+      No active lesson dates in this month. @if (currentPlan.status === planStatus.Draft) { Check
+      the regular classes and enrolled students, then rebuild the draft. }
+    </div>
+    }
+  </div>
+</section>
+
+@if (currentPlan.status === planStatus.Draft) {
+<section class="confirmation-panel" aria-label="Confirm monthly plan">
+  <div>
+    <h2>Ready for the month?</h2>
+    <p>
+      Confirming publishes active, open lessons to the schedule and freezes this draft's dates,
+      selections and pricing snapshots. You cannot rebuild or edit this draft after confirming. No
+      charges are created.
+    </p>
+  </div>
+  <button
+    class="primary-button"
+    type="button"
+    [disabled]="!canEdit() || hasChanges()"
+    (click)="confirm()"
+  >
+    Confirm month
+  </button>
+</section>
+} }

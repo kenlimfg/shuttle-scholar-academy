@@ -1,10 +1,11 @@
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from shuttle_scholar.config import DataMode
-from shuttle_scholar.persistence.models import BusinessRecord, LessonRecord
+from shuttle_scholar.persistence.models import BusinessRecord, LessonRecord, MonthlyPlanRecord
+from shuttle_scholar.planning.domain import PlanStatus
 from shuttle_scholar.scheduling.domain import Lesson
 
 
@@ -21,7 +22,22 @@ def list_lessons(session: Session, business_id: str, data_mode: DataMode) -> Les
         raise ValueError("The authenticated business does not exist.")
     records = session.scalars(
         select(LessonRecord)
+        .outerjoin(
+            MonthlyPlanRecord,
+            (MonthlyPlanRecord.id == LessonRecord.monthly_plan_id)
+            & (MonthlyPlanRecord.business_id == LessonRecord.business_id),
+        )
         .where(LessonRecord.business_id == business_id)
+        .where(
+            or_(
+                LessonRecord.monthly_plan_id.is_(None),
+                and_(
+                    MonthlyPlanRecord.status == PlanStatus.CONFIRMED.value,
+                    LessonRecord.source_active.is_(True),
+                    LessonRecord.is_closed.is_(False),
+                ),
+            )
+        )
         .order_by(LessonRecord.starts_at, LessonRecord.id)
     )
     return LessonListing(

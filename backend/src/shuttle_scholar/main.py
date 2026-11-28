@@ -22,6 +22,8 @@ from shuttle_scholar.config import Settings
 from shuttle_scholar.management.api import router as management_router
 from shuttle_scholar.management.domain import CatalogConflict, CatalogNotFound, StaleCatalogVersion
 from shuttle_scholar.persistence.database import Database
+from shuttle_scholar.planning.api import router as planning_router
+from shuttle_scholar.planning.domain import PlanningValidationError
 from shuttle_scholar.scheduling.api import router as scheduling_router
 
 
@@ -52,6 +54,13 @@ def create_app(static_directory: Path | None = None, settings: Settings | None =
     application.include_router(scheduling_router, prefix="/api/v1")
     application.include_router(authentication_router, prefix="/api/v1")
     application.include_router(management_router, prefix="/api/v1")
+    application.include_router(planning_router, prefix="/api/v1")
+
+    @application.exception_handler(PlanningValidationError)
+    async def planning_validation_error(
+        request: Request, error: PlanningValidationError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"detail": str(error)})
 
     @application.exception_handler(CatalogNotFound)
     async def catalog_not_found(request: Request, error: CatalogNotFound) -> JSONResponse:

@@ -11,7 +11,7 @@ Rates use integer minor units. Unset rates remain distinct from zero. Class type
 - Migration checks create the actual P02 schema, retain an existing account and lesson across two upgrades, and verify catalog/membership persistence after application restart.
 - Prettier, application/spec TypeScript, and Playwright/tool TypeScript checks passed. **46 frontend tests passed**, including conflict drafts, unset/zero money, retained inactive memberships, superseded list requests, and failed-list retry.
 - The Angular production build passed. **19 browser tests passed** on desktop/mobile layouts, covering all six catalog collections, stale-edit recovery, archive dependencies, unset/zero rates, account permissions, and production assets. Total application tests: **154**.
-- Native P04 package CI has not run yet. P03's manual macOS acceptance and P12/P13 lifecycle checks remain open.
+- [Application CI](https://github.com/kenlimfg/shuttle-scholar-academy/actions/runs/46151033371) passed at `f7e9c0b`. [Native package CI](https://github.com/kenlimfg/shuttle-scholar-academy/actions/runs/46151033489) passed on Windows x64, Mac ARM64, and Mac x64, including 15 desktop tests per platform, production/native builds, and frozen smoke checks. [PR #5](https://github.com/kenlimfg/shuttle-scholar-academy/pull/5) merged as `71f2fba`. P03's manual macOS acceptance and P12/P13 lifecycle checks remain open.
 
 ## Review comments and dispositions
 

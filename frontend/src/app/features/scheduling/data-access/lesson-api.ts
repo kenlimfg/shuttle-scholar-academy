@@ -9,7 +9,7 @@ export interface Lesson {
   readonly title: string;
   readonly starts_at: string;
   readonly ends_at: string;
-  readonly venue_name: string;
+  readonly venue_name: string | null;
   readonly participant_count: number;
 }
 

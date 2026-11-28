@@ -17,6 +17,7 @@ analysis = Analysis(
         (str(migrations_directory), "shuttle_scholar/migrations"),
     ],
     hiddenimports=[
+        "tzdata",
         "sqlalchemy.dialects.sqlite",
         "uvicorn.loops.asyncio",
         "uvicorn.protocols.http.h11_impl",
