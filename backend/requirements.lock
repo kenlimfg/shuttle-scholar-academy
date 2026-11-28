@@ -1,5 +1,6 @@
 # Resolved with Python 3.14.6. Install with -c backend/requirements.lock -e "backend[dev]".
 alembic==1.20.1
+altgraph==0.17.5
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
@@ -18,6 +19,7 @@ httpx==0.29.0
 idna==3.20
 iniconfig==2.3.1
 librt==0.17.0
+macholib==1.16.4 ; sys_platform == "darwin"
 Mako==1.4.3
 MarkupSafe==3.0.4
 mypy==1.20.2
@@ -25,6 +27,7 @@ mypy_extensions==1.2.0
 opentelemetry-api==1.45.2
 packaging==26.4
 pathspec==1.1.1
+pefile==2024.8.26 ; sys_platform == "win32"
 platformdirs==4.14.9
 pluggy==1.7.0
 pwdlib==0.4.2
@@ -32,8 +35,12 @@ pycparser==3.12
 pydantic==2.14.4
 pydantic_core==2.50.5
 Pygments==2.21.0
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.10
 pytest==9.2.0
+pywin32-ctypes==0.2.3 ; sys_platform == "win32"
 ruff==0.17.6
+setuptools==84.2.1
 SQLAlchemy==2.1.9
 starlette==1.10.0
 typing-inspection==0.4.5

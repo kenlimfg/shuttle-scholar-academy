@@ -16,7 +16,7 @@ python -m desktop.build
 
 Run Python commands with the project's activated virtual environment. Packaging requires the project's PyInstaller dependency and a Python installation with Tcl/Tk. Build on the target operating system and architecture. Output is under `desktop/dist`: a `ShuttleScholar` directory on Windows and a `ShuttleScholar.app` bundle on macOS. Keep the entire output application together.
 
-The manually triggered [native packaging workflow](../.github/workflows/desktop.yml) defines Windows x64, macOS ARM64, and macOS x64 builds. Its checks and downloadable archives are available only after a successful run; the workflow has not yet been executed for P03.
+The [native packaging workflow](../.github/workflows/desktop.yml) runs for pull requests that change application or packaging inputs and can also be triggered manually. It defines Windows x64, macOS ARM64, and macOS x64 builds. Downloadable archives are available only after each platform's build and smoke check pass. See the [verification record](../docs/verification-p02-p03.md) for completed checks and remaining manual acceptance.
 
 The launcher provides Start, Open application, Stop, and status. Phone access is off by default. To enable it, stop the server, select **Allow phones on this trusted network**, and start again. Set up the initial account using Open application on the computer; phones can then sign in using a displayed LAN address. The computer must stay awake and running. Displaying an address does not verify firewall or Wi-Fi reachability. Stop and start again after changing networks to refresh the phone address.
 
@@ -39,5 +39,15 @@ ShuttleScholar --headless --port 0 --data-dir <external-directory> --status-file
 The status file reports readiness and the selected address. Create the specified stop file to request graceful shutdown. Use new control-file paths for each run. No desktop window opens in this mode.
 
 These checks do not establish manual macOS GUI operation, physical-phone access, signing/notarization, or installer/uninstaller behavior. Record those separately when performed. When archiving macOS bundles, preserve their symbolic links.
+
+## Manual acceptance
+
+1. Extract the complete bundle outside the source checkout. Open `ShuttleScholar.exe` on Windows or `ShuttleScholar.app` on macOS. Confirm the launcher opens with phone access off.
+2. Select Start, then Open application. Create a fictional owner account and confirm the sample lesson appears. Stop and restart; sign in again and confirm the same lesson remains.
+3. While running, try starting a second copy against the same data directory. It must report that another copy is using the directory.
+4. Stop, enable phone access, then start. On a real phone connected to the same trusted network, open the displayed phone address and sign in with the same account. Record the phone/browser and host OS used.
+5. Close the launcher and confirm both host and phone can no longer reload the application. Reopen and confirm stored records remain.
+
+These are sample-data checks. Keep unknown platform results pending rather than inferring them from another operating system or an emulated phone viewport.
 
 PyInstaller is pinned to [6.22.3](https://pyinstaller.org/en/stable/CHANGES.html); its [manual](https://pyinstaller.org/en/stable/) describes platform-specific builds. This bundle is intended for the P03 proof of packaged operation; installer and uninstall behavior are tracked under P13.

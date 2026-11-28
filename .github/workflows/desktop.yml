@@ -2,6 +2,16 @@ name: Native desktop packages
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/desktop.yml'
+      - '.node-version'
+      - '.python-version'
+      - 'backend/**'
+      - 'desktop/**'
+      - 'frontend/**'
+      - 'package.json'
+      - 'package-lock.json'
 
 permissions:
   contents: read
