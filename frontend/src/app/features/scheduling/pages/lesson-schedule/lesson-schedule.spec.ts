@@ -96,6 +96,17 @@ describe('Lesson schedule', (): void => {
     expect(renderedText()).not.toContain('Singapore Standard Time');
   });
 
+  it('keeps an unassigned venue visible without inventing a location', async (): Promise<void> => {
+    expectLessonsRequest().flush({
+      ...sampleResponse,
+      lessons: [{ ...sampleResponse.lessons[0], venue_name: null }],
+    });
+    await fixture.whenStable();
+
+    expect(element.querySelector('.venue')?.textContent).toContain('Venue not set');
+    expect(renderedText()).not.toContain('Sample Sports Hall');
+  });
+
   it('shows an empty schedule without inserting fallback lessons', async (): Promise<void> => {
     expectLessonsRequest().flush({ ...sampleResponse, lessons: [] });
     await fixture.whenStable();

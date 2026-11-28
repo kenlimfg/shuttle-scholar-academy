@@ -50,7 +50,7 @@ def test_migrations_accounts_and_changed_lessons_survive_restart(settings: Setti
             assert lesson.starts_at == datetime(2026, 12, 5, 1, tzinfo=UTC)
             assert (
                 session.scalar(text("SELECT version_num FROM alembic_version"))
-                == "0002_students_and_resources"
+                == "0003_monthly_plans"
             )
     with TestClient(
         create_app(settings=settings), base_url="http://127.0.0.1", client=("127.0.0.1", 2)

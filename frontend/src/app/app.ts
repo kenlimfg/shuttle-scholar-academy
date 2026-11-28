@@ -19,6 +19,7 @@ import { TeamAccounts } from './features/accounts/pages/team-accounts/team-accou
 import { Students } from './features/academy/pages/students/students';
 import { Resources } from './features/academy/pages/resources/resources';
 import { RegularClasses } from './features/academy/pages/regular-classes/regular-classes';
+import { MonthlyPlanning } from './features/planning/pages/monthly-planning/monthly-planning';
 
 enum WorkspaceView {
   Schedule = 'schedule',
@@ -26,11 +27,20 @@ enum WorkspaceView {
   Students = 'students',
   Resources = 'resources',
   RegularClasses = 'regularClasses',
+  MonthlyPlanning = 'monthlyPlanning',
 }
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, AuthGate, TeamAccounts, Students, Resources, RegularClasses],
+  imports: [
+    RouterOutlet,
+    AuthGate,
+    TeamAccounts,
+    Students,
+    Resources,
+    RegularClasses,
+    MonthlyPlanning,
+  ],
   templateUrl: './app.html',
   styleUrl: './app.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -45,25 +55,34 @@ export class App {
   protected readonly activeView: WritableSignal<WorkspaceView> = signal(WorkspaceView.Schedule);
   protected readonly signingOut: WritableSignal<boolean> = signal(false);
   protected readonly signOutError: WritableSignal<string | null> = signal(null);
+  protected readonly pendingMonthlySelections: WritableSignal<boolean> = signal(false);
 
   constructor() {
     effect((): void => {
       if (this.auth.state().status !== AuthStatus.SignedIn) {
         this.activeView.set(WorkspaceView.Schedule);
         this.signOutError.set(null);
+        this.pendingMonthlySelections.set(false);
       }
     });
     this.auth.restoreSession();
   }
 
   protected toggleAccounts(): void {
-    this.activeView.update((view: WorkspaceView): WorkspaceView =>
-      view === WorkspaceView.Accounts ? WorkspaceView.Schedule : WorkspaceView.Accounts,
+    this.navigateTo(
+      this.activeView() === WorkspaceView.Accounts
+        ? WorkspaceView.Schedule
+        : WorkspaceView.Accounts,
     );
   }
 
+  protected navigateTo(view: WorkspaceView): void {
+    if (this.pendingMonthlySelections()) return;
+    this.activeView.set(view);
+  }
+
   protected signOut(): void {
-    if (this.signingOut()) return;
+    if (this.signingOut() || this.pendingMonthlySelections()) return;
     this.signingOut.set(true);
     this.signOutError.set(null);
     this.auth

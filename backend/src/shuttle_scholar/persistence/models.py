@@ -1,15 +1,17 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     Integer,
     String,
+    UniqueConstraint,
 )
 from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
@@ -88,6 +90,24 @@ class LessonRecord(Base):
     __table_args__ = (
         CheckConstraint("participant_count >= 0", name="lesson_nonnegative_participants"),
         CheckConstraint("ends_at > starts_at", name="lesson_positive_duration"),
+        ForeignKeyConstraint(
+            ["monthly_plan_id", "business_id"],
+            ["monthly_plans.id", "monthly_plans.business_id"],
+            name="lesson_monthly_plan",
+        ),
+        ForeignKeyConstraint(
+            ["recurring_slot_id", "business_id"],
+            ["recurring_slots.id", "recurring_slots.business_id"],
+            name="lesson_recurring_slot",
+        ),
+        UniqueConstraint(
+            "business_id", "recurring_slot_id", "local_date", name="lesson_source_date"
+        ),
+        CheckConstraint(
+            "monthly_plan_id IS NULL OR (recurring_slot_id IS NOT NULL AND local_date IS NOT NULL "
+            "AND class_type_name IS NOT NULL AND fee_unit IS NOT NULL AND fee_scope IS NOT NULL)",
+            name="lesson_plan_snapshot",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -95,8 +115,19 @@ class LessonRecord(Base):
     title: Mapped[str] = mapped_column(String(120))
     starts_at: Mapped[datetime] = mapped_column(UTCDateTime())
     ends_at: Mapped[datetime] = mapped_column(UTCDateTime())
-    venue_name: Mapped[str] = mapped_column(String(120))
+    venue_name: Mapped[str | None] = mapped_column(String(120))
     participant_count: Mapped[int] = mapped_column(Integer)
+    monthly_plan_id: Mapped[str | None] = mapped_column(String(36))
+    recurring_slot_id: Mapped[str | None] = mapped_column(String(36))
+    local_date: Mapped[date | None] = mapped_column(Date)
+    class_type_name: Mapped[str | None] = mapped_column(String(120))
+    fee_amount_minor: Mapped[int | None] = mapped_column(BigInteger)
+    fee_unit: Mapped[str | None] = mapped_column(String(10))
+    fee_scope: Mapped[str | None] = mapped_column(String(10))
+    players_per_court: Mapped[int | None] = mapped_column(BigInteger)
+    players_per_coach: Mapped[int | None] = mapped_column(BigInteger)
+    source_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    is_closed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class ManagedRecord(Base):
@@ -221,3 +252,55 @@ class StudentEnrolmentRecord(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))
+
+
+class MonthlyPlanRecord(Base):
+    __tablename__ = "monthly_plans"
+    __table_args__ = (
+        UniqueConstraint("business_id", "month", name="monthly_plan_business_month"),
+        CheckConstraint("status IN ('draft', 'confirmed')", name="monthly_plan_status"),
+        CheckConstraint("version > 0", name="monthly_plan_version"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id"), primary_key=True)
+    month: Mapped[str] = mapped_column(String(7))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(12), default="draft")
+    business_timezone: Mapped[str] = mapped_column(String(64))
+    currency: Mapped[str] = mapped_column(String(3))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))
+
+    __mapper_args__ = {"version_id_col": version}
+
+
+class LessonParticipantRecord(Base):
+    __tablename__ = "lesson_participants"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["lesson_id", "business_id"],
+            ["lessons.id", "lessons.business_id"],
+            name="participant_lesson",
+        ),
+        ForeignKeyConstraint(
+            ["student_id", "business_id"],
+            ["students.id", "students.business_id"],
+            name="participant_student",
+        ),
+        UniqueConstraint(
+            "business_id", "lesson_id", "student_id", name="participant_lesson_student"
+        ),
+        CheckConstraint(
+            "billing_frequency IN ('monthly', 'after_lesson')", name="participant_billing"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id"), primary_key=True)
+    lesson_id: Mapped[str] = mapped_column(String(64))
+    student_id: Mapped[str] = mapped_column(String(36))
+    student_name: Mapped[str] = mapped_column(String(120))
+    billing_frequency: Mapped[str] = mapped_column(String(20))
+    source_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    included: Mapped[bool] = mapped_column(Boolean, default=True)

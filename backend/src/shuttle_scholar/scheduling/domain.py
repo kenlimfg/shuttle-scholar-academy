@@ -8,7 +8,7 @@ class Lesson:
     title: str
     starts_at: datetime
     ends_at: datetime
-    venue_name: str
+    venue_name: str | None
     participant_count: int
 
     def __post_init__(self) -> None:

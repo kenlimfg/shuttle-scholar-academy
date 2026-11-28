@@ -100,7 +100,7 @@
   background: #f2f6e9;
 }
 .header-button:disabled {
-  cursor: wait;
+  cursor: default;
   opacity: 0.65;
 }
 .workspace-nav {
@@ -128,6 +128,15 @@
   border-radius: 0.5rem;
   background: #fff1ed;
   color: #8a302a;
+}
+.navigation-notice {
+  margin: 0 0 1.5rem;
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: #eef3e8;
+  color: var(--green);
+  font-size: 0.9375rem;
+  line-height: 1.6;
 }
 
 main {

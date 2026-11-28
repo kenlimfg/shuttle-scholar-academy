@@ -1,0 +1,260 @@
+import { HttpRequest, provideHttpClient, withInterceptors } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  TestRequest,
+} from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { App } from './app';
+import {
+  BillingFrequency,
+  FeeScope,
+  RateUnit,
+} from './features/academy/data-access/catalog.models';
+import { authInterceptor } from './features/accounts/data-access/auth.interceptor';
+import { AuthSession, DataMode, UserRole } from './features/accounts/data-access/auth.models';
+import { AuthService } from './features/accounts/data-access/auth.service';
+import {
+  MonthlyPlan,
+  MonthlyPlanStatus,
+  PlannedLesson,
+  PlannedParticipant,
+} from './features/planning/data-access/monthly-plan.models';
+
+const ownerSession: AuthSession = {
+  user: {
+    id: 'owner-1',
+    email: 'owner@example.test',
+    display_name: 'Sample Owner',
+    business_id: 'business-1',
+    role: UserRole.Owner,
+  },
+  csrf_token: 'test-csrf-token',
+  data_mode: DataMode.Sample,
+};
+
+describe('Monthly planning workspace navigation', (): void => {
+  let fixture: ComponentFixture<App>;
+  let http: HttpTestingController;
+  let element: HTMLElement;
+  let currentPlan: MonthlyPlan;
+
+  beforeEach(async (): Promise<void> => {
+    TestBed.configureTestingModule({
+      imports: [App],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(App);
+    element = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    http
+      .expectOne('/api/v1/auth/status')
+      .flush({ setup_required: false, data_mode: DataMode.Sample });
+    http.expectOne('/api/v1/auth/session').flush(ownerSession);
+    await fixture.whenStable();
+    button('Monthly planning').click();
+    fixture.detectChanges();
+    const request: TestRequest = expectPlanRead();
+    const month: string = request.request.url.slice('/api/v1/monthly-plans/'.length);
+    currentPlan = createPlan(month);
+    request.flush(currentPlan);
+    await fixture.whenStable();
+  });
+
+  afterEach((): void => http.verify());
+
+  function createPlan(month: string): MonthlyPlan {
+    const participant: PlannedParticipant = {
+      id: 'participant-1',
+      student_id: 'student-1',
+      student_name: 'Ana',
+      billing_frequency: BillingFrequency.Monthly,
+      source_active: true,
+      included: true,
+      effective_included: true,
+    };
+    const lesson: PlannedLesson = {
+      id: 'lesson-1',
+      title: 'Group lesson',
+      recurring_slot_id: 'slot-1',
+      local_date: `${month}-05`,
+      starts_at: `${month}-05T01:00:00Z`,
+      ends_at: `${month}-05T02:00:00Z`,
+      venue_name: null,
+      class_type_name: 'Adults',
+      fee_amount_minor: null,
+      fee_unit: RateUnit.Lesson,
+      fee_scope: FeeScope.Student,
+      players_per_court: 6,
+      players_per_coach: 6,
+      source_active: true,
+      is_closed: false,
+      participant_count: 1,
+      participants: [participant],
+    };
+    return {
+      id: 'plan-1',
+      month,
+      version: 1,
+      status: MonthlyPlanStatus.Draft,
+      business_timezone: 'Asia/Singapore',
+      currency: 'SGD',
+      created_at: '2026-11-28T01:00:00Z',
+      updated_at: '2026-11-28T01:00:00Z',
+      lessons: [lesson],
+    };
+  }
+
+  function button(name: string): HTMLButtonElement {
+    const result: HTMLButtonElement | undefined = Array.from(
+      element.querySelectorAll<HTMLButtonElement>('button'),
+    ).find((candidate: HTMLButtonElement): boolean => candidate.textContent?.trim() === name);
+    expect(result, `Expected button: ${name}`).toBeDefined();
+    return result!;
+  }
+
+  function selection(): HTMLInputElement {
+    return element.querySelector<HTMLInputElement>('#participant-participant-1')!;
+  }
+
+  async function excludeStudent(): Promise<void> {
+    selection().click();
+    await fixture.whenStable();
+    expect(selection().checked).toBe(false);
+  }
+
+  function expectPlanRead(): TestRequest {
+    return http.expectOne(
+      (request: HttpRequest<unknown>): boolean =>
+        request.method === 'GET' && request.url.startsWith('/api/v1/monthly-plans/'),
+    );
+  }
+
+  function selectionSave(): TestRequest {
+    const request: TestRequest = http.expectOne(
+      `/api/v1/monthly-plans/${currentPlan.month}/selections`,
+    );
+    expect(request.request.method).toBe('PUT');
+    return request;
+  }
+
+  function navigationNotice(): Element | null {
+    return element.querySelector('.navigation-notice');
+  }
+
+  it('keeps unsaved selections in place across attempted navigation until a successful save', async (): Promise<void> => {
+    await excludeStudent();
+    const navigationNames: readonly string[] = [
+      'Schedule',
+      'Students',
+      'Resources',
+      'Regular classes',
+      'Monthly planning',
+      'Manage accounts',
+      'Sign out',
+    ];
+    navigationNames.forEach((name: string): void => expect(button(name).disabled).toBe(true));
+    expect(navigationNotice()?.textContent).toContain('before switching views or signing out');
+    button('Resources').dispatchEvent(new Event('click'));
+    button('Manage accounts').dispatchEvent(new Event('click'));
+    button('Sign out').dispatchEvent(new Event('click'));
+    await fixture.whenStable();
+    expect(selection().checked).toBe(false);
+    expect(element.querySelector('h1')?.textContent).toBe('Monthly planning');
+    http.expectNone('/api/v1/auth/logout');
+    http.expectNone('/api/v1/auth/users');
+    http.expectNone((request: HttpRequest<unknown>): boolean =>
+      request.url.startsWith('/api/v1/class-types'),
+    );
+
+    button('Save selections').click();
+    fixture.detectChanges();
+    expect(button('Resources').disabled).toBe(true);
+    const save: TestRequest = selectionSave();
+    expect(save.request.body as unknown).toEqual({
+      version: 1,
+      selections: [{ lesson_id: 'lesson-1', student_id: 'student-1', included: false }],
+    });
+    const lesson: PlannedLesson = currentPlan.lessons[0];
+    const savedPlan: MonthlyPlan = {
+      ...currentPlan,
+      version: 2,
+      lessons: [
+        {
+          ...lesson,
+          participant_count: 0,
+          participants: [{ ...lesson.participants[0], included: false, effective_included: false }],
+        },
+      ],
+    };
+    save.flush(savedPlan);
+    await fixture.whenStable();
+    navigationNames.forEach((name: string): void => expect(button(name).disabled).toBe(false));
+    expect(navigationNotice()).toBeNull();
+
+    button('Resources').click();
+    fixture.detectChanges();
+    http.expectOne('/api/v1/class-types?include_inactive=false').flush({ items: [] });
+    await fixture.whenStable();
+    expect(element.querySelector('h1')?.textContent).toBe('Resources');
+    button('Monthly planning').click();
+    fixture.detectChanges();
+    expectPlanRead().flush(savedPlan);
+    await fixture.whenStable();
+    expect(selection().checked).toBe(false);
+  });
+
+  it('allows account navigation and sign-out after explicitly discarding selection changes', async (): Promise<void> => {
+    await excludeStudent();
+    button('Discard selection changes').click();
+    await fixture.whenStable();
+    expect(selection().checked).toBe(true);
+    expect(button('Manage accounts').disabled).toBe(false);
+    expect(button('Sign out').disabled).toBe(false);
+    expect(navigationNotice()).toBeNull();
+    button('Manage accounts').click();
+    fixture.detectChanges();
+    http.expectOne('/api/v1/auth/users').flush({ users: [ownerSession.user] });
+    await fixture.whenStable();
+    expect(element.querySelector('h1')?.textContent).toBe('Team accounts');
+    button('Sign out').click();
+    http.expectOne('/api/v1/auth/logout').flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+    expect(element.querySelector('h1')?.textContent).toBe('Sign in');
+    expect(navigationNotice()).toBeNull();
+  });
+
+  it('clears the navigation guard when an expired session removes a pending draft', async (): Promise<void> => {
+    await excludeStudent();
+    button('Save selections').click();
+    selectionSave().flush(
+      { detail: 'Session expired' },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+    await fixture.whenStable();
+    expect(element.querySelector('h1')?.textContent).toBe('Sign in');
+    expect(navigationNotice()).toBeNull();
+
+    const auth: AuthService = TestBed.inject(AuthService);
+    auth.signIn({ email: ownerSession.user.email, password: 'test-only-password' }).subscribe();
+    http.expectOne('/api/v1/auth/login').flush(ownerSession);
+    await fixture.whenStable();
+    expect(button('Resources').disabled).toBe(false);
+    expect(button('Manage accounts').disabled).toBe(false);
+    expect(button('Sign out').disabled).toBe(false);
+    button('Monthly planning').click();
+    fixture.detectChanges();
+    expectPlanRead().flush(currentPlan);
+    await fixture.whenStable();
+    expect(selection().checked).toBe(true);
+    expect(navigationNotice()).toBeNull();
+  });
+});

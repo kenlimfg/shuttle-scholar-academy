@@ -2,7 +2,7 @@
 
 A badminton coaching management application built with Angular 22 and FastAPI.
 
-The application serves Angular through FastAPI with SQLite storage and local accounts. Owners can manage students, recurring class defaults, class types, venues, courts, and coaching rates. The schedule remains read-only until monthly planning is implemented.
+The application serves Angular through FastAPI with SQLite storage and local accounts. Owners can manage students and coaching resources, prepare monthly lesson drafts, review student dates and closures, and confirm the resulting schedule. Attendance, resource bookings, and billing follow in later tasks.
 
 ## Development setup
 
@@ -67,13 +67,19 @@ npm run verify
 
 This runs formatting and type checks, backend and frontend tests, the production build, and desktop/mobile browser tests. Browser tests start their own backend on port 18765 with an isolated dataset under `.cache/e2e`, separate from the desktop launcher's default port 8765. Cross-platform installers remain future work.
 
-See [P01 verification](docs/verification-p01.md), [P02/P03 verification](docs/verification-p02-p03.md), and [P04 verification](docs/verification-p04.md) for completed checks and their limits.
+See [P01 verification](docs/verification-p01.md), [P02/P03 verification](docs/verification-p02-p03.md), [P04 verification](docs/verification-p04.md), and [P05 verification](docs/verification-p05.md) for completed checks and their limits.
 
 ## Students and resources
 
 Sign in as an owner and open **Resources** to define class types, venues, courts, and coaches. Rates can be left unset; an explicit zero means no charge. Class fees distinguish per-student and whole-lesson amounts, charged per lesson or hour. These settings do not create bills yet.
 
-Use **Regular classes** for weekly times and **Students** for contact details, billing preference, and usual classes. These are defaults for later monthly planning, not dated bookings. Archive records instead of deleting them; **Show inactive** exposes archived records for editing and restoration. Active dependants must be moved or archived before their resource can be archived. If another operator saves first, your draft remains visible until you choose **Reload latest**.
+Use **Regular classes** for weekly times and **Students** for contact details, billing preference, and usual classes. These supply defaults for monthly planning. Archive records instead of deleting them; **Show inactive** exposes archived records for editing and restoration. Active dependants must be moved or archived before their resource can be archived. If another operator saves first, your draft remains visible until you choose **Reload latest**.
+
+## Monthly planning
+
+Open **Monthly planning**, select a month, and choose **Prepare draft**. Uncheck unavailable student dates and **Save selections**. Use **Close dates** for holidays or a final-week closure; reopening preserves each student's exclusions. **Rebuild from current defaults** applies changes to usual classes while retaining saved selections and stable lesson IDs. Review new dates after rebuilding.
+
+**Confirm month** publishes active, open lessons to Schedule and freezes this draft against further rebuilding. It does not create charges or record attendance. Plans use current defaults rather than reconstructing historical enrolments. See the [monthly planning details](docs/monthly-planning.md).
 
 ## Planning and next work
 
@@ -82,4 +88,4 @@ Use **Regular classes** for weekly times and **Students** for contact details, b
 - [Implementation plan](docs/implementation-plan.md): milestones and acceptance checks.
 - [Coach review](docs/coach-review.md): business assumptions requiring validation.
 
-P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. See [launcher instructions](desktop/README.md). Next is **P05: preparing a monthly draft**.
+P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. See [launcher instructions](desktop/README.md). Next is **P06: capacity and resource changes**.

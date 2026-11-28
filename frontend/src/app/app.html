@@ -22,11 +22,21 @@
       } @if (auth.session(); as session) {
       <span class="signed-in-name">{{ session.user.display_name }}</span>
       @if (session.user.role === userRole.Owner) {
-      <button class="header-button" type="button" (click)="toggleAccounts()">
+      <button
+        class="header-button"
+        type="button"
+        [disabled]="pendingMonthlySelections()"
+        (click)="toggleAccounts()"
+      >
         {{ activeView() === workspaceView.Accounts ? 'Back to schedule' : 'Manage accounts' }}
       </button>
       }
-      <button class="header-button" type="button" [disabled]="signingOut()" (click)="signOut()">
+      <button
+        class="header-button"
+        type="button"
+        [disabled]="signingOut() || pendingMonthlySelections()"
+        (click)="signOut()"
+      >
         {{ signingOut() ? 'Signing out…' : 'Sign out' }}
       </button>
       }
@@ -38,7 +48,8 @@
       class="header-button"
       type="button"
       [attr.aria-pressed]="activeView() === workspaceView.Schedule"
-      (click)="activeView.set(workspaceView.Schedule)"
+      [disabled]="pendingMonthlySelections()"
+      (click)="navigateTo(workspaceView.Schedule)"
     >
       Schedule
     </button>
@@ -46,7 +57,8 @@
       class="header-button"
       type="button"
       [attr.aria-pressed]="activeView() === workspaceView.Students"
-      (click)="activeView.set(workspaceView.Students)"
+      [disabled]="pendingMonthlySelections()"
+      (click)="navigateTo(workspaceView.Students)"
     >
       Students
     </button>
@@ -54,7 +66,8 @@
       class="header-button"
       type="button"
       [attr.aria-pressed]="activeView() === workspaceView.Resources"
-      (click)="activeView.set(workspaceView.Resources)"
+      [disabled]="pendingMonthlySelections()"
+      (click)="navigateTo(workspaceView.Resources)"
     >
       Resources
     </button>
@@ -62,9 +75,19 @@
       class="header-button"
       type="button"
       [attr.aria-pressed]="activeView() === workspaceView.RegularClasses"
-      (click)="activeView.set(workspaceView.RegularClasses)"
+      [disabled]="pendingMonthlySelections()"
+      (click)="navigateTo(workspaceView.RegularClasses)"
     >
       Regular classes
+    </button>
+    <button
+      class="header-button"
+      type="button"
+      [attr.aria-pressed]="activeView() === workspaceView.MonthlyPlanning"
+      [disabled]="pendingMonthlySelections()"
+      (click)="navigateTo(workspaceView.MonthlyPlanning)"
+    >
+      Monthly planning
     </button>
   </nav>
   }
@@ -73,6 +96,11 @@
 <main id="main-content" tabindex="-1">
   @if (auth.state().status === authStatus.SignedIn) { @if (signOutError(); as error) {
   <p class="sign-out-error" role="alert">{{ error }}</p>
+  } @if (pendingMonthlySelections()) {
+  <p class="navigation-notice" role="status">
+    Save or discard your student date changes in Monthly planning before switching views or signing
+    out.
+  </p>
   } @if (activeView() === workspaceView.Accounts && auth.session()?.user.role === userRole.Owner) {
   <app-team-accounts />
   } @else if (activeView() === workspaceView.Students && auth.session()?.user.role ===
@@ -84,6 +112,9 @@
   } @else if (activeView() === workspaceView.RegularClasses && auth.session()?.user.role ===
   userRole.Owner) {
   <app-regular-classes />
+  } @else if (activeView() === workspaceView.MonthlyPlanning && auth.session()?.user.role ===
+  userRole.Owner) {
+  <app-monthly-planning (pendingSelectionsChange)="pendingMonthlySelections.set($event)" />
   } @else {
   <router-outlet />
   } } @else {
