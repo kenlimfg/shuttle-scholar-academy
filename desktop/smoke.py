@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import closing
 from html.parser import HTMLParser
 from http.cookiejar import CookieJar
 from pathlib import Path
@@ -102,9 +103,13 @@ class FrozenApplication:
         self._stop_file = run_directory / "stop"
         self._process: subprocess.Popen[bytes] | None = None
         self._base_url: str | None = None
+        self._stop_requested = False
 
     def start(self) -> str:
         self._run_directory.mkdir(parents=True)
+        creation_flags = 0
+        if sys.platform == "win32":
+            creation_flags = subprocess.CREATE_NO_WINDOW
         self._process = subprocess.Popen(
             [
                 str(self._executable),
@@ -125,7 +130,7 @@ class FrozenApplication:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+            creationflags=creation_flags,
         )
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
@@ -152,16 +157,20 @@ class FrozenApplication:
     def stop(self) -> None:
         if self._process is None:
             return
-        if self._process.poll() is None:
+        return_code = self._process.poll()
+        if return_code is None:
             self._stop_file.touch()
+            self._stop_requested = True
             try:
                 return_code = self._process.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 self._process.kill()
                 self._process.wait(timeout=5)
                 raise AssertionError("The packaged application did not stop gracefully.") from None
-            if return_code != 0:
-                raise AssertionError(f"The packaged application stopped with code {return_code}.")
+        elif self._base_url is not None and not self._stop_requested and return_code == 0:
+            raise AssertionError("The packaged application exited before shutdown was requested.")
+        if return_code != 0:
+            raise AssertionError(f"The packaged application stopped with code {return_code}.")
         if self._base_url is not None:
             port = urlparse(self._base_url).port
             if port is None:
@@ -248,13 +257,14 @@ def verify_package(executable: Path, workspace: Path) -> None:
         application.stop()
 
     database_path = data_directory / "shuttle-scholar-sample.sqlite3"
-    with sqlite3.connect(database_path) as database:
+    with closing(sqlite3.connect(database_path)) as database:
         cursor = database.execute(
             "UPDATE lessons SET title = ? WHERE id = ?",
             ("Persisted desktop lesson", "sample-lesson-001"),
         )
         if cursor.rowcount != 1:
             raise AssertionError("The packaged application did not persist its sample lesson.")
+        database.commit()
 
     restarted = FrozenApplication(executable, workspace / "second-launch", data_directory)
     try:

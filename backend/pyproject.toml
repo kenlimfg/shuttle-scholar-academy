@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-packaging = ["pyinstaller==6.22.3"]
+packaging = ["pyinstaller==6.22.3", "pyinstaller-hooks-contrib==2026.10"]
 dev = [
     "httpx==0.29.0",
     "mypy==1.20.2",
