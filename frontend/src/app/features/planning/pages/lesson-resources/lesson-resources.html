@@ -1,0 +1,354 @@
+<div class="page-heading">
+  <div>
+    <h1>Lesson resources</h1>
+    <p class="page-copy">
+      Plan courts and coaches for each lesson. Confirm a resource manually after checking its
+      booking or availability.
+    </p>
+  </div>
+  <div class="field month-field">
+    <label for="resource-month">Resource month</label>
+    <input
+      id="resource-month"
+      type="month"
+      [value]="month()"
+      [disabled]="busy() || hasChanges()"
+      (change)="changeMonth($event)"
+    />
+  </div>
+</div>
+@if (lessons().length > 0) {
+<div class="field">
+  <label for="resource-lesson">Lesson</label>
+  <select
+    id="resource-lesson"
+    [value]="selectedLesson()"
+    [disabled]="busy() || hasChanges()"
+    (change)="selectLesson($event)"
+  >
+    @for (lesson of lessons(); track lesson.id) {
+    <option [value]="lesson.id">{{ lessonLabel(lesson) }}</option>
+    }
+  </select>
+</div>
+} @if (notice(); as notice) {
+<p class="form-message" role="status">{{ notice }}</p>
+} @if (error(); as error) {
+<div class="form-message error-message" role="alert">
+  <p>{{ error }}</p>
+  @if (stale()) {
+  <p>Reloading replaces your unsaved changes with the latest saved resources.</p>
+  <button type="button" class="secondary-button" [disabled]="busy()" (click)="loadLesson()">
+    Reload latest and discard changes
+  </button>
+  } @else if (status() === loadStatus.Error) {
+  <button
+    type="button"
+    class="secondary-button"
+    (click)="selectedLesson() ? loadLesson() : loadMonth()"
+  >
+    Retry
+  </button>
+  }
+</div>
+} @if (status() === loadStatus.Loading) {
+<p class="state-panel" role="status">Loading lesson resources…</p>
+} @if (status() === loadStatus.Ready && lessons().length === 0) {
+<div class="state-panel" role="status">
+  <h2>No active lessons in this month</h2>
+  <p>
+    Prepare a month in Monthly planning. Open lessons from draft and confirmed months will appear
+    here.
+  </p>
+</div>
+} @if (draft(); as draft) {
+<section class="lesson-summary" aria-label="Selected lesson">
+  <h2>{{ draft.saved.lesson.title }}</h2>
+  <p>{{ lessonLabel(draft.saved.lesson) }}</p>
+  <p>
+    {{ draft.saved.lesson.venue_name ?? 'Venue not set' }} · {{ draft.saved.lesson.business_timezone
+    }}
+  </p>
+  <p class="player-count">
+    <strong>{{ draft.saved.lesson.participant_count }} effective players</strong>
+  </p>
+  <p class="field-help">Only included, active participants count toward this lesson’s capacity.</p>
+</section>
+<fieldset [disabled]="busy() || stale()">
+  <legend>Capacity for this lesson</legend>
+  <div class="field-row capacity-fields">
+    <div class="field">
+      <label for="resource-court-capacity">Players per court override</label>
+      <input
+        id="resource-court-capacity"
+        inputmode="numeric"
+        [value]="draft.courtCapacity"
+        (input)="changeCapacity(resourceKind.Court, $event)"
+        aria-describedby="court-capacity-help"
+      />
+      <p class="field-help" id="court-capacity-help">
+        Class snapshot: {{ draft.saved.players_per_court ?? 'not set' }}. Leave blank to use the
+        class snapshot.
+      </p>
+    </div>
+    <div class="field">
+      <label for="resource-coach-capacity">Players per coach override</label>
+      <input
+        id="resource-coach-capacity"
+        inputmode="numeric"
+        [value]="draft.coachCapacity"
+        (input)="changeCapacity(resourceKind.Coach, $event)"
+        aria-describedby="coach-capacity-help"
+      />
+      <p class="field-help" id="coach-capacity-help">
+        Class snapshot: {{ draft.saved.players_per_coach ?? 'not set' }}. Leave blank to use the
+        class snapshot.
+      </p>
+    </div>
+  </div>
+</fieldset>
+<div class="capacity-grid">
+  @for (capacity of capacities(); track capacity.kind) {
+  <section class="capacity-card" [attr.aria-label]="kindLabel(capacity.kind) + ' capacity'">
+    <h3>{{ kindLabel(capacity.kind) }} capacity</h3>
+    <p class="field-help">
+      {{ capacity.players_per_resource ?? 'Unknown' }} players per {{ capacity.kind }}
+    </p>
+    <dl>
+      <div>
+        <dt>Required</dt>
+        <dd>{{ capacity.required ?? 'Unknown' }}</dd>
+      </div>
+      <div>
+        <dt>Confirmed</dt>
+        <dd>{{ capacity.confirmed }}</dd>
+      </div>
+      <div>
+        <dt>Proposed</dt>
+        <dd>{{ capacity.proposed }}</dd>
+      </div>
+      <div class="shortfall">
+        <dt>Shortfall</dt>
+        <dd>{{ capacity.shortfall ?? 'Unknown' }}</dd>
+      </div>
+      <div>
+        <dt>Shortfall after proposals</dt>
+        <dd>{{ capacity.planned_shortfall ?? 'Unknown' }}</dd>
+      </div>
+    </dl>
+  </section>
+  }
+</div>
+<p class="field-help capacity-note">
+  Shortfall counts recorded manual confirmations; availability is not guaranteed. Proposals show a
+  possible plan and still need confirmation. @if (hasChanges()) { These figures include your unsaved
+  changes. }
+</p>
+<section class="cost-section" aria-label="Estimated resource costs">
+  <h2>Estimated resource costs</h2>
+  <p class="field-help">
+    Rates are saved for this lesson. Hourly rates use its scheduled duration; each resource is
+    rounded to the nearest cent. These estimates do not create bills or record income.
+  </p>
+  @if (validationError(); as validationError) {
+  <p class="form-message error-message" role="alert">
+    {{ validationError }} Estimates cannot be completed until this is corrected.
+  </p>
+  }
+  <div class="cost-grid">
+    @for (cost of costViews(); track cost.label) {
+    <section class="cost-card" [attr.aria-label]="cost.label + ' costs'">
+      <h3>{{ cost.label }}</h3>
+      <p>Known subtotal <strong>{{ amount(cost.value.known_amount_minor) }}</strong></p>
+      <p>
+        {{ cost.value.unknown_count }} unknown-rate {{ cost.value.unknown_count === 1 ? 'resource' :
+        'resources' }}
+      </p>
+      <p>
+        Total
+        <strong
+          >{{ cost.value.total_amount_minor === null ? 'Incomplete — unknown costs remain' :
+          amount(cost.value.total_amount_minor) }}</strong
+        >
+      </p>
+    </section>
+    }
+  </div>
+  @if (hasChanges() && !validationError()) {
+  <p class="field-help">
+    Known subtotal change from saved resources: <strong>{{ costChange() }}</strong>. Unknown costs
+    are excluded from this change.
+  </p>
+  }
+</section>
+@for (kind of kinds; track kind) {
+<section class="resource-section" [attr.aria-label]="kindLabel(kind) + ' assignments'">
+  <h2>{{ kind === resourceKind.Court ? 'Courts' : 'Coaches' }}</h2>
+  <div class="assignment-list">
+    @for (assignment of draft.assignments; track assignment.resource.kind +
+    assignment.resource.resource_id) { @if (assignment.resource.kind === kind) {
+    <article class="assignment-card" [attr.aria-label]="assignment.resource.name + ' assignment'">
+      <div class="assignment-heading">
+        <h3>{{ assignment.resource.name }}</h3>
+        <span class="status-badge">{{ assignmentLabel(assignment) }}</span>
+      </div>
+      @if (assignment.resource.venue_name) {
+      <p class="field-help">{{ assignment.resource.venue_name }}</p>
+      } @if (!assignment.resource.is_active || !assignment.resource.venue_matches) {
+      <p class="resource-warning">
+        {{ !assignment.resource.is_active ? 'This resource is inactive.' : 'This court no longer
+        matches the lesson venue.' }} It cannot be newly confirmed.
+      </p>
+      }
+      <p class="field-help">
+        {{ hasSavedAssignment(assignment) ? 'Saved rate' : 'Catalog rate when proposed' }}: {{
+        amount(assignment.resource.rate_amount_minor) }} {{ assignment.resource.rate_unit ===
+        rateUnit.Hour ? 'per hour' : 'per lesson' }}. @if (assignment.overrideRate) { A
+        lesson-specific rate override is applied. }
+      </p>
+      <fieldset [disabled]="busy() || stale()">
+        <div class="field-row rate-fields">
+          <div class="field">
+            <label [for]="'rate-' + assignment.resource.resource_id"
+              >Rate for {{ assignment.resource.name }} ({{ draft.saved.lesson.currency }})</label
+            >
+            <input
+              [id]="'rate-' + assignment.resource.resource_id"
+              inputmode="decimal"
+              [value]="assignment.rate"
+              (input)="changeRate(assignment, $event)"
+              [attr.aria-describedby]="'rate-help-' + assignment.resource.resource_id"
+            />
+            <p class="field-help" [id]="'rate-help-' + assignment.resource.resource_id">
+              Blank means unknown. Zero means no cost. Enter up to two decimal places.
+            </p>
+          </div>
+          <div class="field">
+            <label [for]="'unit-' + assignment.resource.resource_id"
+              >Rate unit for {{ assignment.resource.name }}</label
+            >
+            <select
+              [id]="'unit-' + assignment.resource.resource_id"
+              [value]="assignment.unit"
+              (change)="changeUnit(assignment, $event)"
+            >
+              <option value="hour">Per hour</option>
+              <option value="lesson">Per lesson</option>
+            </select>
+          </div>
+        </div>
+        <p class="estimate">Estimated lesson cost: <strong>{{ estimate(assignment) }}</strong></p>
+        <div class="form-actions">
+          @if (assignment.status === assignmentStatus.Proposed) {
+          <button
+            class="secondary-button"
+            type="button"
+            [disabled]="!assignment.resource.is_active || !assignment.resource.venue_matches"
+            (click)="setAssignmentStatus(assignment, assignmentStatus.Confirmed)"
+          >
+            Confirm manually
+          </button>
+          } @else {
+          <button
+            class="secondary-button"
+            type="button"
+            (click)="setAssignmentStatus(assignment, assignmentStatus.Proposed)"
+          >
+            Mark as proposed
+          </button>
+          }
+          <button
+            class="secondary-button"
+            type="button"
+            [disabled]="!assignment.overrideRate"
+            (click)="resetRate(assignment)"
+          >
+            {{ hasSavedAssignment(assignment) ? 'Use saved rate' : 'Use proposed rate' }}
+          </button>
+          <button class="secondary-button" type="button" (click)="remove(assignment)">
+            Remove
+          </button>
+        </div>
+      </fieldset>
+      @if (assignment.resource.conflicts.length > 0) {
+      <div class="resource-warning">
+        <strong>Recorded overlap</strong>
+        <ul>
+          @for (conflict of assignment.resource.conflicts; track conflict.lesson_id) {
+          <li>{{ conflictLabel(conflict) }}</li>
+          }
+        </ul>
+        <p>Check the booking before confirming. Proposed overlaps also need review.</p>
+      </div>
+      }
+    </article>
+    } }
+  </div>
+  <h3 class="suggestion-heading">{{ kindLabel(kind) }} suggestions</h3>
+  <p class="field-help">{{ draft.saved.availability_note }}</p>
+  <div class="suggestion-list">
+    @for (candidate of draft.candidates(kind); track candidate.resource_id) {
+    <article class="suggestion-card" [attr.aria-label]="candidate.name + ' suggestion'">
+      <h4>{{ candidate.name }}</h4>
+      @if (candidate.venue_name) {
+      <p class="field-help">{{ candidate.venue_name }}</p>
+      }
+      <p>
+        {{ amount(candidate.rate_amount_minor) }} {{ candidate.rate_unit === rateUnit.Hour ? 'per
+        hour' : 'per lesson' }}
+      </p>
+      @if (candidate.suggested) {
+      <p class="field-help">Suggested from local records; availability unverified.</p>
+      } @if (candidate.conflicts.length > 0) {
+      <div class="resource-warning">
+        <strong>Recorded overlap</strong>
+        <ul>
+          @for (conflict of candidate.conflicts; track conflict.lesson_id) {
+          <li>{{ conflictLabel(conflict) }}</li>
+          }
+        </ul>
+      </div>
+      }
+      <button
+        class="secondary-button"
+        type="button"
+        [disabled]="busy() || stale()"
+        (click)="propose(candidate)"
+      >
+        Propose {{ candidate.name }}
+      </button>
+    </article>
+    } @empty {
+    <p class="field-help">
+      No other active {{ kind === resourceKind.Court ? 'courts at this venue' : 'coaches' }} to
+      suggest. Add resources in the Resources workspace.
+    </p>
+    }
+  </div>
+</section>
+}
+<div class="save-panel">
+  <p>
+    {{ hasChanges() ? 'Resource changes are unsaved. Save to record proposals, confirmations and
+    rate overrides.' : 'These are the saved resources for this lesson.' }}
+  </p>
+  <div class="form-actions">
+    <button
+      class="primary-button"
+      type="button"
+      [disabled]="busy() || stale() || !hasChanges() || validationError() !== null"
+      (click)="save()"
+    >
+      {{ saving() ? 'Saving resource changes…' : 'Save resource changes' }}
+    </button>
+    <button
+      class="secondary-button"
+      type="button"
+      [disabled]="busy() || !hasChanges()"
+      (click)="discard()"
+    >
+      Discard resource changes
+    </button>
+  </div>
+</div>
+}

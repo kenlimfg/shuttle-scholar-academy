@@ -26,7 +26,7 @@ class Database:
 
     @staticmethod
     def _begin_transaction(connection: Connection) -> None:
-        # Reserve the writer before reading state used by an authentication change.
+        # Reserve the writer before reading state used by a mutation and its version checks.
         statement = (
             "BEGIN IMMEDIATE" if connection.get_execution_options().get("write") else "BEGIN"
         )

@@ -20,6 +20,7 @@ import { Students } from './features/academy/pages/students/students';
 import { Resources } from './features/academy/pages/resources/resources';
 import { RegularClasses } from './features/academy/pages/regular-classes/regular-classes';
 import { MonthlyPlanning } from './features/planning/pages/monthly-planning/monthly-planning';
+import { LessonResources } from './features/planning/pages/lesson-resources/lesson-resources';
 
 enum WorkspaceView {
   Schedule = 'schedule',
@@ -28,6 +29,7 @@ enum WorkspaceView {
   Resources = 'resources',
   RegularClasses = 'regularClasses',
   MonthlyPlanning = 'monthlyPlanning',
+  LessonResources = 'lessonResources',
 }
 
 @Component({
@@ -40,6 +42,7 @@ enum WorkspaceView {
     Resources,
     RegularClasses,
     MonthlyPlanning,
+    LessonResources,
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',
@@ -55,14 +58,14 @@ export class App {
   protected readonly activeView: WritableSignal<WorkspaceView> = signal(WorkspaceView.Schedule);
   protected readonly signingOut: WritableSignal<boolean> = signal(false);
   protected readonly signOutError: WritableSignal<string | null> = signal(null);
-  protected readonly pendingMonthlySelections: WritableSignal<boolean> = signal(false);
+  protected readonly pendingWorkspaceChanges: WritableSignal<boolean> = signal(false);
 
   constructor() {
     effect((): void => {
       if (this.auth.state().status !== AuthStatus.SignedIn) {
         this.activeView.set(WorkspaceView.Schedule);
         this.signOutError.set(null);
-        this.pendingMonthlySelections.set(false);
+        this.pendingWorkspaceChanges.set(false);
       }
     });
     this.auth.restoreSession();
@@ -77,12 +80,12 @@ export class App {
   }
 
   protected navigateTo(view: WorkspaceView): void {
-    if (this.pendingMonthlySelections()) return;
+    if (this.pendingWorkspaceChanges()) return;
     this.activeView.set(view);
   }
 
   protected signOut(): void {
-    if (this.signingOut() || this.pendingMonthlySelections()) return;
+    if (this.signingOut() || this.pendingWorkspaceChanges()) return;
     this.signingOut.set(true);
     this.signOutError.set(null);
     this.auth

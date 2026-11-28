@@ -5,6 +5,7 @@ from uuid import uuid4
 from sqlalchemy import or_, select
 from sqlalchemy.orm.exc import StaleDataError
 
+from shuttle_scholar.lesson_resources.lifecycle import ResourceAllocationLifecycle
 from shuttle_scholar.management.access import STALE_RECORD, OwnerCatalogAccess
 from shuttle_scholar.management.domain import (
     BillingFrequency,
@@ -135,6 +136,11 @@ class MonthlyPlanningService(OwnerCatalogAccess):
             )
         ]
         self._advance_version(plan)
+        ResourceAllocationLifecycle.require_reconfirmation(
+            self.session,
+            self.business_id,
+            [lesson.id for lesson in changes if lesson.is_closed != request.closed],
+        )
         for lesson in changes:
             lesson.is_closed = request.closed
         self._update_counts(lessons, participants)
@@ -265,6 +271,10 @@ class MonthlyPlanningService(OwnerCatalogAccess):
         participants: list[LessonParticipantRecord],
         prepared: list[PreparedOccurrence],
     ) -> None:
+        resource_context = {
+            lesson.id: (lesson.starts_at, lesson.ends_at, lesson.venue_id, lesson.source_active)
+            for lesson in lessons
+        }
         existing_lessons = {
             (lesson.recurring_slot_id, lesson.local_date): lesson for lesson in lessons
         }
@@ -292,6 +302,17 @@ class MonthlyPlanningService(OwnerCatalogAccess):
                 lessons.append(lesson)
             self._snapshot_lesson(lesson, occurrence)
             resolved.append((lesson, occurrence))
+        ResourceAllocationLifecycle.require_reconfirmation(
+            self.session,
+            self.business_id,
+            [
+                lesson.id
+                for lesson in lessons
+                if lesson.id in resource_context
+                and resource_context[lesson.id]
+                != (lesson.starts_at, lesson.ends_at, lesson.venue_id, lesson.source_active)
+            ],
+        )
         self._flush()
         for lesson, occurrence in resolved:
             for student in occurrence.students:
@@ -316,6 +337,7 @@ class MonthlyPlanningService(OwnerCatalogAccess):
         lesson.starts_at = occurrence.times.starts_at
         lesson.ends_at = occurrence.times.ends_at
         lesson.venue_name = occurrence.venue.name if occurrence.venue is not None else None
+        lesson.venue_id = occurrence.venue.id if occurrence.venue is not None else None
         lesson.class_type_name = occurrence.class_type.name
         lesson.fee_amount_minor = occurrence.class_type.fee_amount_minor
         lesson.fee_unit = occurrence.class_type.fee_unit
@@ -343,6 +365,9 @@ class MonthlyPlanningService(OwnerCatalogAccess):
         lessons: list[LessonRecord],
         participants: list[LessonParticipantRecord],
     ) -> MonthlyPlanResponse:
+        for lesson in lessons:
+            lesson.resource_version += 1
+        ResourceAllocationLifecycle.validate_estimates(self.session, self.business_id, lessons)
         self._flush()
         response = self._response(plan, lessons, participants)
         self.commit()
