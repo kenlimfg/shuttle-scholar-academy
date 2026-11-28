@@ -1,0 +1,77 @@
+# Architecture plan
+
+Status: approved planning direction; implementation and verification remain outstanding. Technology references were checked on 28 November 2026. Read this alongside the [requirements](./requirements.md), [implementation plan](./implementation-plan.md), and [coach review](./coach-review.md).
+
+## Application shape
+
+Use **Angular 22, FastAPI, and SQLite** for the local proof of concept. Keep frontend, backend, tests, and packaging in one repository. FastAPI serves the compiled Angular assets and API through one application address. A thin local launcher starts the server, opens the browser, and shows server status and the address phones can use.
+
+Use standalone Angular components and signals for suitable UI state, with RxJS for asynchronous streams where useful. Angular 22 is active; Angular 20 reaches its published support end on 28 November 2026. FastAPI provides typed request validation and API documentation. These framework features support the implementation; business rules remain explicitly designed and tested. [Angular releases](https://angular.dev/reference/releases), [FastAPI features](https://fastapi.tiangolo.com/features/).
+
+One designated computer owns the running server and database. Computer and phone browsers use that same server. Independent installations have separate data; synchronizing multiple installations is outside the pilot.
+
+## Structure and coding conventions
+
+Organize around students, scheduling, resources, billing, and reporting. Within these feature boundaries, separate:
+
+- **Presentation/API:** Angular views, request validation, authentication, and response formatting.
+- **Application services:** workflows such as preparing a month, moving a booking, recording attendance, and receiving payment; these own transaction boundaries.
+- **Domain rules:** capacity, pricing, credits, and financial calculations, expressed as focused, testable business logic.
+- **Persistence:** database models, queries, migrations, and storage operations.
+
+SQLAlchemy 2 and Alembic are proposed implementation details for persistence and migrations. Use their capabilities directly where appropriate; avoid generic repository wrappers that merely rename ORM methods. Keep business calculations independent of HTTP handlers and UI components.
+
+Use strict TypeScript, Python type hints, descriptive names, focused functions, and consistent formatting. Comments explain unusual decisions or constraints; names and structure explain routine behavior. Keep setup and architecture documentation concise.
+
+## Data model and consistency
+
+The initial model should cover:
+
+| Area | Main records |
+| --- | --- |
+| People | Student, guardian contact, coach, application account |
+| Class definitions | Custom class type, fee amount and charging unit, capacity defaults |
+| Scheduling | Recurring series, student enrolment, dated lesson, participant booking, attendance |
+| Resources | Venue, court, court booking, coach assignment and agreed rate |
+| Billing | Billing period, charge, payment, payment allocation, credit and adjustment |
+| Expenses | Expense amount, description, date, and optional lesson association |
+
+Store money as integer minor units with a currency, never binary floating-point. Snapshot agreed fees and costs onto charges/bookings so changing defaults does not rewrite history. Distinguish per-person, per-pair, per-lesson, and hourly charging explicitly.
+
+Use SGD and Asia/Singapore as provisional sample defaults, subject to the coach review. Define calendar dates, recurring local times, and timestamp conversion consistently; store event timestamps in UTC while retaining the business timezone for scheduling and display.
+
+Credits need an origin, value or entitlement, remaining balance, and recorded use. A move or makeup lesson must not also produce an unintended additional credit. Revenue attributed to lessons, payments received, and outstanding balances remain separate calculations. The sample demonstration uses unchanged rates and the provisional policy in the coach review. Validate rate-change and other unresolved credit policies before live use; they do not block implementing the sample workflows.
+
+The shared backend is authoritative. Use database constraints and transactions for capacity-sensitive booking changes, charges, payment allocations, and credits. Protect against stale edits by the two operators and make retried submissions idempotent: repeated payment or month-generation requests must not create duplicates. UI checks alone are insufficient.
+
+Associate business-owned records and accounts with a business identifier from the beginning. The pilot exposes one business; cross-business isolation tests establish a foundation for later expansion. Subscription billing, self-service onboarding, and full SaaS administration are deferred.
+
+## Local access and authentication
+
+The local pilot uses application accounts. Google sign-in is planned for hosted deployment: Google's web redirect rules require HTTPS and reject raw IP addresses except localhost. On a phone, localhost refers to the phone, not the hosting computer. [Google redirect requirements](https://developers.google.com/identity/protocols/oauth2/web-server#uri-validation).
+
+Phone access requires the host to be awake, the server running, and both devices on a network that permits communication. The launcher should display the current LAN address, optionally as a QR code. Local accounts can support use without internet while the LAN remains available. Independent offline phone operation and later synchronization are deferred.
+
+LAN exposure must be explicit. Where needed, create an application-specific firewall rule restricted to appropriate private networks; never disable the firewall. The sample-data pilot may use a trusted LAN with its transport limitation documented. Before real records are introduced, validate authentication, authorization, secure sessions, and protected HTTPS transport. The exact local HTTPS setup remains an implementation decision; do not assume home Wi-Fi provides application-level encryption.
+
+## Packaging and lifecycle
+
+Provide separate Windows and macOS packages containing the Python runtime, backend, and compiled frontend. The coach should not install Python, Node, Docker, or development tools. PyInstaller is a packaging candidate; its output is platform-specific, so each platform needs its own build and verification. Decide Intel and Apple Silicon support before finalizing Mac release builds. [PyInstaller packaging](https://pyinstaller.org/en/stable/operating-mode.html).
+
+Installation should establish application-owned locations and shortcuts. The launcher should prevent duplicate servers, expose start/stop status, and support an optional start-at-login setting. Test restart and recovery behavior. Updating must preserve business data, take a migration backup, and provide a documented recovery path if an upgrade fails.
+
+Uninstall must stop the application and remove its software, startup integration, and owned network rules. Offer an explicit choice to retain, export, or delete business data. Keep data outside the replaceable application directory; never silently erase it during an upgrade or ordinary uninstall.
+
+Smooth macOS distribution includes signing and notarization. Apple Developer Program membership currently costs US$99/year, with regional variation; signing and build infrastructure are separate from hosting costs. [Apple distribution](https://developer.apple.com/developer-id/), [membership pricing](https://developer.apple.com/programs/enroll/).
+
+## Storage, hosting, and verification
+
+SQLite stays on the host's local disk; devices access the API rather than opening the database over a network share. Its single-writer behavior is suitable for this small pilot with brief transactions. [SQLite suitability](https://www.sqlite.org/whentouse.html).
+
+Provide consistent backup/export and tested restore. Keep a recoverable copy outside the application directory and off the host, so computer failure cannot remove the only copy. Sample data must remain isolated from any later live dataset; migration to real use is a controlled step.
+
+Future managed hosting uses PostgreSQL with a rehearsed data transfer, integrity checks, and rollback plan. ORM portability does not eliminate database differences. Test schema migrations and financial/scheduling behavior against both databases before moving data.
+
+Local use has no hosting subscription. Reassess a small managed deployment around US$15/month initially, with roughly US$30/month headroom, against current provider pricing and measured needs. These are planning allowances, not fixed quotes; distribution and optional services are additional. [Render pricing](https://render.com/pricing).
+
+Required automated coverage includes business rules, persistence and API integration, account permissions and business isolation, concurrent/retried writes, and key mobile/browser workflows. Packaging verification must cover installation, upgrade, restart, backup/restore, and uninstall on both operating systems. All are planned checks, not completed results.
