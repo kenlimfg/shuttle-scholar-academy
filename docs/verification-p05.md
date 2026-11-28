@@ -12,7 +12,7 @@ The [monthly planning contract](monthly-planning.md) describes the API, snapshot
 - **23 browser tests passed**, including the complete draft/exclusion/closure/rebuild/confirm flow and concurrent-edit recovery on desktop and phone layouts. The planning form's own horizontal-width check and unsaved-navigation guards pass. Total application tests: **204**.
 - Desktop lint, format, and strict typing passed; **15 desktop lifecycle tests passed**.
 - A Windows frozen build of the final source passed the extended smoke with temporary data: bundled assets, local accounts/CSRF, draft generation using packaged timezone data, unchanged legacy schedule, saved draft after restart, and listener shutdown.
-- Native CI for this task has not run yet. Manual macOS acceptance and P12/P13 recovery/lifecycle acceptance remain open.
+- [Application CI](https://github.com/kenlimfg/shuttle-scholar-academy/actions/runs/46153661736) and [native CI](https://github.com/kenlimfg/shuttle-scholar-academy/actions/runs/46153661742) passed at `3b3717c`, including Windows x64, Mac ARM64, and Mac x64 packages. [PR #6](https://github.com/kenlimfg/shuttle-scholar-academy/pull/6) merged as `20e4f12`. Manual macOS acceptance and P12/P13 recovery/lifecycle acceptance remain open.
 
 ## Review
 

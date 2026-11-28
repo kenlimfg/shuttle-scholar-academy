@@ -1,6 +1,6 @@
 # Architecture plan
 
-Status: P01/P02 are verified, P03 native packaging checks and Windows/phone acceptance passed, P04 adds student/resource management, and P05 adds monthly drafts and confirmation. Manual macOS acceptance remains open. See the [foundation verification record](./verification-p01.md), [P02/P03 verification](./verification-p02-p03.md), [P04 verification](./verification-p04.md), [P05 verification](./verification-p05.md), and [implementation plan](./implementation-plan.md). Technology references were checked on 28 November 2026. Read this alongside the [requirements](./requirements.md) and [coach review](./coach-review.md).
+Status: P01/P02 are verified, P03 native packaging checks and Windows/phone acceptance passed, P04 adds student/resource management, P05 adds monthly drafts and confirmation, and P06 adds lesson resource planning. Manual macOS acceptance remains open. See the [foundation verification record](./verification-p01.md), [P02/P03 verification](./verification-p02-p03.md), [P04 verification](./verification-p04.md), [P05 verification](./verification-p05.md), [P06 verification](./verification-p06.md), and [implementation plan](./implementation-plan.md). Technology references were checked on 28 November 2026. Read this alongside the [requirements](./requirements.md) and [coach review](./coach-review.md).
 
 ## Application shape
 
@@ -49,6 +49,8 @@ Associate business-owned records and accounts with a business identifier from th
 P04 implements the owner-only catalog in the backend's `management` feature and the frontend's `academy` feature. Full updates require the current version; stale versions return a distinct conflict code. Business-scoped composite foreign keys enforce reference ownership. Archiving retains records, and student regular-class memberships are retained join rows that can be deactivated and restored. Those memberships describe current planning defaults. Rates remain nullable until configured, with explicit zero preserved separately.
 
 P05's `planning` feature expands those defaults into monthly plans, dated lessons, and student selections. One plan version protects its atomic changes. Rebuilds retain occurrence/participant IDs and independent exclusions/closures; confirmation freezes snapshots and publishes the open lessons. Legacy lessons stay outside regeneration. See the [planning contract](monthly-planning.md) for the snapshot and future-work boundaries.
+
+P06's `lesson_resources` feature owns court/coach allocations, rate snapshots and overrides, capacity assessment, and local overlap warnings. Resource writes advance the lesson's resource version and its monthly plan version; planning changes advance resource versions. SQLite writer reservation serializes these checks. Timetable changes reset resource confirmations, while closures and removed occurrences stop contributing overlap warnings. Costs use integer arithmetic with per-resource half-up rounding. See the [resource contract](lesson-resources.md).
 
 ## Local access and authentication
 

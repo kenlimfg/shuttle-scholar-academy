@@ -278,6 +278,87 @@ def check_monthly_draft(client: ApplicationClient, csrf_token: str) -> dict[str,
     return plan
 
 
+def check_lesson_resources(
+    client: ApplicationClient, csrf_token: str, plan: dict[str, object]
+) -> tuple[str, dict[str, object]]:
+    lessons = plan.get("lessons")
+    if not isinstance(lessons, list) or not lessons or not isinstance(lessons[0], dict):
+        raise AssertionError("Expected a prepared lesson for the packaged resource check.")
+    lesson_id = required_string(lessons[0], "id")
+    venue = client.request_json(
+        "/api/v1/venues",
+        "POST",
+        {"name": "Packaged resource hall"},
+        csrf_token,
+        expected_status=201,
+    )
+    court = client.request_json(
+        "/api/v1/courts",
+        "POST",
+        {
+            "name": "Packaged booked court",
+            "venue_id": required_string(venue, "id"),
+            "court_type": "Standard",
+            "hourly_rate_minor": 4000,
+        },
+        csrf_token,
+        expected_status=201,
+    )
+    coach = client.request_json(
+        "/api/v1/coaches",
+        "POST",
+        {"name": "Packaged proposed coach", "rate_amount_minor": None, "rate_unit": "lesson"},
+        csrf_token,
+        expected_status=201,
+    )
+    path = f"/api/v1/lessons/{lesson_id}/resources"
+    original = client.request_json(path)
+    saved = client.request_json(
+        path,
+        "PUT",
+        {
+            "version": original.get("version"),
+            "players_per_court_override": 6,
+            "players_per_coach_override": 6,
+            "assignments": [
+                {
+                    "kind": "court",
+                    "resource_id": required_string(court, "id"),
+                    "status": "confirmed",
+                    "rate_override": None,
+                },
+                {
+                    "kind": "coach",
+                    "resource_id": required_string(coach, "id"),
+                    "status": "proposed",
+                    "rate_override": {"amount_minor": 0, "unit": "lesson"},
+                },
+            ],
+        },
+        csrf_token,
+    )
+    assignments = saved.get("assignments")
+    if not isinstance(assignments, list) or len(assignments) != 2:
+        raise AssertionError("The package did not save both resource assignments.")
+    statuses = {
+        assignment.get("kind"): assignment.get("status")
+        for assignment in assignments
+        if isinstance(assignment, dict)
+    }
+    if statuses != {"court": "confirmed", "coach": "proposed"}:
+        raise AssertionError("The package lost the manual resource confirmation states.")
+    costs = saved.get("costs")
+    if not isinstance(costs, dict) or costs.get("total") != {
+        "known_amount_minor": 4000,
+        "unknown_count": 0,
+        "total_amount_minor": 4000,
+    }:
+        raise AssertionError(
+            "Packaged resource costs lost the known rate or explicit zero override."
+        )
+    return path, saved
+
+
 def verify_package(executable: Path, workspace: Path) -> None:
     data_directory = workspace / "business-data"
     password = secrets.token_urlsafe(24)
@@ -300,6 +381,8 @@ def verify_package(executable: Path, workspace: Path) -> None:
         csrf_token = required_string(session, "csrf_token")
         check_lesson(client, "Adult group")
         draft = check_monthly_draft(client, csrf_token)
+        resource_path, resources = check_lesson_resources(client, csrf_token, draft)
+        draft = client.request_json("/api/v1/monthly-plans/2026-12")
         check_lesson(client, "Adult group")
         client.request_json("/api/v1/auth/logout", "POST", expected_status=403)
         client.request_json(
@@ -331,6 +414,8 @@ def verify_package(executable: Path, workspace: Path) -> None:
         check_lesson(client, "Persisted desktop lesson")
         if client.request_json("/api/v1/monthly-plans/2026-12") != draft:
             raise AssertionError("Restarting changed the saved monthly draft.")
+        if client.request_json(resource_path) != resources:
+            raise AssertionError("Restarting changed saved resource assignments or cost snapshots.")
         session = client.request_json("/api/v1/auth/session")
         client.request_json(
             "/api/v1/auth/logout",
@@ -360,7 +445,9 @@ def main() -> int:
             if log_file.is_file():
                 print(log_file.read_text(encoding="utf-8")[-8000:], file=sys.stderr)
             raise
-    print("Packaged assets, accounts, planning, persistence, CSRF, and shutdown verified.")
+    print(
+        "Packaged assets, accounts, planning, resources, persistence, CSRF, and shutdown verified."
+    )
     return 0
 
 

@@ -128,6 +128,46 @@ class LessonRecord(Base):
     players_per_coach: Mapped[int | None] = mapped_column(BigInteger)
     source_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     is_closed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    venue_id: Mapped[str | None] = mapped_column(String(36))
+    resource_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    players_per_court_override: Mapped[int | None] = mapped_column(BigInteger)
+    players_per_coach_override: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class LessonResourceRecord(Base):
+    __tablename__ = "lesson_resources"
+    __table_args__ = (
+        ForeignKeyConstraint(["lesson_id", "business_id"], ["lessons.id", "lessons.business_id"]),
+        ForeignKeyConstraint(["court_id", "business_id"], ["courts.id", "courts.business_id"]),
+        ForeignKeyConstraint(["coach_id", "business_id"], ["coaches.id", "coaches.business_id"]),
+        UniqueConstraint("lesson_id", "business_id", "court_id"),
+        UniqueConstraint("lesson_id", "business_id", "coach_id"),
+        CheckConstraint(
+            "(court_id IS NOT NULL AND coach_id IS NULL) OR "
+            "(court_id IS NULL AND coach_id IS NOT NULL)",
+            name="lesson_resource_kind",
+        ),
+        CheckConstraint("status IN ('proposed', 'confirmed')", name="lesson_resource_status"),
+        CheckConstraint("rate_unit IN ('hour', 'lesson')", name="lesson_resource_rate_unit"),
+        CheckConstraint("rate_amount_minor >= 0", name="lesson_resource_rate"),
+        CheckConstraint(
+            "override_unit IN ('hour', 'lesson')", name="lesson_resource_override_unit"
+        ),
+        CheckConstraint("override_amount_minor >= 0", name="lesson_resource_override_rate"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    business_id: Mapped[str] = mapped_column(String(36))
+    lesson_id: Mapped[str] = mapped_column(String(64))
+    court_id: Mapped[str | None] = mapped_column(String(36))
+    coach_id: Mapped[str | None] = mapped_column(String(36))
+    name: Mapped[str] = mapped_column(String(120))
+    venue_name: Mapped[str | None] = mapped_column(String(120))
+    status: Mapped[str] = mapped_column(String(12))
+    rate_amount_minor: Mapped[int | None] = mapped_column(BigInteger)
+    rate_unit: Mapped[str] = mapped_column(String(10))
+    override_amount_minor: Mapped[int | None] = mapped_column(BigInteger)
+    override_unit: Mapped[str | None] = mapped_column(String(10))
 
 
 class ManagedRecord(Base):

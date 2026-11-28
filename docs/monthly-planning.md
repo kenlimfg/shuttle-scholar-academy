@@ -28,6 +28,8 @@ Each lesson includes `id`, `title`, `recurring_slot_id`, `local_date`, `starts_a
 
 Each participant includes `id`, `student_id`, `student_name`, `billing_frequency`, `source_active`, saved `included`, and derived `effective_included`. Effective inclusion also requires an active, open lesson and active participant source. The response retains inactive occurrences for review, while the normal planning view focuses on active occurrences.
 
-The monthly plan owns the aggregate version. Database uniqueness covers business/month, business/source-slot/local-date, and business/lesson/student. Business-scoped composite foreign keys protect references. Existing lessons remain outside regeneration; the existing lesson table provides stable IDs for later resource, attendance, and billing records.
+The monthly plan owns the aggregate version. Database uniqueness covers business/month, business/source-slot/local-date, and business/lesson/student. Business-scoped composite foreign keys protect references. Existing lessons remain outside regeneration; stable lesson IDs support resource assignments and future attendance/billing records.
+
+P06 resource saves also advance the monthly plan version, and planning changes advance lesson resource versions. Rebuilds retain assignments and rate snapshots, but a time or venue change resets manual confirmations. Closing or removing a lesson resets confirmations and excludes it from overlap checks. Month confirmation never confirms proposed resources. See the [resource contract](lesson-resources.md).
 
 Calendar expansion uses `zoneinfo` and pinned [tzdata 2026.6](https://pypi.org/project/tzdata/2026.6/). The native bundle includes that database on both platforms, following [Python's cross-platform guidance](https://docs.python.org/3/library/zoneinfo.html#data-sources). The frozen smoke forces package-based timezone lookup and verifies a Monday 19:00 Singapore lesson becomes 11:00 UTC.

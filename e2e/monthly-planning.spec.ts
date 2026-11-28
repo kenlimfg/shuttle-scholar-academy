@@ -118,6 +118,7 @@ test('reviews dated enrolments, preserves exclusions through closures and rebuil
     'Resources',
     'Regular classes',
     'Monthly planning',
+    'Lesson resources',
     'Manage accounts',
     'Sign out',
   ];
@@ -128,7 +129,7 @@ test('reviews dated enrolments, preserves exclusions through closures and rebuil
   );
   await expect(
     page.getByText(
-      'Save or discard your student date changes in Monthly planning before switching views or signing out.',
+      'Save or discard your changes in the current workspace before switching views or signing out.',
       { exact: true },
     ),
   ).toBeVisible();

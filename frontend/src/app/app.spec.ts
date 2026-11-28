@@ -23,6 +23,7 @@ import {
   PlannedLesson,
   PlannedParticipant,
 } from './features/planning/data-access/monthly-plan.models';
+import { LessonResources as LessonResourcesResponse } from './features/planning/data-access/lesson-resource.models';
 
 const ownerSession: AuthSession = {
   user: {
@@ -158,6 +159,7 @@ describe('Monthly planning workspace navigation', (): void => {
       'Resources',
       'Regular classes',
       'Monthly planning',
+      'Lesson resources',
       'Manage accounts',
       'Sign out',
     ];
@@ -256,5 +258,80 @@ describe('Monthly planning workspace navigation', (): void => {
     await fixture.whenStable();
     expect(selection().checked).toBe(true);
     expect(navigationNotice()).toBeNull();
+  });
+
+  it('guards all workspace, account and sign-out navigation while resource changes are unsaved', async (): Promise<void> => {
+    button('Lesson resources').click();
+    fixture.detectChanges();
+    const resources: LessonResourcesResponse = {
+      lesson: {
+        id: 'lesson-1',
+        title: 'Group lesson',
+        starts_at: `${currentPlan.month}-05T01:00:00Z`,
+        ends_at: `${currentPlan.month}-05T02:00:00Z`,
+        venue_id: null,
+        venue_name: null,
+        participant_count: 7,
+        plan_status: MonthlyPlanStatus.Draft,
+        currency: 'SGD',
+        business_timezone: 'Asia/Singapore',
+      },
+      version: 1,
+      players_per_court: 6,
+      players_per_coach: 6,
+      players_per_court_override: null,
+      players_per_coach_override: null,
+      capacity: [],
+      assignments: [],
+      candidates: [],
+      costs: {
+        confirmed: { known_amount_minor: 0, unknown_count: 0, total_amount_minor: 0 },
+        proposed: { known_amount_minor: 0, unknown_count: 0, total_amount_minor: 0 },
+        total: { known_amount_minor: 0, unknown_count: 0, total_amount_minor: 0 },
+      },
+      availability_note: 'Availability is not verified.',
+    };
+    http
+      .expectOne(
+        (request: HttpRequest<unknown>): boolean => request.url === '/api/v1/lesson-resources',
+      )
+      .flush({ items: [resources.lesson] });
+    http.expectOne('/api/v1/lessons/lesson-1/resources').flush(resources);
+    await fixture.whenStable();
+    const capacity: HTMLInputElement = element.querySelector<HTMLInputElement>(
+      '#resource-court-capacity',
+    )!;
+    capacity.value = '7';
+    capacity.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    const navigation: readonly string[] = [
+      'Schedule',
+      'Students',
+      'Resources',
+      'Regular classes',
+      'Monthly planning',
+      'Lesson resources',
+      'Manage accounts',
+      'Sign out',
+    ];
+    navigation.forEach((name: string): void => {
+      expect(button(name).disabled).toBe(true);
+      button(name).dispatchEvent(new Event('click'));
+    });
+    await fixture.whenStable();
+    expect(element.querySelector('h1')?.textContent).toBe('Lesson resources');
+    expect(capacity.value).toBe('7');
+    http.expectNone('/api/v1/auth/logout');
+    http.expectNone('/api/v1/auth/users');
+    expect(navigationNotice()?.textContent).toContain('before switching views or signing out');
+    button('Discard resource changes').click();
+    await fixture.whenStable();
+    navigation.forEach((name: string): void => expect(button(name).disabled).toBe(false));
+    expect(navigationNotice()).toBeNull();
+    button('Monthly planning').click();
+    fixture.detectChanges();
+    expectPlanRead().flush(currentPlan);
+    await fixture.whenStable();
+    expect(element.querySelector('h1')?.textContent).toBe('Monthly planning');
   });
 });

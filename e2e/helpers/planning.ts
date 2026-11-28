@@ -19,6 +19,8 @@ import {
 export enum PlanningScenario {
   Lifecycle = 'lifecycle',
   Conflict = 'conflict',
+  ResourcesLifecycle = 'resources-lifecycle',
+  ResourcesConflict = 'resources-conflict',
 }
 
 export enum PlanStatus {
@@ -228,7 +230,13 @@ export function planningMonth(testInfo: TestInfo, scenario: PlanningScenario): s
   const attemptIndex: number =
     testInfo.retry + testInfo.repeatEachIndex * (testInfo.project.retries + 1);
   const year: number = 2030 + projectIndex + attemptIndex * testInfo.config.projects.length;
-  const month: string = scenario === PlanningScenario.Lifecycle ? '11' : '12';
+  const scenarioMonths: Record<PlanningScenario, string> = {
+    [PlanningScenario.Lifecycle]: '11',
+    [PlanningScenario.Conflict]: '12',
+    [PlanningScenario.ResourcesLifecycle]: '09',
+    [PlanningScenario.ResourcesConflict]: '10',
+  };
+  const month: string = scenarioMonths[scenario];
   return `${year}-${month}`;
 }
 
@@ -251,7 +259,7 @@ export function lastDateOfMonth(month: string): string {
   return `${month}-${String(day).padStart(2, '0')}`;
 }
 
-async function createFixtureRecord(
+export async function createFixtureRecord(
   request: APIRequestContext,
   csrfToken: string,
   collection: CatalogCollection,
