@@ -1,6 +1,6 @@
 # Architecture plan
 
-Status: P01 is verified. P02 persistence and accounts are implemented with runtime verification pending; packaged delivery is in progress and student/resource management follows. See the [foundation verification record](./verification-p01.md) and [implementation plan](./implementation-plan.md). Technology references were checked on 28 November 2026. Read this alongside the [requirements](./requirements.md) and [coach review](./coach-review.md).
+Status: P01 and P02 are verified. Packaged delivery is in progress and student/resource management follows. See the [foundation verification record](./verification-p01.md), [P02 verification / P03 status](./verification-p02-p03.md), and [implementation plan](./implementation-plan.md). Technology references were checked on 28 November 2026. Read this alongside the [requirements](./requirements.md) and [coach review](./coach-review.md).
 
 ## Application shape
 
@@ -76,4 +76,4 @@ Future managed hosting uses PostgreSQL with a rehearsed data transfer, integrity
 
 Local use has no hosting subscription. Reassess a small managed deployment around US$15/month initially, with roughly US$30/month headroom, against current provider pricing and measured needs. These are planning allowances, not fixed quotes; distribution and optional services are additional. [Render pricing](https://render.com/pricing).
 
-Required automated coverage includes business rules, persistence and API integration, account permissions and business isolation, concurrent/retried writes, and key mobile/browser workflows. Packaging verification must cover installation, upgrade, restart, backup/restore, and uninstall on both operating systems. Only the foundation checks listed in the P01 verification record are complete; later workflow and packaging checks remain planned.
+Required automated coverage includes business rules, persistence and API integration, account permissions and business isolation, concurrent/retried writes, and key mobile/browser workflows. Packaging verification must cover installation, upgrade, restart, backup/restore, and uninstall on both operating systems. P01 foundation and P02 account/persistence checks are complete; later business workflows and packaging checks remain planned.

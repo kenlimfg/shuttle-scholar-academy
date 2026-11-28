@@ -1,6 +1,7 @@
 import {
   expect,
   test,
+  type APIResponse,
   type ConsoleMessage,
   type Locator,
   type PlaywrightTestArgs,
@@ -8,10 +9,13 @@ import {
   type Route,
 } from '@playwright/test';
 
-import { signIn } from './helpers/accounts.js';
+import { sampleOwner } from './helpers/accounts.js';
 
 test.beforeEach(async ({ page }: Pick<PlaywrightTestArgs, 'page'>): Promise<void> => {
-  await signIn(page);
+  const response: APIResponse = await page.request.post('/api/v1/auth/login', {
+    data: sampleOwner,
+  });
+  expect(response.status()).toBe(200);
 });
 
 interface LessonResponse {
