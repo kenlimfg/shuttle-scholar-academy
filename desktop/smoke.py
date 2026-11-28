@@ -107,6 +107,9 @@ class FrozenApplication:
 
     def start(self) -> str:
         self._run_directory.mkdir(parents=True)
+        creation_flags = 0
+        if sys.platform == "win32":
+            creation_flags = subprocess.CREATE_NO_WINDOW
         self._process = subprocess.Popen(
             [
                 str(self._executable),
@@ -127,7 +130,7 @@ class FrozenApplication:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+            creationflags=creation_flags,
         )
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
