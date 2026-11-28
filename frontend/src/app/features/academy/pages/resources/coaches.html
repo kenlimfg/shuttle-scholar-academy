@@ -1,0 +1,139 @@
+<div class="page-heading">
+  <div>
+    <h2>Coaches</h2>
+    <p class="page-copy">
+      Coaching resources and rates. These records do not create sign-in accounts.
+    </p>
+  </div>
+  <button
+    class="primary-button"
+    type="button"
+    [disabled]="editor.open() || editor.saving() || editor.status() !== listStatus.Ready"
+    (click)="editor.startNew()"
+  >
+    New coach
+  </button>
+</div>
+@if (editor.notice(); as notice) {
+<p class="form-message" role="status">{{ notice }}</p>
+} @if (editor.error(); as error) {
+<div class="form-message error-message" role="alert">
+  {{ error }} @if (editor.conflict()) {
+  <p>Reload latest replaces your unsaved form with the saved details.</p>
+  <button
+    class="secondary-button"
+    type="button"
+    [disabled]="editor.saving()"
+    (click)="editor.reloadLatest()"
+  >
+    Reload latest
+  </button>
+  }
+</div>
+}
+<div class="catalog-toolbar">
+  <label class="checkbox-label"
+    ><input
+      type="checkbox"
+      [checked]="editor.showInactive()"
+      [disabled]="editor.saving()"
+      (change)="editor.toggleInactive()"
+    />Show inactive</label
+  >
+</div>
+@if (editor.status() === listStatus.Loading) {
+<div class="state-panel" role="status">Loading coaches…</div>
+} @else if (editor.status() === listStatus.Error) {
+<div class="state-panel" role="alert">
+  Unable to load coaches.
+  <button class="secondary-button" type="button" (click)="editor.load()">Retry</button>
+</div>
+} @else {
+<div class="catalog-layout" [class.editing]="editor.open()">
+  <section class="record-list" aria-label="Coaches">
+    @for (record of editor.records(); track record.id) {
+    <article class="record-card" [attr.aria-label]="record.name">
+      <h3>{{ record.name }}</h3>
+      @if (!record.is_active) { <span class="inactive-badge">Inactive</span> }
+      <p>{{ record.phone || record.email || 'No contact details' }}</p>
+      <p>
+        <span>{{ rateLabel(record.rate_amount_minor) }}</span> · {{ record.rate_unit ===
+        rateUnit.Hour ? 'per hour' : 'per lesson' }}
+      </p>
+      <div class="record-actions">
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="editor.open() || editor.saving()"
+          (click)="editor.edit(record)"
+        >
+          Edit</button
+        ><button
+          class="secondary-button"
+          type="button"
+          [disabled]="editor.open() || editor.saving()"
+          (click)="editor.toggleActive(record)"
+        >
+          {{ record.is_active ? 'Archive' : 'Restore' }}
+        </button>
+      </div>
+    </article>
+    } @empty {
+    <p class="state-panel">No coaches to show.</p>
+    }
+  </section>
+  @if (editor.open()) {
+  <section class="editor-panel">
+    <h2>{{ editor.current() ? 'Edit coach' : 'Add coach' }}</h2>
+    <form [formGroup]="form" (ngSubmit)="save()" aria-label="Coach details">
+      <fieldset [disabled]="editor.saving()">
+        <div class="field">
+          <label for="coach-name">Coach name</label
+          ><input id="coach-name" formControlName="name" maxlength="120" required />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="coach-phone">Phone</label
+            ><input id="coach-phone" formControlName="phone" type="tel" maxlength="50" />
+          </div>
+          <div class="field">
+            <label for="coach-email">Email</label
+            ><input id="coach-email" formControlName="email" type="email" maxlength="254" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="coach-rate">Rate (SGD)</label
+          ><input
+            id="coach-rate"
+            formControlName="rate"
+            inputmode="decimal"
+            aria-describedby="coach-rate-help"
+          />
+          <p class="field-help" id="coach-rate-help">
+            Leave blank if not set. Zero means no charge. Enter up to two decimal places.
+          </p>
+        </div>
+        <div class="field">
+          <label for="coach-rate-unit">Rate unit</label
+          ><select id="coach-rate-unit" formControlName="rate_unit">
+            <option [value]="rateUnit.Hour">Per hour</option>
+            <option [value]="rateUnit.Lesson">Per lesson</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="coach-notes">Notes</label
+          ><textarea id="coach-notes" formControlName="notes" maxlength="2000"></textarea>
+        </div>
+        @if (formError(); as error) {
+        <p class="form-message error-message" role="alert">{{ error }}</p>
+        }
+        <div class="form-actions">
+          <button class="primary-button" type="submit" [disabled]="editor.conflict()">Save</button
+          ><button class="secondary-button" type="button" (click)="editor.cancel()">Cancel</button>
+        </div>
+      </fieldset>
+    </form>
+  </section>
+  }
+</div>
+}

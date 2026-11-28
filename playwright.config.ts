@@ -2,7 +2,8 @@ import { defineConfig } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 
-const baseURL: string = 'http://127.0.0.1:8765';
+const testServerPort: number = 18765;
+const baseURL: string = `http://127.0.0.1:${testServerPort}`;
 const dataDirectory: string = resolve('.cache', 'e2e', randomUUID());
 
 export default defineConfig({
@@ -41,7 +42,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'node scripts/backend.mjs serve --port 8765',
+    command: `node scripts/backend.mjs serve --port ${testServerPort}`,
     url: `${baseURL}/api/v1/health`,
     reuseExistingServer: false,
     timeout: 60_000,

@@ -1,0 +1,160 @@
+<div class="page-heading">
+  <div>
+    <h2>Class types</h2>
+    <p class="page-copy">Set your class names, charging units, and planning limits.</p>
+  </div>
+  <button
+    class="primary-button"
+    type="button"
+    [disabled]="editor.open() || editor.saving() || editor.status() !== listStatus.Ready"
+    (click)="editor.startNew()"
+  >
+    New class type
+  </button>
+</div>
+@if (editor.notice(); as notice) {
+<p class="form-message" role="status">{{ notice }}</p>
+} @if (editor.error(); as error) {
+<div class="form-message error-message" role="alert">
+  {{ error }} @if (editor.conflict()) {
+  <p>Reload latest replaces your unsaved form with the saved details.</p>
+  <button
+    class="secondary-button"
+    type="button"
+    [disabled]="editor.saving()"
+    (click)="editor.reloadLatest()"
+  >
+    Reload latest
+  </button>
+  }
+</div>
+}
+<div class="catalog-toolbar">
+  <label class="checkbox-label"
+    ><input
+      type="checkbox"
+      [checked]="editor.showInactive()"
+      [disabled]="editor.saving()"
+      (change)="editor.toggleInactive()"
+    />Show inactive</label
+  >
+</div>
+@if (editor.status() === listStatus.Loading) {
+<div class="state-panel" role="status">Loading class types…</div>
+} @else if (editor.status() === listStatus.Error) {
+<div class="state-panel" role="alert">
+  Unable to load class types.
+  <button class="secondary-button" type="button" (click)="editor.load()">Retry</button>
+</div>
+} @else {
+<div class="catalog-layout" [class.editing]="editor.open()">
+  <section class="record-list" aria-label="Class types">
+    @for (record of editor.records(); track record.id) {
+    <article class="record-card" [attr.aria-label]="record.name">
+      <h3>{{ record.name }}</h3>
+      @if (!record.is_active) { <span class="inactive-badge">Inactive</span> }
+      <p>
+        <span>{{ feeLabel(record.fee_amount_minor) }}</span> · {{ record.fee_scope ===
+        feeScope.Student ? 'per student' : 'whole lesson' }} · {{ record.fee_unit === rateUnit.Hour
+        ? 'per hour' : 'per lesson' }}
+      </p>
+      <p>{{ record.description }}</p>
+      <div class="record-actions">
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="editor.open() || editor.saving()"
+          (click)="editor.edit(record)"
+        >
+          Edit</button
+        ><button
+          class="secondary-button"
+          type="button"
+          [disabled]="editor.open() || editor.saving()"
+          (click)="editor.toggleActive(record)"
+        >
+          {{ record.is_active ? 'Archive' : 'Restore' }}
+        </button>
+      </div>
+    </article>
+    } @empty {
+    <p class="state-panel">No class types to show.</p>
+    }
+  </section>
+  @if (editor.open()) {
+  <section class="editor-panel">
+    <h2>{{ editor.current() ? 'Edit class type' : 'Add class type' }}</h2>
+    <form [formGroup]="form" (ngSubmit)="save()" aria-label="Class type details">
+      <fieldset [disabled]="editor.saving()">
+        <div class="field">
+          <label for="type-name">Class type name</label
+          ><input id="type-name" formControlName="name" maxlength="120" required />
+        </div>
+        <div class="field">
+          <label for="type-description">Description</label
+          ><textarea
+            id="type-description"
+            formControlName="description"
+            maxlength="2000"
+          ></textarea>
+        </div>
+        <div class="field">
+          <label for="type-fee">Fee (SGD)</label
+          ><input
+            id="type-fee"
+            formControlName="fee"
+            inputmode="decimal"
+            aria-describedby="type-fee-help"
+          />
+          <p class="field-help" id="type-fee-help">
+            Leave blank if not set. Zero means no charge. Enter up to two decimal places.
+          </p>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="type-unit">Fee unit</label
+            ><select id="type-unit" formControlName="fee_unit">
+              <option [value]="rateUnit.Lesson">Per lesson</option>
+              <option [value]="rateUnit.Hour">Per hour</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="type-scope">Fee charged per</label
+            ><select id="type-scope" formControlName="fee_scope">
+              <option [value]="feeScope.Student">Student</option>
+              <option [value]="feeScope.Lesson">Whole lesson</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="type-court-capacity">Players per court</label
+            ><input
+              id="type-court-capacity"
+              formControlName="players_per_court"
+              inputmode="numeric"
+            />
+          </div>
+          <div class="field">
+            <label for="type-coach-capacity">Players per coach</label
+            ><input
+              id="type-coach-capacity"
+              formControlName="players_per_coach"
+              inputmode="numeric"
+            />
+          </div>
+        </div>
+        <p class="field-help">Leave capacity blank until the limit is known.</p>
+        @if (formError(); as error) {
+        <p class="form-message error-message" role="alert">{{ error }}</p>
+        }
+        <div class="form-actions">
+          <button class="primary-button" type="submit" [disabled]="editor.conflict()">Save</button
+          ><button class="secondary-button" type="button" (click)="editor.cancel()">Cancel</button>
+        </div>
+      </fieldset>
+    </form>
+  </section>
+  }
+</div>
+}

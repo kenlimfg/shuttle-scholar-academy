@@ -32,6 +32,42 @@
       }
     </div>
   </div>
+  @if (auth.session()?.user.role === userRole.Owner) {
+  <nav class="workspace-nav" aria-label="Workspace">
+    <button
+      class="header-button"
+      type="button"
+      [attr.aria-pressed]="activeView() === workspaceView.Schedule"
+      (click)="activeView.set(workspaceView.Schedule)"
+    >
+      Schedule
+    </button>
+    <button
+      class="header-button"
+      type="button"
+      [attr.aria-pressed]="activeView() === workspaceView.Students"
+      (click)="activeView.set(workspaceView.Students)"
+    >
+      Students
+    </button>
+    <button
+      class="header-button"
+      type="button"
+      [attr.aria-pressed]="activeView() === workspaceView.Resources"
+      (click)="activeView.set(workspaceView.Resources)"
+    >
+      Resources
+    </button>
+    <button
+      class="header-button"
+      type="button"
+      [attr.aria-pressed]="activeView() === workspaceView.RegularClasses"
+      (click)="activeView.set(workspaceView.RegularClasses)"
+    >
+      Regular classes
+    </button>
+  </nav>
+  }
 </header>
 
 <main id="main-content" tabindex="-1">
@@ -39,6 +75,15 @@
   <p class="sign-out-error" role="alert">{{ error }}</p>
   } @if (activeView() === workspaceView.Accounts && auth.session()?.user.role === userRole.Owner) {
   <app-team-accounts />
+  } @else if (activeView() === workspaceView.Students && auth.session()?.user.role ===
+  userRole.Owner) {
+  <app-students />
+  } @else if (activeView() === workspaceView.Resources && auth.session()?.user.role ===
+  userRole.Owner) {
+  <app-resources />
+  } @else if (activeView() === workspaceView.RegularClasses && auth.session()?.user.role ===
+  userRole.Owner) {
+  <app-regular-classes />
   } @else {
   <router-outlet />
   } } @else {

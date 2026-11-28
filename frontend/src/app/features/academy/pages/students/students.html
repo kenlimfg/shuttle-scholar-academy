@@ -1,0 +1,187 @@
+<div class="page-heading">
+  <div>
+    <h1>Students</h1>
+    <p class="page-copy">Contact details and usual training classes, together in one place.</p>
+  </div>
+  <button
+    class="primary-button"
+    type="button"
+    [disabled]="editor.open() || editor.saving() || !referencesReady() || editor.status() !== listStatus.Ready"
+    (click)="editor.startNew()"
+  >
+    New student
+  </button>
+</div>
+@if (editor.notice(); as notice) {
+<p class="form-message" role="status">{{ notice }}</p>
+} @if (editor.error(); as error) {
+<div class="form-message error-message" role="alert">
+  {{ error }} @if (editor.conflict()) {
+  <p>Reload latest replaces your unsaved form with the saved details.</p>
+  <button
+    class="secondary-button"
+    type="button"
+    [disabled]="editor.saving()"
+    (click)="editor.reloadLatest()"
+  >
+    Reload latest
+  </button>
+  }
+</div>
+} @if (referencesError()) {
+<div class="form-message error-message" role="alert">
+  Unable to load regular classes.
+  <button class="secondary-button" type="button" (click)="loadSlots()">Retry classes</button>
+</div>
+}
+<div class="catalog-toolbar">
+  <label class="checkbox-label"
+    ><input
+      type="checkbox"
+      [checked]="editor.showInactive()"
+      [disabled]="editor.saving()"
+      (change)="editor.toggleInactive()"
+    />Show inactive</label
+  >
+</div>
+@if (editor.status() === listStatus.Loading) {
+<div class="state-panel" role="status">Loading students…</div>
+} @else if (editor.status() === listStatus.Error) {
+<div class="state-panel" role="alert">
+  Unable to load students.
+  <button class="secondary-button" type="button" (click)="editor.load()">Retry</button>
+</div>
+} @else {
+<div class="catalog-layout" [class.editing]="editor.open()">
+  <section class="record-list" aria-label="Students">
+    @for (record of editor.records(); track record.id) {
+    <article class="record-card" [attr.aria-label]="record.name">
+      <h3>{{ record.name }}</h3>
+      @if (!record.is_active) { <span class="inactive-badge">Inactive</span> }
+      <p>{{ record.phone || record.email || 'No contact details' }}</p>
+      <p>
+        {{ record.billing_frequency === billingFrequency.Monthly ? 'Monthly billing' : 'After-lesson
+        billing' }}
+      </p>
+      <div class="record-actions">
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="editor.open() || editor.saving() || !referencesReady()"
+          (click)="editor.edit(record)"
+        >
+          Edit</button
+        ><button
+          class="secondary-button"
+          type="button"
+          [disabled]="editor.open() || editor.saving()"
+          (click)="editor.toggleActive(record)"
+        >
+          {{ record.is_active ? 'Archive' : 'Restore' }}
+        </button>
+      </div>
+    </article>
+    } @empty {
+    <p class="state-panel">No students to show.</p>
+    }
+  </section>
+  @if (editor.open()) {
+  <section class="editor-panel">
+    <h2>{{ editor.current() ? 'Edit student' : 'Add student' }}</h2>
+    <form [formGroup]="form" (ngSubmit)="save()" aria-label="Student details">
+      <fieldset [disabled]="editor.saving()">
+        <div class="field">
+          <label for="student-name">Student name</label
+          ><input id="student-name" formControlName="name" maxlength="120" required />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="student-phone">Phone</label
+            ><input id="student-phone" formControlName="phone" type="tel" maxlength="50" />
+          </div>
+          <div class="field">
+            <label for="student-email">Email</label
+            ><input id="student-email" formControlName="email" type="email" maxlength="254" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="guardian-name">Guardian name</label
+          ><input id="guardian-name" formControlName="guardian_name" maxlength="120" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="guardian-phone">Guardian phone</label
+            ><input
+              id="guardian-phone"
+              formControlName="guardian_phone"
+              type="tel"
+              maxlength="50"
+            />
+          </div>
+          <div class="field">
+            <label for="guardian-email">Guardian email</label
+            ><input
+              id="guardian-email"
+              formControlName="guardian_email"
+              type="email"
+              maxlength="254"
+            />
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="student-age">Age group</label
+            ><input id="student-age" formControlName="age_group" maxlength="50" />
+          </div>
+          <div class="field">
+            <label for="student-level">Level</label
+            ><input id="student-level" formControlName="level" maxlength="80" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="student-billing">Billing frequency</label
+          ><select id="student-billing" formControlName="billing_frequency">
+            <option [value]="billingFrequency.Monthly">Monthly</option>
+            <option [value]="billingFrequency.AfterLesson">After each lesson</option>
+          </select>
+        </div>
+        <fieldset class="membership-list">
+          <legend>Usual classes</legend>
+          <p class="field-help">
+            These are defaults for future monthly planning, not dated bookings.
+          </p>
+          @for (slot of slots(); track slot.id) {
+          <label class="checkbox-label"
+            ><input
+              type="checkbox"
+              [checked]="selectedSlots().includes(slot.id)"
+              [disabled]="!slot.is_active && !editor.current()?.recurring_slot_ids.includes(slot.id)"
+              (change)="toggleSlot(slot.id, $event)"
+            />{{ slot.name }}{{ slot.is_active ? '' : ' (inactive)' }}</label
+          >
+          } @empty {
+          <p class="field-help">No regular classes are configured yet.</p>
+          }
+        </fieldset>
+        <div class="field">
+          <label for="student-notes">Notes</label
+          ><textarea id="student-notes" formControlName="notes" maxlength="2000"></textarea>
+        </div>
+        @if (formError(); as error) {
+        <p class="form-message error-message" role="alert">{{ error }}</p>
+        }
+        <div class="form-actions">
+          <button
+            class="primary-button"
+            type="submit"
+            [disabled]="editor.conflict() || !referencesReady()"
+          >
+            Save</button
+          ><button class="secondary-button" type="button" (click)="editor.cancel()">Cancel</button>
+        </div>
+      </fieldset>
+    </form>
+  </section>
+  }
+</div>
+}

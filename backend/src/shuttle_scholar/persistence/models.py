@@ -1,8 +1,18 @@
 from datetime import UTC, datetime
+from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Integer,
+    String,
+)
 from sqlalchemy.engine import Dialect
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 from sqlalchemy.types import TypeDecorator
 
 
@@ -31,6 +41,7 @@ class BusinessRecord(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Singapore")
+    currency: Mapped[str] = mapped_column(String(3), default="SGD", server_default="SGD")
 
 
 class InstallationRecord(Base):
@@ -86,3 +97,127 @@ class LessonRecord(Base):
     ends_at: Mapped[datetime] = mapped_column(UTCDateTime())
     venue_name: Mapped[str] = mapped_column(String(120))
     participant_count: Mapped[int] = mapped_column(Integer)
+
+
+class ManagedRecord(Base):
+    __abstract__ = True
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    business_id: Mapped[str] = mapped_column(ForeignKey("businesses.id"), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))
+
+    @declared_attr.directive
+    def __mapper_args__(cls) -> dict[str, Any]:
+        return {"version_id_col": cls.version}
+
+
+class StudentRecord(ManagedRecord):
+    __tablename__ = "students"
+    __table_args__ = (
+        CheckConstraint("billing_frequency IN ('monthly', 'after_lesson')", name="student_billing"),
+    )
+
+    phone: Mapped[str | None] = mapped_column(String(50))
+    email: Mapped[str | None] = mapped_column(String(254))
+    guardian_name: Mapped[str | None] = mapped_column(String(120))
+    guardian_phone: Mapped[str | None] = mapped_column(String(50))
+    guardian_email: Mapped[str | None] = mapped_column(String(254))
+    age_group: Mapped[str | None] = mapped_column(String(50))
+    level: Mapped[str | None] = mapped_column(String(80))
+    notes: Mapped[str] = mapped_column(String(2000), default="")
+    billing_frequency: Mapped[str] = mapped_column(String(20), default="monthly")
+
+
+class ClassTypeRecord(ManagedRecord):
+    __tablename__ = "class_types"
+    __table_args__ = (
+        CheckConstraint("fee_amount_minor >= 0", name="class_nonnegative_fee"),
+        CheckConstraint("fee_unit IN ('lesson', 'hour')", name="class_fee_unit"),
+        CheckConstraint("fee_scope IN ('student', 'lesson')", name="class_fee_scope"),
+        CheckConstraint("players_per_court > 0", name="class_court_capacity"),
+        CheckConstraint("players_per_coach > 0", name="class_coach_capacity"),
+    )
+
+    description: Mapped[str] = mapped_column(String(2000), default="")
+    fee_amount_minor: Mapped[int | None] = mapped_column(BigInteger)
+    fee_unit: Mapped[str] = mapped_column(String(10))
+    fee_scope: Mapped[str] = mapped_column(String(10))
+    players_per_court: Mapped[int | None] = mapped_column(BigInteger)
+    players_per_coach: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class VenueRecord(ManagedRecord):
+    __tablename__ = "venues"
+
+    address: Mapped[str] = mapped_column(String(300), default="")
+    notes: Mapped[str] = mapped_column(String(2000), default="")
+
+
+class CourtRecord(ManagedRecord):
+    __tablename__ = "courts"
+    __table_args__ = (
+        ForeignKeyConstraint(["venue_id", "business_id"], ["venues.id", "venues.business_id"]),
+        CheckConstraint("hourly_rate_minor >= 0", name="court_nonnegative_rate"),
+    )
+
+    venue_id: Mapped[str] = mapped_column(String(36))
+    court_type: Mapped[str] = mapped_column(String(120))
+    hourly_rate_minor: Mapped[int | None] = mapped_column(BigInteger)
+    notes: Mapped[str] = mapped_column(String(2000), default="")
+
+
+class CoachRecord(ManagedRecord):
+    __tablename__ = "coaches"
+    __table_args__ = (
+        CheckConstraint("rate_amount_minor >= 0", name="coach_nonnegative_rate"),
+        CheckConstraint("rate_unit IN ('lesson', 'hour')", name="coach_rate_unit"),
+    )
+
+    phone: Mapped[str | None] = mapped_column(String(50))
+    email: Mapped[str | None] = mapped_column(String(254))
+    rate_amount_minor: Mapped[int | None] = mapped_column(BigInteger)
+    rate_unit: Mapped[str] = mapped_column(String(10))
+    notes: Mapped[str] = mapped_column(String(2000), default="")
+
+
+class RecurringSlotRecord(ManagedRecord):
+    __tablename__ = "recurring_slots"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["class_type_id", "business_id"], ["class_types.id", "class_types.business_id"]
+        ),
+        ForeignKeyConstraint(["venue_id", "business_id"], ["venues.id", "venues.business_id"]),
+        CheckConstraint("weekday BETWEEN 1 AND 7", name="slot_weekday"),
+        CheckConstraint("duration_minutes BETWEEN 1 AND 1440", name="slot_duration"),
+    )
+
+    class_type_id: Mapped[str] = mapped_column(String(36))
+    venue_id: Mapped[str | None] = mapped_column(String(36))
+    weekday: Mapped[int] = mapped_column(Integer)
+    start_time: Mapped[str] = mapped_column(String(5))
+    duration_minutes: Mapped[int] = mapped_column(Integer)
+    notes: Mapped[str] = mapped_column(String(2000), default="")
+
+
+class StudentEnrolmentRecord(Base):
+    __tablename__ = "student_enrolments"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["student_id", "business_id"], ["students.id", "students.business_id"]
+        ),
+        ForeignKeyConstraint(
+            ["recurring_slot_id", "business_id"],
+            ["recurring_slots.id", "recurring_slots.business_id"],
+        ),
+    )
+
+    business_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    student_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    recurring_slot_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))

@@ -16,15 +16,21 @@ import { AuthStatus, DataMode, UserRole } from './features/accounts/data-access/
 import { AuthService } from './features/accounts/data-access/auth.service';
 import { AuthGate } from './features/accounts/pages/auth-gate/auth-gate';
 import { TeamAccounts } from './features/accounts/pages/team-accounts/team-accounts';
+import { Students } from './features/academy/pages/students/students';
+import { Resources } from './features/academy/pages/resources/resources';
+import { RegularClasses } from './features/academy/pages/regular-classes/regular-classes';
 
 enum WorkspaceView {
   Schedule = 'schedule',
   Accounts = 'accounts',
+  Students = 'students',
+  Resources = 'resources',
+  RegularClasses = 'regularClasses',
 }
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, AuthGate, TeamAccounts],
+  imports: [RouterOutlet, AuthGate, TeamAccounts, Students, Resources, RegularClasses],
   templateUrl: './app.html',
   styleUrl: './app.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -52,7 +58,7 @@ export class App {
 
   protected toggleAccounts(): void {
     this.activeView.update((view: WorkspaceView): WorkspaceView =>
-      view === WorkspaceView.Schedule ? WorkspaceView.Accounts : WorkspaceView.Schedule,
+      view === WorkspaceView.Accounts ? WorkspaceView.Schedule : WorkspaceView.Accounts,
     );
   }
 

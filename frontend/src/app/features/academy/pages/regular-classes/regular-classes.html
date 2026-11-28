@@ -1,0 +1,176 @@
+<div class="page-heading">
+  <div>
+    <h1>Regular classes</h1>
+    <p class="page-copy">
+      Define the weekly classes used as defaults in future monthly planning. These are not confirmed
+      bookings.
+    </p>
+  </div>
+  <button
+    class="primary-button"
+    type="button"
+    [disabled]="editor.open() || editor.saving() || !referencesReady() || editor.status() !== listStatus.Ready"
+    (click)="editor.startNew()"
+  >
+    New regular class
+  </button>
+</div>
+@if (editor.notice(); as notice) {
+<p class="form-message" role="status">{{ notice }}</p>
+} @if (editor.error(); as error) {
+<div class="form-message error-message" role="alert">
+  {{ error }} @if (editor.conflict()) {
+  <p>Reload latest replaces your unsaved form with the saved details.</p>
+  <button
+    class="secondary-button"
+    type="button"
+    [disabled]="editor.saving()"
+    (click)="editor.reloadLatest()"
+  >
+    Reload latest
+  </button>
+  }
+</div>
+} @if (referencesError()) {
+<div class="form-message error-message" role="alert">
+  Unable to load class types and venues.
+  <button class="secondary-button" type="button" (click)="loadReferences()">Retry options</button>
+</div>
+}
+<div class="catalog-toolbar">
+  <label class="checkbox-label"
+    ><input
+      type="checkbox"
+      [checked]="editor.showInactive()"
+      [disabled]="editor.saving()"
+      (change)="editor.toggleInactive()"
+    />Show inactive</label
+  >
+</div>
+@if (editor.status() === listStatus.Loading) {
+<div class="state-panel" role="status">Loading regular classes…</div>
+} @else if (editor.status() === listStatus.Error) {
+<div class="state-panel" role="alert">
+  Unable to load regular classes.
+  <button class="secondary-button" type="button" (click)="editor.load()">Retry</button>
+</div>
+} @else {
+<div class="catalog-layout" [class.editing]="editor.open()">
+  <section class="record-list" aria-label="Regular classes">
+    @for (record of editor.records(); track record.id) {
+    <article class="record-card" [attr.aria-label]="record.name">
+      <h3>{{ record.name }}</h3>
+      @if (!record.is_active) { <span class="inactive-badge">Inactive</span> }
+      <p>
+        {{ weekdayLabel(record.weekday) }} · {{ record.start_time }} · {{ record.duration_minutes }}
+        minutes
+      </p>
+      <p>{{ classTypeName(record.class_type_id) }}</p>
+      <div class="record-actions">
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="editor.open() || editor.saving() || !referencesReady()"
+          (click)="editor.edit(record)"
+        >
+          Edit</button
+        ><button
+          class="secondary-button"
+          type="button"
+          [disabled]="editor.open() || editor.saving()"
+          (click)="editor.toggleActive(record)"
+        >
+          {{ record.is_active ? 'Archive' : 'Restore' }}
+        </button>
+      </div>
+    </article>
+    } @empty {
+    <p class="state-panel">No regular classes to show.</p>
+    }
+  </section>
+  @if (editor.open()) {
+  <section class="editor-panel">
+    <h2>{{ editor.current() ? 'Edit regular class' : 'Add regular class' }}</h2>
+    <form [formGroup]="form" (ngSubmit)="save()" aria-label="Regular class details">
+      <fieldset [disabled]="editor.saving()">
+        <div class="field">
+          <label for="slot-name">Class name</label
+          ><input id="slot-name" formControlName="name" maxlength="120" required />
+        </div>
+        <div class="field">
+          <label for="slot-type">Class type</label
+          ><select id="slot-type" formControlName="class_type_id" required>
+            <option value="">Choose a class type</option>
+            @for (type of classTypes(); track type.id) {
+            <option
+              [value]="type.id"
+              [disabled]="!type.is_active && editor.current()?.class_type_id !== type.id"
+            >
+              {{ type.name }}{{ type.is_active ? '' : ' (inactive)' }}
+            </option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="slot-venue">Venue</label
+          ><select id="slot-venue" formControlName="venue_id">
+            <option value="">Not set</option>
+            @for (venue of venues(); track venue.id) {
+            <option
+              [value]="venue.id"
+              [disabled]="!venue.is_active && editor.current()?.venue_id !== venue.id"
+            >
+              {{ venue.name }}{{ venue.is_active ? '' : ' (inactive)' }}
+            </option>
+            }
+          </select>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="slot-weekday">Weekday</label
+            ><select id="slot-weekday" formControlName="weekday" required>
+              <option value="">Choose a day</option>
+              @for (day of weekdays; track day.value) {
+              <option [value]="day.value">{{ day.label }}</option>
+              }
+            </select>
+          </div>
+          <div class="field">
+            <label for="slot-start">Start time</label
+            ><input id="slot-start" formControlName="start_time" type="time" required />
+          </div>
+        </div>
+        <div class="field">
+          <label for="slot-duration">Duration (minutes)</label
+          ><input
+            id="slot-duration"
+            formControlName="duration_minutes"
+            type="number"
+            min="1"
+            max="1440"
+            step="1"
+            required
+          />
+        </div>
+        <div class="field">
+          <label for="slot-notes">Notes</label
+          ><textarea id="slot-notes" formControlName="notes" maxlength="2000"></textarea>
+        </div>
+        @if (formError(); as error) {
+        <p class="form-message error-message" role="alert">{{ error }}</p>
+        }
+        <div class="form-actions">
+          <button
+            class="primary-button"
+            type="submit"
+            [disabled]="editor.conflict() || !referencesReady()"
+          >
+            Save</button
+          ><button class="secondary-button" type="button" (click)="editor.cancel()">Cancel</button>
+        </div>
+      </fieldset>
+    </form>
+  </section>
+  }
+</div>
+}

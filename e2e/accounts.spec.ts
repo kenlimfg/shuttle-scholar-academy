@@ -8,6 +8,7 @@ import {
 } from '@playwright/test';
 
 import { sampleOwner, signIn, type AccountCredentials } from './helpers/accounts.js';
+import { CatalogCollection, sessionCsrfToken } from './helpers/catalog.js';
 
 test('requires sign-in and revokes the session on sign-out', async ({
   page,
@@ -55,8 +56,32 @@ test('an owner can add a coach who cannot administer accounts', async ({
   await form.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page.getByText(coach.email, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
   await signIn(page, coach);
   await expect(page.getByRole('button', { name: 'Manage accounts', exact: true })).toHaveCount(0);
   const forbiddenResponse: APIResponse = await page.request.get('/api/v1/auth/users');
   expect(forbiddenResponse.status()).toBe(403);
+  await expect(page.getByRole('button', { name: 'Students', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Resources', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Regular classes', exact: true })).toHaveCount(0);
+  const collections: readonly CatalogCollection[] = Object.values(CatalogCollection);
+  const catalogResponses: APIResponse[] = await Promise.all(
+    collections.map((collection: CatalogCollection): Promise<APIResponse> =>
+      page.request.get(`/api/v1/${collection}`),
+    ),
+  );
+  catalogResponses.forEach((response: APIResponse): void => {
+    expect(response.status(), response.url()).toBe(403);
+  });
+  const csrfToken: string = await sessionCsrfToken(page.request);
+  const forbiddenCreate: APIResponse = await page.request.post('/api/v1/venues', {
+    headers: { 'X-CSRF-Token': csrfToken },
+    data: {
+      name: `Forbidden venue ${testInfo.project.name} ${testInfo.retry}`,
+      address: '',
+      notes: '',
+      is_active: true,
+    },
+  });
+  expect(forbiddenCreate.status()).toBe(403);
 });

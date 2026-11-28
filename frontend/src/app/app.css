@@ -103,6 +103,22 @@
   cursor: wait;
   opacity: 0.65;
 }
+.workspace-nav {
+  display: flex;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 2rem 1rem;
+  overflow-x: auto;
+}
+.workspace-nav .header-button {
+  flex-shrink: 0;
+}
+.workspace-nav .header-button[aria-pressed='true'] {
+  background: var(--green);
+  color: white;
+}
 .live-badge {
   background: #eef3f1;
   border-color: var(--border);
@@ -186,6 +202,9 @@ main:focus {
 
   .header-actions {
     justify-content: flex-start;
+  }
+  .workspace-nav {
+    padding-inline: 1rem;
   }
 
   main {

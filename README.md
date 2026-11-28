@@ -2,7 +2,7 @@
 
 A badminton coaching management application built with Angular 22 and FastAPI.
 
-The application serves an Angular schedule through FastAPI. P02 persistence and local accounts are verified: SQLite storage, first-owner setup, sign-in, and owner-managed accounts. The schedule remains read-only. Packaged delivery is in progress; student/resource management follows.
+The application serves Angular through FastAPI with SQLite storage and local accounts. Owners can manage students, recurring class defaults, class types, venues, courts, and coaching rates. The schedule remains read-only until monthly planning is implemented.
 
 ## Development setup
 
@@ -65,9 +65,15 @@ Alternatively, on Windows with Microsoft Edge installed, use `$env:PLAYWRIGHT_CH
 npm run verify
 ```
 
-This runs formatting and type checks, backend and frontend tests, the production build, and desktop/mobile browser tests. Browser tests start their own backend on port 8765 with an isolated dataset under `.cache/e2e`. Cross-platform installers remain future work.
+This runs formatting and type checks, backend and frontend tests, the production build, and desktop/mobile browser tests. Browser tests start their own backend on port 18765 with an isolated dataset under `.cache/e2e`, separate from the desktop launcher's default port 8765. Cross-platform installers remain future work.
 
-See [P01 verification](docs/verification-p01.md) and [P02 verification / P03 status](docs/verification-p02-p03.md) for completed checks and their limits.
+See [P01 verification](docs/verification-p01.md), [P02/P03 verification](docs/verification-p02-p03.md), and [P04 verification](docs/verification-p04.md) for completed checks and their limits.
+
+## Students and resources
+
+Sign in as an owner and open **Resources** to define class types, venues, courts, and coaches. Rates can be left unset; an explicit zero means no charge. Class fees distinguish per-student and whole-lesson amounts, charged per lesson or hour. These settings do not create bills yet.
+
+Use **Regular classes** for weekly times and **Students** for contact details, billing preference, and usual classes. These are defaults for later monthly planning, not dated bookings. Archive records instead of deleting them; **Show inactive** exposes archived records for editing and restoration. Active dependants must be moved or archived before their resource can be archived. If another operator saves first, your draft remains visible until you choose **Reload latest**.
 
 ## Planning and next work
 
@@ -76,4 +82,4 @@ See [P01 verification](docs/verification-p01.md) and [P02 verification / P03 sta
 - [Implementation plan](docs/implementation-plan.md): milestones and acceptance checks.
 - [Coach review](docs/coach-review.md): business assumptions requiring validation.
 
-P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. See [launcher instructions](desktop/README.md). Next is **P04: student and resource management**.
+P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. See [launcher instructions](desktop/README.md). Next is **P05: preparing a monthly draft**.

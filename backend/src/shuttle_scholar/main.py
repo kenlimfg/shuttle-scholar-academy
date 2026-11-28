@@ -19,6 +19,8 @@ from shuttle_scholar.auth.domain import (
     SetupAlreadyComplete,
 )
 from shuttle_scholar.config import Settings
+from shuttle_scholar.management.api import router as management_router
+from shuttle_scholar.management.domain import CatalogConflict, CatalogNotFound, StaleCatalogVersion
 from shuttle_scholar.persistence.database import Database
 from shuttle_scholar.scheduling.api import router as scheduling_router
 
@@ -49,6 +51,16 @@ def create_app(static_directory: Path | None = None, settings: Settings | None =
     application.state.settings = app_settings
     application.include_router(scheduling_router, prefix="/api/v1")
     application.include_router(authentication_router, prefix="/api/v1")
+    application.include_router(management_router, prefix="/api/v1")
+
+    @application.exception_handler(CatalogNotFound)
+    async def catalog_not_found(request: Request, error: CatalogNotFound) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": str(error)})
+
+    @application.exception_handler(CatalogConflict)
+    async def catalog_conflict(request: Request, error: CatalogConflict) -> JSONResponse:
+        code = "stale_version" if isinstance(error, StaleCatalogVersion) else "conflict"
+        return JSONResponse(status_code=409, content={"detail": str(error), "code": code})
 
     @application.middleware("http")
     async def protect_api_requests(
