@@ -1,11 +1,75 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  effect,
+  inject,
+  signal,
+  WritableSignal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterOutlet } from '@angular/router';
+import { finalize } from 'rxjs';
+
+import { authErrorMessage } from './features/accounts/data-access/auth-error';
+import { AuthStatus, DataMode, UserRole } from './features/accounts/data-access/auth.models';
+import { AuthService } from './features/accounts/data-access/auth.service';
+import { AuthGate } from './features/accounts/pages/auth-gate/auth-gate';
+import { TeamAccounts } from './features/accounts/pages/team-accounts/team-accounts';
+
+enum WorkspaceView {
+  Schedule = 'schedule',
+  Accounts = 'accounts',
+}
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, AuthGate, TeamAccounts],
   templateUrl: './app.html',
   styleUrl: './app.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class App {}
+export class App {
+  protected readonly auth: AuthService = inject(AuthService);
+  private readonly destroyRef: DestroyRef = inject(DestroyRef);
+  protected readonly authStatus: typeof AuthStatus = AuthStatus;
+  protected readonly dataMode: typeof DataMode = DataMode;
+  protected readonly userRole: typeof UserRole = UserRole;
+  protected readonly workspaceView: typeof WorkspaceView = WorkspaceView;
+  protected readonly activeView: WritableSignal<WorkspaceView> = signal(WorkspaceView.Schedule);
+  protected readonly signingOut: WritableSignal<boolean> = signal(false);
+  protected readonly signOutError: WritableSignal<string | null> = signal(null);
+
+  constructor() {
+    effect((): void => {
+      if (this.auth.state().status !== AuthStatus.SignedIn) {
+        this.activeView.set(WorkspaceView.Schedule);
+        this.signOutError.set(null);
+      }
+    });
+    this.auth.restoreSession();
+  }
+
+  protected toggleAccounts(): void {
+    this.activeView.update((view: WorkspaceView): WorkspaceView =>
+      view === WorkspaceView.Schedule ? WorkspaceView.Accounts : WorkspaceView.Schedule,
+    );
+  }
+
+  protected signOut(): void {
+    if (this.signingOut()) return;
+    this.signingOut.set(true);
+    this.signOutError.set(null);
+    this.auth
+      .signOut()
+      .pipe(
+        finalize((): void => this.signingOut.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (): void => this.activeView.set(WorkspaceView.Schedule),
+        error: (error: unknown): void =>
+          this.signOutError.set(authErrorMessage(error, 'Unable to sign out. Please try again.')),
+      });
+  }
+}

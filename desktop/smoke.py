@@ -1,0 +1,303 @@
+import argparse
+import json
+import os
+import secrets
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+from html.parser import HTMLParser
+from http.cookiejar import CookieJar
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urljoin, urlparse
+from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
+
+
+def decode_object(content: bytes) -> dict[str, object]:
+    payload: object = json.loads(content)
+    if not isinstance(payload, dict) or not all(isinstance(key, str) for key in payload):
+        raise AssertionError("Expected a JSON object.")
+    return dict(payload)
+
+
+def required_string(payload: dict[str, object], key: str) -> str:
+    value = payload.get(key)
+    if not isinstance(value, str) or not value:
+        raise AssertionError(f"Expected a nonempty string for {key}.")
+    return value
+
+
+class ApplicationClient:
+    def __init__(self, base_url: str) -> None:
+        self.base_url = base_url
+        self._opener = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
+
+    def fetch(
+        self,
+        path: str,
+        method: str = "GET",
+        payload: dict[str, object] | None = None,
+        csrf_token: str | None = None,
+    ) -> tuple[int, str, bytes]:
+        address = urljoin(self.base_url, path)
+        if urlparse(address).netloc != urlparse(self.base_url).netloc:
+            raise AssertionError("The package must serve its assets locally.")
+        headers = {"Origin": self.base_url}
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
+        if csrf_token is not None:
+            headers["X-CSRF-Token"] = csrf_token
+        request = Request(
+            address,
+            data=json.dumps(payload).encode("utf-8") if payload is not None else None,
+            headers=headers,
+            method=method,
+        )
+        try:
+            with self._opener.open(request, timeout=10) as response:
+                return response.status, response.headers.get("Content-Type", ""), response.read()
+        except HTTPError as error:
+            with error:
+                return error.code, error.headers.get("Content-Type", ""), error.read()
+
+    def request_json(
+        self,
+        path: str,
+        method: str = "GET",
+        payload: dict[str, object] | None = None,
+        csrf_token: str | None = None,
+        expected_status: int = 200,
+    ) -> dict[str, object]:
+        status, content_type, content = self.fetch(path, method, payload, csrf_token)
+        if status != expected_status:
+            raise AssertionError(f"{method} {path}: expected {expected_status}, received {status}.")
+        if status == 204:
+            return {}
+        if "application/json" not in content_type:
+            raise AssertionError(f"{path} did not return JSON.")
+        return decode_object(content)
+
+
+class ScriptSources(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.sources: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "script":
+            source = dict(attrs).get("src")
+            if source:
+                self.sources.append(source)
+
+
+class FrozenApplication:
+    def __init__(self, executable: Path, run_directory: Path, data_directory: Path) -> None:
+        self._executable = executable
+        self._run_directory = run_directory
+        self._data_directory = data_directory
+        self._status_file = run_directory / "status.json"
+        self._stop_file = run_directory / "stop"
+        self._process: subprocess.Popen[bytes] | None = None
+        self._base_url: str | None = None
+
+    def start(self) -> str:
+        self._run_directory.mkdir(parents=True)
+        self._process = subprocess.Popen(
+            [
+                str(self._executable),
+                "--headless",
+                "--port",
+                "0",
+                "--data-mode",
+                "sample",
+                "--data-dir",
+                str(self._data_directory),
+                "--status-file",
+                str(self._status_file),
+                "--stop-file",
+                str(self._stop_file),
+            ],
+            cwd=self._run_directory,
+            env=self._isolated_environment(),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+        )
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline:
+            if self._process.poll() is not None:
+                raise AssertionError(
+                    f"Packaged launcher exited with code {self._process.returncode}."
+                )
+            if self._status_file.is_file():
+                status = decode_object(self._status_file.read_bytes())
+                if status.get("state") == "failed":
+                    raise AssertionError(f"Packaged launcher failed: {status.get('error')}.")
+                if status.get("state") == "running":
+                    if status.get("bound_host") != "127.0.0.1" or status.get("phone_urls") != []:
+                        raise AssertionError("The launcher unexpectedly enabled LAN access.")
+                    if status.get("data_dir") != str(self._data_directory):
+                        raise AssertionError(
+                            "The launcher did not use the external data directory."
+                        )
+                    self._base_url = required_string(status, "local_url")
+                    return self._base_url
+            time.sleep(0.1)
+        raise TimeoutError("The packaged application did not become ready within 45 seconds.")
+
+    def stop(self) -> None:
+        if self._process is None:
+            return
+        if self._process.poll() is None:
+            self._stop_file.touch()
+            try:
+                return_code = self._process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                self._process.kill()
+                self._process.wait(timeout=5)
+                raise AssertionError("The packaged application did not stop gracefully.") from None
+            if return_code != 0:
+                raise AssertionError(f"The packaged application stopped with code {return_code}.")
+        if self._base_url is not None:
+            port = urlparse(self._base_url).port
+            if port is None:
+                raise AssertionError("The launcher did not report its port.")
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as connection:
+                connection.settimeout(1)
+                if connection.connect_ex(("127.0.0.1", port)) == 0:
+                    raise AssertionError("The server port remains open after the launcher stopped.")
+
+    @staticmethod
+    def _isolated_environment() -> dict[str, str]:
+        environment = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.upper().startswith(("PYTHON", "SHUTTLE_"))
+            and key.upper() not in {"VIRTUAL_ENV", "TCL_LIBRARY", "TK_LIBRARY"}
+        }
+        if sys.platform == "win32":
+            system_directory = Path(os.environ.get("SystemRoot", "C:/Windows"))
+            environment["PATH"] = os.pathsep.join(
+                [str(system_directory / "System32"), str(system_directory)]
+            )
+        else:
+            environment["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
+        return environment
+
+
+def check_frontend(client: ApplicationClient) -> None:
+    status, content_type, content = client.fetch("/")
+    if status != 200 or "text/html" not in content_type:
+        raise AssertionError("The packaged frontend was not served.")
+    parser = ScriptSources()
+    parser.feed(content.decode("utf-8"))
+    if not parser.sources:
+        raise AssertionError("The packaged page contains no compiled JavaScript.")
+    for source in parser.sources:
+        script_status, script_type, script = client.fetch(source)
+        if script_status != 200 or "javascript" not in script_type or not script:
+            raise AssertionError(f"The compiled asset {source} was not served as JavaScript.")
+    if client.fetch("/missing-package-asset.js")[0] != 404:
+        raise AssertionError("A missing asset must return 404.")
+    client.request_json("/api/v1/missing", expected_status=404)
+
+
+def check_lesson(client: ApplicationClient, expected_title: str) -> None:
+    listing = client.request_json("/api/v1/lessons")
+    lessons = listing.get("lessons")
+    if not isinstance(lessons, list) or len(lessons) != 1:
+        raise AssertionError("Expected exactly one persisted sample lesson.")
+    lesson = lessons[0]
+    if not isinstance(lesson, dict):
+        raise AssertionError("The lesson must be an object.")
+    if lesson.get("id") != "sample-lesson-001" or lesson.get("title") != expected_title:
+        raise AssertionError("The persisted sample lesson did not match the expected record.")
+
+
+def verify_package(executable: Path, workspace: Path) -> None:
+    data_directory = workspace / "business-data"
+    password = secrets.token_urlsafe(24)
+    account: dict[str, object] = {
+        "business_name": "Desktop smoke business",
+        "display_name": "Smoke owner",
+        "email": "desktop-smoke@example.com",
+        "password": password,
+    }
+    application = FrozenApplication(executable, workspace / "first-launch", data_directory)
+    try:
+        client = ApplicationClient(application.start())
+        client.request_json("/api/v1/health")
+        check_frontend(client)
+        client.request_json("/api/v1/lessons", expected_status=401)
+        if client.request_json("/api/v1/auth/status").get("setup_required") is not True:
+            raise AssertionError("A new data directory must require local setup.")
+        client.request_json("/api/v1/auth/bootstrap", "POST", account, expected_status=201)
+        session = client.request_json("/api/v1/auth/session")
+        csrf_token = required_string(session, "csrf_token")
+        check_lesson(client, "Adult group")
+        client.request_json("/api/v1/auth/logout", "POST", expected_status=403)
+        client.request_json(
+            "/api/v1/auth/logout", "POST", csrf_token=csrf_token, expected_status=204
+        )
+        client.request_json("/api/v1/lessons", expected_status=401)
+    finally:
+        application.stop()
+
+    database_path = data_directory / "shuttle-scholar-sample.sqlite3"
+    with sqlite3.connect(database_path) as database:
+        cursor = database.execute(
+            "UPDATE lessons SET title = ? WHERE id = ?",
+            ("Persisted desktop lesson", "sample-lesson-001"),
+        )
+        if cursor.rowcount != 1:
+            raise AssertionError("The packaged application did not persist its sample lesson.")
+
+    restarted = FrozenApplication(executable, workspace / "second-launch", data_directory)
+    try:
+        client = ApplicationClient(restarted.start())
+        if client.request_json("/api/v1/auth/status").get("setup_required") is not False:
+            raise AssertionError("Restarting lost the existing account.")
+        client.request_json("/api/v1/auth/bootstrap", "POST", account, expected_status=409)
+        client.request_json(
+            "/api/v1/auth/login", "POST", {"email": account["email"], "password": password}
+        )
+        check_lesson(client, "Persisted desktop lesson")
+        session = client.request_json("/api/v1/auth/session")
+        client.request_json(
+            "/api/v1/auth/logout",
+            "POST",
+            csrf_token=required_string(session, "csrf_token"),
+            expected_status=204,
+        )
+    finally:
+        restarted.stop()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Verify the frozen desktop application.")
+    parser.add_argument("executable", type=Path, help="Executable path or macOS .app directory.")
+    options = parser.parse_args()
+    executable = options.executable.resolve()
+    if executable.suffix == ".app":
+        executable = executable / "Contents" / "MacOS" / "ShuttleScholar"
+    if not executable.is_file():
+        parser.error("The packaged executable does not exist. Build it first.")
+    with tempfile.TemporaryDirectory(prefix="shuttle-desktop-smoke-") as temporary_directory:
+        workspace = Path(temporary_directory).resolve()
+        try:
+            verify_package(executable, workspace)
+        except Exception:
+            log_file = workspace / "business-data" / "desktop.log"
+            if log_file.is_file():
+                print(log_file.read_text(encoding="utf-8")[-8000:], file=sys.stderr)
+            raise
+    print("Packaged frontend, accounts, persistence, CSRF, and clean shutdown verified.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

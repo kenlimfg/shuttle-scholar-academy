@@ -1,6 +1,6 @@
 # Architecture plan
 
-Status: P01 application foundation is implemented; persistence, accounts, business workflows, and packaged delivery remain planned. See the [verification record](./verification-p01.md). Technology references were checked on 28 November 2026. Read this alongside the [requirements](./requirements.md), [implementation plan](./implementation-plan.md), and [coach review](./coach-review.md).
+Status: P01 is verified. P02 persistence and accounts are implemented with runtime verification pending; packaged delivery is in progress and student/resource management follows. See the [foundation verification record](./verification-p01.md) and [implementation plan](./implementation-plan.md). Technology references were checked on 28 November 2026. Read this alongside the [requirements](./requirements.md) and [coach review](./coach-review.md).
 
 ## Application shape
 
@@ -19,7 +19,7 @@ Organize around students, scheduling, resources, billing, and reporting. Within 
 - **Domain rules:** capacity, pricing, credits, and financial calculations, expressed as focused, testable business logic.
 - **Persistence:** database models, queries, migrations, and storage operations.
 
-SQLAlchemy 2 and Alembic are proposed implementation details for persistence and migrations. Use their capabilities directly where appropriate; avoid generic repository wrappers that merely rename ORM methods. Keep business calculations independent of HTTP handlers and UI components.
+SQLAlchemy 2 handles persistence and Alembic applies versioned migrations at startup. Use their capabilities directly where appropriate; avoid generic repository wrappers that merely rename ORM methods. Keep business calculations independent of HTTP handlers and UI components.
 
 Use strict TypeScript, Python type hints, descriptive names, focused functions, and consistent formatting. Comments explain unusual decisions or constraints; names and structure explain routine behavior. Keep setup and architecture documentation concise.
 
@@ -49,6 +49,8 @@ Associate business-owned records and accounts with a business identifier from th
 ## Local access and authentication
 
 The local pilot uses application accounts. Google sign-in is planned for hosted deployment: Google's web redirect rules require HTTPS and reject raw IP addresses except localhost. On a phone, localhost refers to the phone, not the hosting computer. [Google redirect requirements](https://developers.google.com/identity/protocols/oauth2/web-server#uri-validation).
+
+First-owner setup is restricted to the host's loopback address. Passwords use Argon2; opaque sessions are stored by token hash and expire after 12 hours. Session cookies are HttpOnly and SameSite Strict. Authenticated changes require a CSRF token; cross-origin writes are rejected. Owners manage accounts, while authenticated coaches can access their business's schedule. Database queries obtain business identity from the session. Sample and live modes use separate files and independently initialized accounts.
 
 Phone access requires the host to be awake, the server running, and both devices on a network that permits communication. The launcher should display the current LAN address, optionally as a QR code. Local accounts can support use without internet while the LAN remains available. Independent offline phone operation and later synchronization are deferred.
 

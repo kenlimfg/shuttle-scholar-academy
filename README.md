@@ -2,7 +2,7 @@
 
 A badminton coaching management application built with Angular 22 and FastAPI.
 
-**P01 is implemented:** a responsive, read-only schedule displays one sample lesson from the API, including Singapore lesson times and loading, error, retry, and empty states. The backend serves the compiled frontend. Persistence, accounts, editing, and packaged installers are not implemented yet.
+The application serves an Angular schedule through FastAPI. P02 adds SQLite persistence, first-owner setup, local sign-in, and owner-managed accounts; its runtime verification is pending. The schedule remains read-only. Packaged delivery is in progress; student/resource management is next.
 
 ## Development setup
 
@@ -45,6 +45,10 @@ npm run serve
 
 Open [the local application](http://127.0.0.1:8000). Stop it with Ctrl+C.
 
+On first launch, create an owner account on the host computer. There is no default password. Owners can create additional owner or coach accounts; only owners can manage accounts. Sign-in sessions expire after 12 hours and sign-out revokes the current session.
+
+The default sample dataset stores its SQLite database in the current user's application-data directory. Set `SHUTTLE_DATA_DIR` to use another local directory. `SHUTTLE_DATA_MODE=sample` and `SHUTTLE_DATA_MODE=live` use separate databases and accounts; live mode starts empty. These settings do not copy data between modes. Keep real records out of the sample pilot.
+
 For development, run `npm run dev:backend` and `npm run dev:frontend` in two terminals. Open [the frontend development server](http://localhost:4200); its API requests are proxied to the backend on port 8000. The backend binds to the local computer by default.
 
 ## Verify
@@ -61,7 +65,7 @@ Alternatively, on Windows with Microsoft Edge installed, use `$env:PLAYWRIGHT_CH
 npm run verify
 ```
 
-This runs formatting and type checks, backend and frontend tests, the production build, and desktop/mobile browser tests. Browser tests start their own backend on port 8765. Cross-platform installers remain future work.
+This runs formatting and type checks, backend and frontend tests, the production build, and desktop/mobile browser tests. Browser tests start their own backend on port 8765 with an isolated dataset under `.cache/e2e`. Cross-platform installers remain future work.
 
 See [P01 verification](docs/verification-p01.md) for the completed checks and their limits.
 
@@ -72,4 +76,4 @@ See [P01 verification](docs/verification-p01.md) for the completed checks and th
 - [Implementation plan](docs/implementation-plan.md): milestones and acceptance checks.
 - [Coach review](docs/coach-review.md): business assumptions requiring validation.
 
-Next is **P02: SQLite persistence and local accounts**, including business ownership, isolated sample data, and permission checks.
+The current batch covers **P02–P04**: persistence/accounts, a minimal packaged launcher, and student/resource management. Completion and outstanding acceptance checks are recorded in the implementation plan.

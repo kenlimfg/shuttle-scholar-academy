@@ -11,6 +11,7 @@
 
 .header-content {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
@@ -44,7 +45,7 @@
 .brand-description {
   margin: 0.15rem 0 0;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
 }
 
 .sample-badge {
@@ -57,7 +58,7 @@
   border-radius: 999px;
   background: #f2f6e9;
   color: #3c5634;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 650;
 }
 
@@ -66,6 +67,51 @@
   height: 0.4rem;
   border-radius: 50%;
   background: #6c8b46;
+}
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.signed-in-name {
+  max-width: 14rem;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.header-button {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #c6d0c1;
+  border-radius: 0.5rem;
+  background: white;
+  color: var(--green);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.header-button:hover {
+  background: #f2f6e9;
+}
+.header-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+.live-badge {
+  background: #eef3f1;
+  border-color: var(--border);
+}
+.sign-out-error {
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: #fff1ed;
+  color: #8a302a;
 }
 
 main {
@@ -86,7 +132,7 @@ main:focus {
   margin: 0 auto;
   padding: 1.5rem 2rem;
   color: var(--text-secondary);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
 }
 
 .app-footer p {
@@ -135,7 +181,11 @@ main:focus {
 
   .sample-badge {
     padding: 0.4rem 0.55rem;
-    font-size: 0.7rem;
+    font-size: 0.875rem;
+  }
+
+  .header-actions {
+    justify-content: flex-start;
   }
 
   main {

@@ -1,0 +1,68 @@
+name: Native desktop packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            label: windows-x64
+            python: .venv/Scripts/python.exe
+            bundle: ShuttleScholar
+            executable: desktop/dist/ShuttleScholar/ShuttleScholar.exe
+          - runner: macos-15
+            label: macos-arm64
+            python: .venv/bin/python
+            bundle: ShuttleScholar.app
+            executable: desktop/dist/ShuttleScholar.app
+          - runner: macos-15-intel
+            label: macos-x64
+            python: .venv/bin/python
+            bundle: ShuttleScholar.app
+            executable: desktop/dist/ShuttleScholar.app
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Install build dependencies
+        run: |
+          python -m venv .venv
+          ${{ matrix.python }} -m pip install -c backend/requirements.lock -e "backend[dev,packaging]"
+          npm ci
+      - name: Check desktop source and lifecycle
+        run: |
+          ${{ matrix.python }} -m ruff check --config backend/pyproject.toml desktop
+          ${{ matrix.python }} -m ruff format --check --config backend/pyproject.toml desktop
+          ${{ matrix.python }} -m mypy --strict backend/src desktop
+          ${{ matrix.python }} -m pytest desktop/tests -q
+      - name: Build and verify native package
+        run: |
+          npm run build
+          ${{ matrix.python }} -m desktop.build
+          ${{ matrix.python }} -m desktop.smoke "${{ matrix.executable }}"
+      - name: Archive package preserving macOS symbolic links
+        run: tar -czf "shuttle-scholar-${{ matrix.label }}.tar.gz" -C desktop/dist "${{ matrix.bundle }}" build-info.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shuttle-scholar-${{ matrix.label }}
+          path: shuttle-scholar-${{ matrix.label }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

@@ -1,0 +1,133 @@
+@if (auth.state().status === authStatus.Loading) {
+<div class="connection-panel" role="status"><p>Opening your workspace…</p></div>
+} @else if (auth.state().status === authStatus.Unavailable) {
+<div class="connection-panel" role="alert">
+  <h1>Unable to open your workspace</h1>
+  <p>Check that the application is running, then try again.</p>
+  <button class="primary-button" type="button" (click)="auth.restoreSession()">Retry</button>
+</div>
+} @else {
+<div class="auth-layout">
+  <div class="auth-introduction">
+    <p class="eyebrow">YOUR COACHING SPACE</p>
+    <h2>A little more time<br />for the court.</h2>
+    <p>Keep your coaching schedule together, with a separate sign-in for every coach.</p>
+    <div class="court-lines" aria-hidden="true"><span></span></div>
+  </div>
+  <section class="account-card">
+    @if (auth.state().status === authStatus.SetupRequired) {
+    <h1>Create your owner account</h1>
+    <p class="section-copy">
+      Start on the computer hosting the application. You can add your other coaches after setup.
+    </p>
+    <form [formGroup]="setupForm" (ngSubmit)="submitSetup()" aria-label="Create owner account">
+      <fieldset [disabled]="submitting()">
+        <div class="field">
+          <label for="setup-business">Business name</label>
+          <input
+            id="setup-business"
+            formControlName="business_name"
+            autocomplete="organization"
+            maxlength="120"
+            required
+            [attr.aria-invalid]="invalid(setupForm.controls.business_name)"
+          />
+        </div>
+        <div class="field">
+          <label for="setup-name">Your name</label>
+          <input
+            id="setup-name"
+            formControlName="display_name"
+            autocomplete="name"
+            maxlength="100"
+            required
+            [attr.aria-invalid]="invalid(setupForm.controls.display_name)"
+          />
+        </div>
+        <div class="field">
+          <label for="setup-email">Email</label>
+          <input
+            id="setup-email"
+            formControlName="email"
+            type="email"
+            autocomplete="username"
+            maxlength="254"
+            required
+            [attr.aria-invalid]="invalid(setupForm.controls.email)"
+          />
+        </div>
+        <div class="field">
+          <label for="setup-password">Password</label>
+          <input
+            id="setup-password"
+            formControlName="password"
+            type="password"
+            autocomplete="new-password"
+            minlength="12"
+            maxlength="128"
+            required
+            aria-describedby="setup-password-help"
+            [attr.aria-invalid]="invalid(setupForm.controls.password)"
+          />
+          <p class="field-help" id="setup-password-help">Use 12–128 characters.</p>
+        </div>
+        @if (errorMessage(); as error) {
+        <p class="form-message error-message" role="alert">{{ error }}</p>
+        }
+        <button class="primary-button full-width" type="submit">
+          {{ submitting() ? 'Creating account…' : 'Create owner account' }}
+        </button>
+      </fieldset>
+    </form>
+    <button
+      class="text-button"
+      type="button"
+      [disabled]="submitting()"
+      (click)="auth.restoreSession()"
+    >
+      Already set up? Check again
+    </button>
+    } @else if (auth.state().status === authStatus.SignedOut) {
+    <h1>Sign in</h1>
+    <p class="section-copy">Welcome back. Your lessons are waiting.</p>
+    @if (sessionMessage(); as message) {
+    <p class="form-message" role="status">{{ message }}</p>
+    }
+    <form [formGroup]="signInForm" (ngSubmit)="submitSignIn()" aria-label="Sign in">
+      <fieldset [disabled]="submitting()">
+        <div class="field">
+          <label for="signin-email">Email</label>
+          <input
+            id="signin-email"
+            formControlName="email"
+            type="email"
+            autocomplete="username"
+            maxlength="254"
+            required
+            [attr.aria-invalid]="invalid(signInForm.controls.email)"
+          />
+        </div>
+        <div class="field">
+          <label for="signin-password">Password</label>
+          <input
+            id="signin-password"
+            formControlName="password"
+            type="password"
+            autocomplete="current-password"
+            maxlength="128"
+            required
+            [attr.aria-invalid]="invalid(signInForm.controls.password)"
+          />
+        </div>
+        @if (errorMessage(); as error) {
+        <p class="form-message error-message" role="alert">{{ error }}</p>
+        }
+        <button class="primary-button full-width" type="submit">
+          {{ submitting() ? 'Signing in…' : 'Sign in' }}
+        </button>
+      </fieldset>
+    </form>
+    }
+  </section>
+</div>
+}

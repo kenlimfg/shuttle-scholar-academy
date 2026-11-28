@@ -1,0 +1,92 @@
+<h1>Team accounts</h1>
+<p class="section-copy">Give each coach their own sign-in to your coaching workspace.</p>
+
+@if (status() === listStatus.Loading) {
+<div class="account-card" role="status">Loading accounts…</div>
+} @else if (status() === listStatus.Error) {
+<div class="account-card" role="alert">
+  <h2>Unable to load accounts</h2>
+  <p>Try again to reconnect to your team.</p>
+  <button class="primary-button" type="button" (click)="loadAccounts()">Retry</button>
+</div>
+} @else {
+<div class="team-layout">
+  <section class="account-card" aria-labelledby="current-accounts-heading">
+    <h2 id="current-accounts-heading">Your team</h2>
+    <ul class="account-list">
+      @for (user of users(); track user.id) {
+      <li>
+        <div>
+          <h3>{{ user.display_name }}</h3>
+          <p>{{ user.email }}</p>
+        </div>
+        <span class="role-badge">{{ user.role === userRole.Owner ? 'Owner' : 'Coach' }}</span>
+      </li>
+      }
+    </ul>
+  </section>
+  <section class="account-card" aria-labelledby="create-account-heading">
+    <h2 id="create-account-heading">Add a team member</h2>
+    <p class="section-copy">Coaches can view lessons. Owners can also manage accounts.</p>
+    <form [formGroup]="form" (ngSubmit)="createAccount()" aria-label="Create account">
+      <fieldset [disabled]="submitting()">
+        <div class="field">
+          <label for="account-name">Display name</label>
+          <input
+            id="account-name"
+            formControlName="display_name"
+            autocomplete="off"
+            maxlength="100"
+            required
+            [attr.aria-invalid]="invalid(form.controls.display_name)"
+          />
+        </div>
+        <div class="field">
+          <label for="account-email">Email</label>
+          <input
+            id="account-email"
+            formControlName="email"
+            type="email"
+            autocomplete="off"
+            maxlength="254"
+            required
+            [attr.aria-invalid]="invalid(form.controls.email)"
+          />
+        </div>
+        <div class="field">
+          <label for="account-password">Account password</label>
+          <input
+            id="account-password"
+            formControlName="password"
+            type="password"
+            autocomplete="new-password"
+            minlength="12"
+            maxlength="128"
+            required
+            aria-describedby="account-password-help"
+            [attr.aria-invalid]="invalid(form.controls.password)"
+          />
+          <p class="field-help" id="account-password-help">
+            Use 12–128 characters. Share the sign-in details privately.
+          </p>
+        </div>
+        <div class="field">
+          <label for="account-role">Role</label>
+          <select id="account-role" formControlName="role">
+            <option [value]="userRole.Coach">Coach</option>
+            <option [value]="userRole.Owner">Owner</option>
+          </select>
+        </div>
+        @if (errorMessage(); as error) {
+        <p class="form-message error-message" role="alert">{{ error }}</p>
+        } @if (successMessage(); as success) {
+        <p class="form-message" role="status">{{ success }}</p>
+        }
+        <button class="primary-button" type="submit">
+          {{ submitting() ? 'Creating account…' : 'Create account' }}
+        </button>
+      </fieldset>
+    </form>
+  </section>
+</div>
+}
