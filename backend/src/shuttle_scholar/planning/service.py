@@ -5,6 +5,7 @@ from uuid import uuid4
 from sqlalchemy import or_, select
 from sqlalchemy.orm.exc import StaleDataError
 
+from shuttle_scholar.attendance.domain import BookingStatus
 from shuttle_scholar.lesson_resources.lifecycle import ResourceAllocationLifecycle
 from shuttle_scholar.management.access import STALE_RECORD, OwnerCatalogAccess
 from shuttle_scholar.management.domain import (
@@ -324,12 +325,20 @@ class MonthlyPlanningService(OwnerCatalogAccess):
                         lesson_id=lesson.id,
                         student_id=student.id,
                         included=True,
+                        booking_status=BookingStatus.BOOKED.value,
                     )
                     self.session.add(participant)
                     participants.append(participant)
                 participant.student_name = student.name
                 participant.billing_frequency = student.billing_frequency
                 participant.source_active = True
+                participant.fee_amount_minor = lesson.fee_amount_minor
+                participant.fee_unit = lesson.fee_unit or "lesson"
+                participant.fee_scope = lesson.fee_scope or "student"
+                participant.fee_currency = plan.currency
+                participant.fee_duration_minutes = int(
+                    (lesson.ends_at - lesson.starts_at).total_seconds() // 60
+                )
 
     @staticmethod
     def _snapshot_lesson(lesson: LessonRecord, occurrence: PreparedOccurrence) -> None:
@@ -352,7 +361,11 @@ class MonthlyPlanningService(OwnerCatalogAccess):
     ) -> None:
         counts: dict[str, int] = {}
         for participant in participants:
-            if participant.source_active and participant.included:
+            if (
+                participant.source_active
+                and (participant.included or participant.operational_added)
+                and participant.booking_status == BookingStatus.BOOKED.value
+            ):
                 counts[participant.lesson_id] = counts.get(participant.lesson_id, 0) + 1
         for lesson in lessons:
             lesson.participant_count = (
@@ -367,6 +380,7 @@ class MonthlyPlanningService(OwnerCatalogAccess):
     ) -> MonthlyPlanResponse:
         for lesson in lessons:
             lesson.resource_version += 1
+            lesson.attendance_version += 1
         ResourceAllocationLifecycle.validate_estimates(self.session, self.business_id, lessons)
         self._flush()
         response = self._response(plan, lessons, participants)
@@ -400,7 +414,12 @@ class MonthlyPlanningService(OwnerCatalogAccess):
                     billing_frequency=BillingFrequency(record.billing_frequency),
                     source_active=record.source_active,
                     included=record.included,
-                    effective_included=lesson_open and record.source_active and record.included,
+                    effective_included=(
+                        lesson_open
+                        and record.source_active
+                        and (record.included or record.operational_added)
+                        and record.booking_status == BookingStatus.BOOKED.value
+                    ),
                 )
                 for record in sorted(
                     by_lesson.get(lesson.id, []),

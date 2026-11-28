@@ -1,6 +1,6 @@
 # Monthly planning
 
-P05 implements the draft/review/confirm workflow in the [requirements](requirements.md). It uses current regular-class and student defaults; it does not reconstruct historical enrolments. Billing and attendance are later workflows.
+P05 implements the draft/review/confirm workflow in the [requirements](requirements.md). It uses current regular-class and student defaults; it does not reconstruct historical enrolments. P07 adds a separate [attendance and moves workflow](attendance.md) for confirmed lessons. Billing follows in P08.
 
 ## Behaviour
 
@@ -31,5 +31,7 @@ Each participant includes `id`, `student_id`, `student_name`, `billing_frequency
 The monthly plan owns the aggregate version. Database uniqueness covers business/month, business/source-slot/local-date, and business/lesson/student. Business-scoped composite foreign keys protect references. Existing lessons remain outside regeneration; stable lesson IDs support resource assignments and future attendance/billing records.
 
 P06 resource saves also advance the monthly plan version, and planning changes advance lesson resource versions. Rebuilds retain assignments and rate snapshots, but a time or venue change resets manual confirmations. Closing or removing a lesson resets confirmations and excludes it from overlap checks. Month confirmation never confirms proposed resources. See the [resource contract](lesson-resources.md).
+
+P07 preserves the saved planning selections while applying one-date operational additions and moves. A moved-out participant remains in the original lesson with `effective_included: false`; an unused excluded target can become operationally included without changing its saved `included` flag. Confirmed lesson headcounts reflect the current roster. Attendance itself does not remove a booking or mark it paid. Roster changes advance the affected plan and resource versions.
 
 Calendar expansion uses `zoneinfo` and pinned [tzdata 2026.6](https://pypi.org/project/tzdata/2026.6/). The native bundle includes that database on both platforms, following [Python's cross-platform guidance](https://docs.python.org/3/library/zoneinfo.html#data-sources). The frozen smoke forces package-based timezone lookup and verifies a Monday 19:00 Singapore lesson becomes 11:00 UTC.

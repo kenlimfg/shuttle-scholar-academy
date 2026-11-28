@@ -22,8 +22,9 @@ from shuttle_scholar.persistence.models import (
 
 
 @pytest.mark.parametrize("status", ["draft", "confirmed"])
+@pytest.mark.parametrize("initial_revision", ["0003_monthly_plans", "0004_lesson_resources"])
 def test_upgrade_preserves_existing_p05_lessons_participants_and_plan_snapshots(
-    settings: Settings, status: str
+    settings: Settings, status: str, initial_revision: str
 ) -> None:
     settings.data_dir.mkdir(parents=True)
     database = Database(settings.database_path)
@@ -32,7 +33,7 @@ def test_upgrade_preserves_existing_p05_lessons_participants_and_plan_snapshots(
     try:
         with database.engine.execution_options(write=True).begin() as connection:
             config.attributes["connection"] = connection
-            command.upgrade(config, "0003_monthly_plans")
+            command.upgrade(config, initial_revision)
         with database.session_factory.begin() as session:
             session.add(BusinessRecord(id="business", name="Existing academy", timezone="UTC"))
             session.flush()
@@ -84,19 +85,17 @@ def test_upgrade_preserves_existing_p05_lessons_participants_and_plan_snapshots(
                     "'Saved type',4000,'lesson','student',6,NULL,1,0)"
                 )
             )
-            session.add(
-                LessonParticipantRecord(
-                    id="participant",
-                    business_id="business",
-                    lesson_id="lesson",
-                    student_id="student",
-                    student_name="Saved student",
-                    billing_frequency="after_lesson",
-                    source_active=True,
-                    included=False,
+            session.execute(
+                text(
+                    "INSERT INTO lesson_participants "
+                    "(id,business_id,lesson_id,student_id,student_name,billing_frequency,"
+                    "source_active,included) VALUES ('participant','business','lesson',"
+                    "'student','Saved student','after_lesson',1,0)"
                 )
             )
             session.execute(text("UPDATE monthly_plans SET version = 8 WHERE id = 'plan'"))
+            if initial_revision == "0004_lesson_resources":
+                session.execute(text("UPDATE lessons SET venue_id = 'venue' WHERE id = 'lesson'"))
         database.initialize()
         with database.open_session() as session:
             plan = session.get(MonthlyPlanRecord, ("plan", "business"))
@@ -114,6 +113,17 @@ def test_upgrade_preserves_existing_p05_lessons_participants_and_plan_snapshots(
             assert lesson.players_per_court_override is None
             assert not participant.included and participant.student_name == "Saved student"
             assert participant.billing_frequency == "after_lesson"
+            assert participant.kind == "regular" and participant.booking_status == "booked"
+            assert participant.attendance_status == "unmarked" and participant.attendance_note == ""
+            assert not participant.operational_added and participant.root_participant_id is None
+            assert participant.fee_amount_minor == 4000 and participant.fee_unit == "lesson"
+            assert participant.fee_scope == "student" and participant.fee_currency == "SGD"
+            assert participant.fee_duration_minutes == 60 and lesson.attendance_version == 1
             assert session.scalar(text("PRAGMA foreign_key_check")) is None
+        database.initialize()
+        with database.open_session() as session:
+            participant = session.get(LessonParticipantRecord, ("participant", "business"))
+            assert participant is not None and participant.fee_amount_minor == 4000
+            assert participant.fee_duration_minutes == 60 and not participant.included
     finally:
         database.close()

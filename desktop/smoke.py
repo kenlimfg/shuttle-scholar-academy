@@ -217,15 +217,17 @@ def check_frontend(client: ApplicationClient) -> None:
     client.request_json("/api/v1/missing", expected_status=404)
 
 
-def check_lesson(client: ApplicationClient, expected_title: str) -> None:
+def check_lesson(
+    client: ApplicationClient, expected_title: str, expected_lesson_count: int = 1
+) -> None:
     listing = client.request_json("/api/v1/lessons")
     lessons = listing.get("lessons")
-    if not isinstance(lessons, list) or len(lessons) != 1:
-        raise AssertionError("Expected exactly one persisted sample lesson.")
-    lesson = lessons[0]
-    if not isinstance(lesson, dict):
-        raise AssertionError("The lesson must be an object.")
-    if lesson.get("id") != "sample-lesson-001" or lesson.get("title") != expected_title:
+    if not isinstance(lessons, list) or len(lessons) != expected_lesson_count:
+        raise AssertionError("The saved schedule has an unexpected number of lessons.")
+    samples = [
+        item for item in lessons if isinstance(item, dict) and item.get("id") == "sample-lesson-001"
+    ]
+    if len(samples) != 1 or samples[0].get("title") != expected_title:
         raise AssertionError("The persisted sample lesson did not match the expected record.")
 
 
@@ -359,6 +361,131 @@ def check_lesson_resources(
     return path, saved
 
 
+def check_attendance(
+    client: ApplicationClient, csrf_token: str, plan: dict[str, object]
+) -> dict[str, dict[str, object]]:
+    lessons = plan.get("lessons")
+    if (
+        not isinstance(lessons, list)
+        or len(lessons) < 2
+        or not isinstance(lessons[0], dict)
+        or not isinstance(lessons[1], dict)
+    ):
+        raise AssertionError("Attendance smoke needs two planned lessons.")
+    source_id = required_string(lessons[0], "id")
+    target_id = required_string(lessons[1], "id")
+    participants = lessons[0].get("participants")
+    if (
+        not isinstance(participants, list)
+        or not participants
+        or not isinstance(participants[0], dict)
+    ):
+        raise AssertionError("Attendance smoke needs a planned participant.")
+    participant_id = required_string(participants[0], "id")
+    student_id = required_string(participants[0], "student_id")
+    plan_path = "/api/v1/monthly-plans/2026-12"
+    excluded = client.request_json(
+        f"{plan_path}/selections",
+        "PUT",
+        {
+            "version": plan.get("version"),
+            "selections": [{"lesson_id": target_id, "student_id": student_id, "included": False}],
+        },
+        csrf_token,
+    )
+    client.request_json(
+        f"{plan_path}/confirm", "POST", {"version": excluded.get("version")}, csrf_token
+    )
+    source_path = f"/api/v1/lessons/{source_id}/attendance"
+    target_path = f"/api/v1/lessons/{target_id}/attendance"
+    source = client.request_json(source_path)
+    attendance_input = {
+        "version": source.get("version"),
+        "attendance_status": "absent",
+        "attendance_note": "Fictional missed lesson for package verification",
+    }
+    client.request_json(
+        f"/api/v1/participants/{participant_id}/attendance",
+        "PUT",
+        attendance_input,
+        expected_status=403,
+    )
+    source = client.request_json(
+        f"/api/v1/participants/{participant_id}/attendance", "PUT", attendance_input, csrf_token
+    )
+    target = client.request_json(target_path)
+    move_input = {
+        "version": source.get("version"),
+        "target_lesson_id": target_id,
+        "target_version": target.get("version"),
+    }
+    client.request_json(
+        f"/api/v1/participants/{participant_id}/move", "POST", move_input, csrf_token
+    )
+    client.request_json(
+        f"/api/v1/participants/{participant_id}/move",
+        "POST",
+        move_input,
+        csrf_token,
+        expected_status=409,
+    )
+    source = client.request_json(source_path)
+    target = client.request_json(target_path)
+    source_rows = source.get("participants")
+    target_rows = target.get("participants")
+    if (
+        not isinstance(source_rows, list)
+        or len(source_rows) != 1
+        or not isinstance(source_rows[0], dict)
+        or not isinstance(target_rows, list)
+        or len(target_rows) != 1
+        or not isinstance(target_rows[0], dict)
+    ):
+        raise AssertionError("Moving must retain the source and one replacement booking.")
+    original, replacement = source_rows[0], target_rows[0]
+    if (
+        original.get("booking_status") != "moved"
+        or original.get("attendance_status") != "absent"
+        or original.get("effective_included") is not False
+        or replacement.get("root_participant_id") != participant_id
+        or replacement.get("previous_participant_id") != participant_id
+        or replacement.get("effective_included") is not True
+        or replacement.get("included") is not False
+        or replacement.get("attendance_status") != "unmarked"
+    ):
+        raise AssertionError("Packaged moves lost their source, attendance, or planning exclusion.")
+    trial_student = client.request_json(
+        "/api/v1/students",
+        "POST",
+        {"name": "Packaged free trial student"},
+        csrf_token,
+        expected_status=201,
+    )
+    target = client.request_json(
+        f"/api/v1/lessons/{target_id}/participants",
+        "POST",
+        {
+            "version": target.get("version"),
+            "student_id": required_string(trial_student, "id"),
+            "kind": "trial",
+            "fee_amount_minor": 0,
+        },
+        csrf_token,
+        expected_status=201,
+    )
+    target_rows = target.get("participants")
+    if not isinstance(target_rows, list) or not any(
+        isinstance(row, dict)
+        and row.get("student_id") == trial_student.get("id")
+        and row.get("kind") == "trial"
+        and row.get("fee_amount_minor") == 0
+        and row.get("attendance_status") == "unmarked"
+        for row in target_rows
+    ):
+        raise AssertionError("The packaged trial lost its explicit zero fee.")
+    return {source_path: source, target_path: target}
+
+
 def verify_package(executable: Path, workspace: Path) -> None:
     data_directory = workspace / "business-data"
     password = secrets.token_urlsafe(24)
@@ -381,14 +508,19 @@ def verify_package(executable: Path, workspace: Path) -> None:
         csrf_token = required_string(session, "csrf_token")
         check_lesson(client, "Adult group")
         draft = check_monthly_draft(client, csrf_token)
-        resource_path, resources = check_lesson_resources(client, csrf_token, draft)
+        resource_path, _ = check_lesson_resources(client, csrf_token, draft)
         draft = client.request_json("/api/v1/monthly-plans/2026-12")
         check_lesson(client, "Adult group")
+        rosters = check_attendance(client, csrf_token, draft)
+        saved_plan = client.request_json("/api/v1/monthly-plans/2026-12")
+        resources = client.request_json(resource_path)
+        check_lesson(client, "Adult group", expected_lesson_count=5)
         client.request_json("/api/v1/auth/logout", "POST", expected_status=403)
         client.request_json(
             "/api/v1/auth/logout", "POST", csrf_token=csrf_token, expected_status=204
         )
         client.request_json("/api/v1/lessons", expected_status=401)
+        client.request_json(next(iter(rosters)), expected_status=401)
     finally:
         application.stop()
 
@@ -411,11 +543,14 @@ def verify_package(executable: Path, workspace: Path) -> None:
         client.request_json(
             "/api/v1/auth/login", "POST", {"email": account["email"], "password": password}
         )
-        check_lesson(client, "Persisted desktop lesson")
-        if client.request_json("/api/v1/monthly-plans/2026-12") != draft:
-            raise AssertionError("Restarting changed the saved monthly draft.")
+        check_lesson(client, "Persisted desktop lesson", expected_lesson_count=5)
+        if client.request_json("/api/v1/monthly-plans/2026-12") != saved_plan:
+            raise AssertionError("Restarting changed the saved monthly plan.")
         if client.request_json(resource_path) != resources:
             raise AssertionError("Restarting changed saved resource assignments or cost snapshots.")
+        for path, roster in rosters.items():
+            if client.request_json(path) != roster:
+                raise AssertionError("Restarting changed saved attendance, moves, or trial fees.")
         session = client.request_json("/api/v1/auth/session")
         client.request_json(
             "/api/v1/auth/logout",
@@ -446,7 +581,8 @@ def main() -> int:
                 print(log_file.read_text(encoding="utf-8")[-8000:], file=sys.stderr)
             raise
     print(
-        "Packaged assets, accounts, planning, resources, persistence, CSRF, and shutdown verified."
+        "Packaged assets, accounts, planning, resources, attendance, moves, trial fees, "
+        "persistence, CSRF, and shutdown verified."
     )
     return 0
 

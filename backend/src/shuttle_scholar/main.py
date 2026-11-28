@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import RequestResponseEndpoint
 
+from shuttle_scholar.attendance.api import router as attendance_router
 from shuttle_scholar.auth.api import router as authentication_router
 from shuttle_scholar.auth.domain import (
     AccountAlreadyExists,
@@ -57,6 +58,7 @@ def create_app(static_directory: Path | None = None, settings: Settings | None =
     application.include_router(management_router, prefix="/api/v1")
     application.include_router(planning_router, prefix="/api/v1")
     application.include_router(lesson_resources_router, prefix="/api/v1")
+    application.include_router(attendance_router, prefix="/api/v1")
 
     @application.exception_handler(PlanningValidationError)
     async def planning_validation_error(

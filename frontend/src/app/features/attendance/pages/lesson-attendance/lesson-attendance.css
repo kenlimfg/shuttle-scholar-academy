@@ -1,0 +1,110 @@
+@import '../../../academy/ui/catalog.css';
+
+.payment-note,
+.draft-notice {
+  padding: 1rem;
+  margin: 0 0 1.5rem;
+  border-radius: 0.65rem;
+  background: #eef3e8;
+  color: var(--green);
+  line-height: 1.6;
+}
+.draft-notice p {
+  margin: 0 0 0.75rem;
+}
+.lesson-summary {
+  margin-bottom: 1.5rem;
+}
+.lesson-summary p {
+  line-height: 1.6;
+}
+.player-count {
+  color: var(--green);
+  font-size: 1.2rem;
+}
+.editor-panel {
+  margin-bottom: 1.25rem;
+}
+.participant-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.status-badge {
+  background: #eef3e8;
+  color: var(--green);
+  border-radius: 0.4rem;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.875rem;
+}
+.attendance-field {
+  max-width: 24rem;
+  margin-top: 1rem;
+}
+.history {
+  margin-top: 1rem;
+  line-height: 1.6;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.history summary {
+  min-height: 2.75rem;
+  padding-block: 0.6rem;
+  cursor: pointer;
+  color: var(--green);
+}
+.history ol {
+  padding-left: 1.25rem;
+}
+.history li + li {
+  margin-top: 0.5rem;
+}
+.resource-section {
+  margin-top: 2rem;
+}
+.resource-section > p {
+  line-height: 1.6;
+}
+.capacity-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.capacity-card {
+  min-width: 0;
+  padding: 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+.capacity-card h3 {
+  margin: 0;
+  color: var(--green);
+}
+.capacity-card dl {
+  margin-bottom: 0;
+}
+.capacity-card dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.7rem;
+}
+.capacity-card dd {
+  margin: 0;
+  font-weight: 650;
+}
+.form-message p {
+  margin: 0 0 0.75rem;
+}
+.destination-fields {
+  margin-top: 1rem;
+}
+@media (max-width: 38rem) {
+  .capacity-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

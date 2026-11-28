@@ -98,6 +98,15 @@
     >
       Lesson resources
     </button>
+    <button
+      class="header-button"
+      type="button"
+      [attr.aria-pressed]="activeView() === workspaceView.Attendance"
+      [disabled]="pendingWorkspaceChanges()"
+      (click)="navigateTo(workspaceView.Attendance)"
+    >
+      Attendance
+    </button>
   </nav>
   }
 </header>
@@ -126,7 +135,17 @@
   } @else if (activeView() === workspaceView.LessonResources && auth.session()?.user.role ===
   userRole.Owner) {
   <app-lesson-resources (pendingChangesChange)="pendingWorkspaceChanges.set($event)" />
-  } @else {
+  } @else if (activeView() === workspaceView.Attendance && auth.session()?.user.role ===
+  userRole.Owner) { @defer (on immediate) {
+  <app-lesson-attendance (pendingChangesChange)="pendingWorkspaceChanges.set($event)" />
+  } @placeholder {
+  <p role="status">Opening attendance…</p>
+  } @error {
+  <p class="sign-out-error" role="alert">
+    Attendance could not load. Check that the host computer is running and this device is connected,
+    then reload this page to try again.
+  </p>
+  } } @else {
   <router-outlet />
   } } @else {
   <app-auth-gate />

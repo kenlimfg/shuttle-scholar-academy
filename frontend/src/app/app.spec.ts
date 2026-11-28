@@ -4,7 +4,13 @@ import {
   provideHttpClientTesting,
   TestRequest,
 } from '@angular/common/http/testing';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import {
+  ComponentFixture,
+  DeferBlockBehavior,
+  DeferBlockFixture,
+  DeferBlockState,
+  TestBed,
+} from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -24,6 +30,7 @@ import {
   PlannedParticipant,
 } from './features/planning/data-access/monthly-plan.models';
 import { LessonResources as LessonResourcesResponse } from './features/planning/data-access/lesson-resource.models';
+import { AttendanceRoster } from './features/attendance/data-access/attendance.models';
 
 const ownerSession: AuthSession = {
   user: {
@@ -45,6 +52,7 @@ describe('Monthly planning workspace navigation', (): void => {
 
   beforeEach(async (): Promise<void> => {
     TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Manual,
       imports: [App],
       providers: [
         provideRouter([]),
@@ -160,6 +168,7 @@ describe('Monthly planning workspace navigation', (): void => {
       'Regular classes',
       'Monthly planning',
       'Lesson resources',
+      'Attendance',
       'Manage accounts',
       'Sign out',
     ];
@@ -311,6 +320,7 @@ describe('Monthly planning workspace navigation', (): void => {
       'Regular classes',
       'Monthly planning',
       'Lesson resources',
+      'Attendance',
       'Manage accounts',
       'Sign out',
     ];
@@ -333,5 +343,88 @@ describe('Monthly planning workspace navigation', (): void => {
     expectPlanRead().flush(currentPlan);
     await fixture.whenStable();
     expect(element.querySelector('h1')?.textContent).toBe('Monthly planning');
+  });
+
+  it('loads the attendance workspace on demand and guards navigation until its draft is discarded', async (): Promise<void> => {
+    button('Attendance').click();
+    fixture.detectChanges();
+    const blocks: DeferBlockFixture[] = await fixture.getDeferBlocks();
+    await blocks[0].render(DeferBlockState.Complete);
+    const roster: AttendanceRoster = {
+      lesson: {
+        id: 'lesson-1',
+        title: 'Group lesson',
+        starts_at: `${currentPlan.month}-05T01:00:00Z`,
+        ends_at: `${currentPlan.month}-05T02:00:00Z`,
+        venue_id: null,
+        venue_name: null,
+        participant_count: 0,
+        plan_status: MonthlyPlanStatus.Confirmed,
+        currency: 'SGD',
+        business_timezone: 'Asia/Singapore',
+      },
+      version: 1,
+      participants: [],
+      history: [],
+    };
+    http
+      .expectOne(
+        (request: HttpRequest<unknown>): boolean => request.url === '/api/v1/attendance-lessons',
+      )
+      .flush({ items: [roster.lesson] });
+    http.expectOne('/api/v1/lessons/lesson-1/attendance').flush(roster);
+    http.expectOne('/api/v1/students?include_inactive=false').flush({ items: [] });
+    http
+      .expectOne('/api/v1/lessons/lesson-1/resources')
+      .flush({ detail: 'Resources unavailable' }, { status: 503, statusText: 'Unavailable' });
+    await fixture.whenStable();
+    expect(element.querySelector('h1')?.textContent).toBe('Attendance and moves');
+    button('Add participant').click();
+    await fixture.whenStable();
+    const navigation: readonly string[] = [
+      'Schedule',
+      'Students',
+      'Resources',
+      'Regular classes',
+      'Monthly planning',
+      'Lesson resources',
+      'Attendance',
+      'Manage accounts',
+      'Sign out',
+    ];
+    navigation.forEach((name: string): void => {
+      expect(button(name).disabled).toBe(true);
+      button(name).dispatchEvent(new Event('click'));
+    });
+    await fixture.whenStable();
+    expect(element.querySelector('h1')?.textContent).toBe('Attendance and moves');
+    expect(navigationNotice()).not.toBeNull();
+    http.expectNone('/api/v1/auth/logout');
+    button('Discard changes').click();
+    await fixture.whenStable();
+    navigation.forEach((name: string): void => expect(button(name).disabled).toBe(false));
+    expect(navigationNotice()).toBeNull();
+  });
+
+  it('explains recovery when the attendance workspace cannot be downloaded', async (): Promise<void> => {
+    button('Attendance').click();
+    fixture.detectChanges();
+    const blocks: DeferBlockFixture[] = await fixture.getDeferBlocks();
+    await blocks[0].render(DeferBlockState.Error);
+    await fixture.whenStable();
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain(
+      'Attendance could not load',
+    );
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain(
+      'reload this page to try again',
+    );
+    expect(button('Schedule').disabled).toBe(false);
+    expect(navigationNotice()).toBeNull();
+    http.expectNone(
+      (request: HttpRequest<unknown>): boolean => request.url === '/api/v1/attendance-lessons',
+    );
+    button('Schedule').click();
+    await fixture.whenStable();
+    expect(element.querySelector('[role="alert"]')).toBeNull();
   });
 });

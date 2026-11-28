@@ -119,6 +119,7 @@ test('reviews dated enrolments, preserves exclusions through closures and rebuil
     'Regular classes',
     'Monthly planning',
     'Lesson resources',
+    'Attendance',
     'Manage accounts',
     'Sign out',
   ];

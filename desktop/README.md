@@ -30,7 +30,7 @@ If several phone addresses appear, use the address assigned to the host's Wi-Fi 
 python -m desktop.smoke desktop/dist/ShuttleScholar/ShuttleScholar.exe
 ```
 
-On macOS, pass `desktop/dist/ShuttleScholar.app` instead. The check launches the frozen application from an unrelated temporary directory with a system-only PATH and cleared Python environment overrides. It sets an empty timezone search path to exercise the bundled timezone data. Checks cover frontend assets, account setup, authenticated access, CSRF, monthly draft generation in Singapore time, resource proposals/confirmations and rate overrides, persistence after restart, and shutdown. Its temporary account and database are discarded afterward.
+On macOS, pass `desktop/dist/ShuttleScholar.app` instead. The check launches the frozen application from an unrelated temporary directory with a system-only PATH and cleared Python environment overrides. It sets an empty timezone search path to exercise the bundled timezone data. Checks cover frontend assets, account setup, authenticated access, CSRF, monthly draft generation in Singapore time, resource proposals/confirmations and rate overrides, attendance, a linked move into an excluded date, an explicit free trial, persistence after restart, and shutdown. Its temporary account and database are discarded afterward.
 
 For automated control, the executable accepts:
 

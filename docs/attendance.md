@@ -1,0 +1,41 @@
+# Attendance and one-date moves
+
+P07 adds an owner workspace for the individual bookings in confirmed monthly lessons. Prepare and confirm a month first, then open **Attendance**. Drafts, closed dates, inactive occurrences, and the legacy sample lesson with only an aggregate headcount are outside this workspace.
+
+## Participation and attendance
+
+Choose an existing student and add an **Ad hoc** or **Trial** booking for one lesson. Create new student/contact records in **Students** first. An unused excluded date can be reinstated this way without changing its original planning selection. These additions do not change the student's regular-class memberships. Ad hoc bookings use the lesson's saved fee unless an explicit per-student, per-lesson amount is entered. Trials require an explicit amount; zero means a free trial. The booking retains its fee and billing-preference snapshots for later billing.
+
+Record **Present**, **Absent**, or **Not recorded**, with an optional note. Corrections update the attendance record while retaining the booking's identity. An absence keeps the booking and its source; it does not remove a reserved place, approve a credit, or settle a payment. No charges, receipts, or credit balances are created by this workspace. Billing and missed-lesson reconciliation belong to P08 and P09.
+
+## Moving a booking
+
+Choose a destination month and a confirmed lesson. Review its time, class, and available resource information to decide whether it is suitable. The application does not verify ability grouping, external availability, or court bookings.
+
+A move changes only this student's dated booking. The original row remains visible as moved, and the replacement links to both its immediate predecessor and the original booking. Further moves retain the same origin. A booking already marked present must be corrected before it can move. Stale requests and a second move of the same source cannot create another replacement.
+
+An unused excluded date can receive a move while retaining its original planning exclusion. A date already booked for this student, already used in a move, or carrying attendance history cannot receive another booking. Repeated moves cannot loop back into an already used row.
+
+Moving preserves the original pricing agreement, currency, original duration, and billing preference. It does not independently grant a makeup credit or next-month deduction. P09 must reconcile against the shared original booking so one entitlement cannot fund both benefits.
+
+## Shared-data behaviour
+
+Roster changes update saved lesson headcounts and invalidate resource and monthly-plan versions. Resource requirements therefore reflect late additions and moves; existing manual resource confirmations are not replaced by an automatic booking. Attendance alone does not reduce the booked headcount.
+
+Each write checks the current roster version, and moves also check the destination version. Writes are atomic and scoped to the signed-in owner's business, with CSRF protection. A stale editor retains unsaved input until **Discard and reload** is chosen. Regular class defaults, planning exclusions, and confirmed fee snapshots remain separate from attendance corrections.
+
+## API contract
+
+Paths below are relative to `/api/v1` and require an owner session. Unknown or other-business references return 404, unsupported states return 409 with `code: conflict`, and stale versions return 409 with `code: stale_version`. Writes require CSRF. Additions return 201; other successful operations return 200.
+
+| Method/path | Body | Result |
+| --- | --- | --- |
+| GET `/attendance-lessons?month=YYYY-MM` | None | Confirmed, active, open planned lesson summaries in the requested local month. |
+| GET `/lessons/{id}/attendance` | None | Lesson summary, roster `version`, participants, and linked booking history. |
+| POST `/lessons/{id}/participants` | `{version, student_id, kind, fee_amount_minor?, billing_frequency?}` | Updated roster; kind is `trial` or `ad_hoc`. A trial requires an explicit fee. |
+| PUT `/participants/{id}/attendance` | `{version, attendance_status, attendance_note}` | Updated roster; status is `unmarked`, `present`, or `absent`. |
+| POST `/participants/{id}/move` | `{version, target_lesson_id, target_version}` | Atomically updated `source` and `target` rosters. |
+
+Participants expose the stable ID, student and billing snapshots, participation kind, attendance status/note, booking status (`booked`/`moved`), saved planning flags, `operational_added`, derived `effective_included`, and fee amount/unit/scope/currency/original duration. `root_participant_id`, `previous_participant_id`, and destination IDs preserve the movement chain. The history lists linked dated bookings; it is not a receipt ledger or an audit of every attendance correction.
+
+See the [implementation plan](implementation-plan.md), [monthly planning contract](monthly-planning.md), [resource contract](lesson-resources.md), and [coach policies to validate](coach-review.md).
