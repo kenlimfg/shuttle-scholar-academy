@@ -2,7 +2,7 @@
 
 The first demonstration must let the coach prepare a month, accommodate a late signup, move a student's lesson, record attendance and payments, and inspect the resulting figures from a computer and phone on the same network. It uses sample records. See the [requirements](requirements.md) and [architecture](architecture.md) for the baseline; the [coach review](coach-review.md) owns provisional policies.
 
-All tasks below are pending. Approval of this plan does not mean the application or its installers have been built or verified.
+Task checkboxes record implementation progress. Milestone acceptance remains pending until all of its tasks and platform checks are complete.
 
 ## Delivery conventions
 
@@ -14,7 +14,7 @@ Pin compatible, supported tool versions during P01. The coach's installation mus
 
 ## Milestone 1 Local application foundation
 
-- [ ] **P01 Establish the application structure.** Set up Angular 22 and FastAPI, feature boundaries, development commands, automated checks, and a build that serves the compiled frontend through the backend. Start with one sample lesson displayed through the API.
+- [x] **P01 Establish the application structure.** Set up Angular 22 and FastAPI, feature boundaries, development commands, automated checks, and a build that serves the compiled frontend through the backend. Start with one sample lesson displayed through the API. Completed 28 November 2026; see [verification](verification-p01.md).
 - [ ] **P02 Persist records and introduce local accounts.** Add SQLite migrations, explicit business ownership, local user sessions, permission checks, and isolated sample data. Verify persistence after restart and that unauthenticated clients cannot access business records.
 - [ ] **P03 Prove packaged local operation.** Create a minimal launcher and separate Windows/macOS builds with the required runtime bundled. Provide start, open, status, stop, and the current phone-access address. Verify computer-to-phone access on a trusted LAN and ensure stopping the launcher leaves no unintended server running.
 

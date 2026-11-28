@@ -1,0 +1,305 @@
+:host {
+  display: block;
+}
+
+.page-introduction {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+  margin-bottom: 3.5rem;
+}
+
+.eyebrow {
+  margin: 0 0 0.85rem;
+  color: #5b7455;
+  font-size: 0.7rem;
+  font-weight: 750;
+  letter-spacing: 0.18em;
+}
+
+h1 {
+  margin: 0;
+  color: var(--green);
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+}
+
+.introduction-copy {
+  margin: 1rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  line-height: 1.65;
+}
+
+.court-illustration {
+  width: 10.5rem;
+  flex-shrink: 0;
+}
+
+.schedule-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.2rem;
+}
+
+.schedule-heading h2 {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.time-zone {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.time-zone svg,
+.lesson-date svg,
+.venue svg,
+.participant-count svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex-shrink: 0;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lesson-list {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lesson-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+  box-shadow: 0 3px 10px #233b2e04;
+}
+
+.lesson-date {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+  background: #fbfcf8;
+  color: #51644e;
+  font-size: 0.8rem;
+  font-weight: 550;
+}
+
+.lesson-details {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  min-height: 8.5rem;
+  padding: 1.75rem 1.5rem;
+}
+
+.lesson-time {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  flex-shrink: 0;
+  min-width: 7rem;
+  color: var(--green);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.lesson-time time:last-child {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 450;
+}
+
+.time-separator {
+  display: none;
+}
+
+.lesson-description {
+  flex: 1;
+  min-width: 0;
+  padding: 0.15rem 0 0.15rem 1.2rem;
+  border-left: 3px solid #a5be6d;
+}
+
+.lesson-description h3 {
+  margin: 0 0 0.6rem;
+  color: var(--green);
+  font-size: 1.2rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+.venue {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.participant-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0.6rem 0.85rem;
+  border-radius: 0.6rem;
+  background: #eef3e8;
+  color: #3d5b39;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.state-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 3rem 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+  text-align: center;
+}
+
+.state-panel h2 {
+  margin: 0;
+  color: var(--green);
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+
+.state-panel p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.state-symbol {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  margin-bottom: 0.4rem;
+  border-radius: 50%;
+  background: #eef3e8;
+  color: var(--green);
+  font-size: 1.35rem;
+  font-weight: 650;
+}
+
+.retry-button {
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  padding: 0.6rem 1.5rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: var(--green);
+  color: white;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.retry-button:hover {
+  background: #285548;
+}
+
+.visually-hidden {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .page-introduction {
+    margin-bottom: 2.5rem;
+  }
+
+  .court-illustration {
+    display: none;
+  }
+
+  .introduction-copy {
+    max-width: 23rem;
+    font-size: 0.9rem;
+  }
+
+  .schedule-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+
+  .lesson-date {
+    padding: 0.9rem 1.1rem;
+    font-size: 0.75rem;
+  }
+
+  .lesson-details {
+    flex-wrap: wrap;
+    gap: 1.2rem;
+    padding: 1.25rem 1.1rem;
+  }
+
+  .lesson-time {
+    width: 100%;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+
+  .lesson-time time:last-child {
+    color: var(--green);
+    font-size: 0.95rem;
+    font-weight: 650;
+  }
+
+  .time-separator {
+    display: inline;
+    color: #8a9983;
+  }
+
+  .lesson-description {
+    flex-basis: 100%;
+    padding-left: 0.85rem;
+  }
+
+  .lesson-description h3 {
+    font-size: 1.15rem;
+  }
+
+  .participant-count {
+    margin-left: 1rem;
+    padding: 0.5rem 0.7rem;
+  }
+}

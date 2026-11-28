@@ -1,6 +1,6 @@
 # Architecture plan
 
-Status: approved planning direction; implementation and verification remain outstanding. Technology references were checked on 28 November 2026. Read this alongside the [requirements](./requirements.md), [implementation plan](./implementation-plan.md), and [coach review](./coach-review.md).
+Status: P01 application foundation is implemented; persistence, accounts, business workflows, and packaged delivery remain planned. See the [verification record](./verification-p01.md). Technology references were checked on 28 November 2026. Read this alongside the [requirements](./requirements.md), [implementation plan](./implementation-plan.md), and [coach review](./coach-review.md).
 
 ## Application shape
 
@@ -74,4 +74,4 @@ Future managed hosting uses PostgreSQL with a rehearsed data transfer, integrity
 
 Local use has no hosting subscription. Reassess a small managed deployment around US$15/month initially, with roughly US$30/month headroom, against current provider pricing and measured needs. These are planning allowances, not fixed quotes; distribution and optional services are additional. [Render pricing](https://render.com/pricing).
 
-Required automated coverage includes business rules, persistence and API integration, account permissions and business isolation, concurrent/retried writes, and key mobile/browser workflows. Packaging verification must cover installation, upgrade, restart, backup/restore, and uninstall on both operating systems. All are planned checks, not completed results.
+Required automated coverage includes business rules, persistence and API integration, account permissions and business isolation, concurrent/retried writes, and key mobile/browser workflows. Packaging verification must cover installation, upgrade, restart, backup/restore, and uninstall on both operating systems. Only the foundation checks listed in the P01 verification record are complete; later workflow and packaging checks remain planned.

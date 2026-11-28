@@ -1,0 +1,27 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
+
+export interface Lesson {
+  readonly id: string;
+  readonly title: string;
+  readonly starts_at: string;
+  readonly ends_at: string;
+  readonly venue_name: string;
+  readonly participant_count: number;
+}
+
+export interface LessonListResponse {
+  readonly data_mode: 'sample';
+  readonly business_timezone: string;
+  readonly lessons: readonly Lesson[];
+}
+
+@Injectable({ providedIn: 'root' })
+export class LessonApi {
+  private readonly http: HttpClient = inject(HttpClient);
+
+  getLessons(): Observable<LessonListResponse> {
+    return this.http.get<LessonListResponse>('/api/v1/lessons');
+  }
+}
