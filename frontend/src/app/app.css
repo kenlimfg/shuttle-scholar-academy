@@ -1,0 +1,149 @@
+:host {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+
+.app-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.header-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 72rem;
+  min-height: 6rem;
+  margin: 0 auto;
+  padding: 1rem 2rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.brand-mark {
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  color: var(--green);
+}
+
+.brand-name {
+  margin: 0;
+  color: var(--green);
+  font-size: 1.15rem;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+
+.brand-description {
+  margin: 0.15rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.sample-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.45rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid #d9e4c9;
+  border-radius: 999px;
+  background: #f2f6e9;
+  color: #3c5634;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.sample-badge > span {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: #6c8b46;
+}
+
+main {
+  width: 100%;
+  max-width: 72rem;
+  flex: 1;
+  margin: 0 auto;
+  padding: clamp(2rem, 5vw, 4rem) 2rem;
+}
+
+main:focus {
+  outline: none;
+}
+
+.app-footer {
+  max-width: 72rem;
+  width: 100%;
+  margin: 0 auto;
+  padding: 1.5rem 2rem;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.app-footer p {
+  margin: 0;
+}
+
+.app-footer span {
+  margin: 0 0.55rem;
+  color: #a3ada1;
+}
+
+.skip-link {
+  position: fixed;
+  top: 0.6rem;
+  left: 0.6rem;
+  z-index: 1;
+  padding: 0.8rem;
+  transform: translateY(-200%);
+  border-radius: 0.5rem;
+  background: var(--green);
+  color: white;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+@media (max-width: 40rem) {
+  .header-content {
+    min-height: 5rem;
+    padding: 1rem;
+  }
+
+  .brand {
+    gap: 0.55rem;
+  }
+
+  .brand-name {
+    font-size: 1rem;
+  }
+
+  .brand-mark {
+    width: 2.4rem;
+    height: 2.4rem;
+  }
+
+  .sample-badge {
+    padding: 0.4rem 0.55rem;
+    font-size: 0.7rem;
+  }
+
+  main {
+    padding: 2rem 1rem;
+  }
+
+  .app-footer {
+    padding: 1.5rem 1rem;
+    line-height: 1.7;
+  }
+}

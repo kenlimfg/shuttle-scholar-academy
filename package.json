@@ -1,0 +1,30 @@
+{
+  "name": "shuttle-scholar-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "frontend"
+  ],
+  "engines": {
+    "node": "^24.15.0"
+  },
+  "scripts": {
+    "dev:frontend": "npm run start --workspace frontend",
+    "dev:backend": "node scripts/backend.mjs dev",
+    "build": "npm run build --workspace frontend",
+    "serve": "node scripts/backend.mjs serve",
+    "test:frontend": "npm run test --workspace frontend",
+    "check:backend": "node scripts/backend.mjs check",
+    "check:tools": "tsc --project tsconfig.tools.json --noEmit",
+    "test:e2e": "playwright test",
+    "format:check": "prettier --check frontend scripts e2e package.json playwright.config.ts tsconfig.tools.json .github",
+    "format": "prettier --write frontend scripts e2e package.json playwright.config.ts tsconfig.tools.json .github",
+    "verify": "npm run format:check && npm run check:tools && npm run check:backend && npm run test:frontend && npm run build && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "^24.0.0",
+    "prettier": "3.10.1"
+  }
+}
