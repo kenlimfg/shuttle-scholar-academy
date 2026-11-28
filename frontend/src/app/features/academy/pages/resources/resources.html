@@ -1,0 +1,39 @@
+<h1>Resources</h1>
+<p class="page-copy">Manage your class definitions, training locations, and coaching resources.</p>
+<nav class="section-nav" aria-label="Resource settings">
+  <button
+    class="secondary-button"
+    type="button"
+    [attr.aria-pressed]="section() === resourceSection.ClassTypes"
+    (click)="section.set(resourceSection.ClassTypes)"
+  >
+    Class types
+  </button>
+  <button
+    class="secondary-button"
+    type="button"
+    [attr.aria-pressed]="section() === resourceSection.Venues"
+    (click)="section.set(resourceSection.Venues)"
+  >
+    Venues
+  </button>
+  <button
+    class="secondary-button"
+    type="button"
+    [attr.aria-pressed]="section() === resourceSection.Courts"
+    (click)="section.set(resourceSection.Courts)"
+  >
+    Courts
+  </button>
+  <button
+    class="secondary-button"
+    type="button"
+    [attr.aria-pressed]="section() === resourceSection.Coaches"
+    (click)="section.set(resourceSection.Coaches)"
+  >
+    Coaches
+  </button>
+</nav>
+@switch (section()) { @case (resourceSection.ClassTypes) { <app-class-types /> } @case
+(resourceSection.Venues) { <app-venues /> } @case (resourceSection.Courts) { <app-courts /> } @case
+(resourceSection.Coaches) { <app-coaches /> } }

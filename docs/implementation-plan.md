@@ -22,7 +22,7 @@ Acceptance: a packaged build displays the same saved sample lesson on the host a
 
 ## Milestone 2 Monthly planning and attendance
 
-- [ ] **P04 Manage students and resources.** Implement student/contact details, configurable class types and fee units, recurring class slots, venues/courts, coaches, and rate settings.
+- [x] **P04 Manage students and resources.** Implement student/contact details, configurable class types and fee units, recurring class slots, venues/courts, coaches, and rate settings. Owner-only management, archive/restore, version conflicts, and retained regular-class memberships are verified with 89 backend, 46 frontend, and 19 browser tests. See [verification and review](verification-p04.md).
 - [ ] **P05 Prepare a monthly draft.** Expand weekly enrolments into dated lessons and per-student date selections. Apply student exclusions and whole-class closures. Rebuilding an unchanged draft must not duplicate lessons, participants, or charges. Protect already recorded attendance and financial history from silent regeneration.
 - [ ] **P06 Handle capacity and resource changes.** Allow several courts/coaches per lesson. Show capacity and overlapping-booking warnings, proposed additional resources, confirmation status, and the cost impact of proposed changes. Suggestions use recorded information and require manual booking/availability confirmation.
 - [ ] **P07 Record attendance and moves.** Support trials, ad-hoc participation, one-date rescheduling, and attendance separate from payment. Keep the source of a moved or missed lesson so later makeup/credit processing can act on it once.

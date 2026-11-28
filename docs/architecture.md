@@ -1,6 +1,6 @@
 # Architecture plan
 
-Status: P01 and P02 are verified. Packaged delivery is in progress and student/resource management follows. See the [foundation verification record](./verification-p01.md), [P02 verification / P03 status](./verification-p02-p03.md), and [implementation plan](./implementation-plan.md). Technology references were checked on 28 November 2026. Read this alongside the [requirements](./requirements.md) and [coach review](./coach-review.md).
+Status: P01/P02 are verified, P03 native packaging checks and Windows/phone acceptance passed, and P04 adds student/resource management. Manual macOS acceptance remains open. See the [foundation verification record](./verification-p01.md), [P02/P03 verification](./verification-p02-p03.md), [P04 verification](./verification-p04.md), and [implementation plan](./implementation-plan.md). Technology references were checked on 28 November 2026. Read this alongside the [requirements](./requirements.md) and [coach review](./coach-review.md).
 
 ## Application shape
 
@@ -45,6 +45,8 @@ Credits need an origin, value or entitlement, remaining balance, and recorded us
 The shared backend is authoritative. Use database constraints and transactions for capacity-sensitive booking changes, charges, payment allocations, and credits. Protect against stale edits by the two operators and make retried submissions idempotent: repeated payment or month-generation requests must not create duplicates. UI checks alone are insufficient.
 
 Associate business-owned records and accounts with a business identifier from the beginning. The pilot exposes one business; cross-business isolation tests establish a foundation for later expansion. Subscription billing, self-service onboarding, and full SaaS administration are deferred.
+
+P04 implements the owner-only catalog in the backend's `management` feature and the frontend's `academy` feature. Full updates require the current version; stale versions return a distinct conflict code. Business-scoped composite foreign keys enforce reference ownership. Archiving retains records, and student regular-class memberships are retained join rows that can be deactivated and restored. Those memberships describe current planning defaults; P05 will create dated snapshots rather than treating them as historical bookings. Rates remain nullable until configured, with explicit zero preserved separately.
 
 ## Local access and authentication
 
