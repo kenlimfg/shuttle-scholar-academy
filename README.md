@@ -2,7 +2,7 @@
 
 A badminton coaching management application built with Angular 22 and FastAPI.
 
-The application serves an Angular schedule through FastAPI. P02 adds SQLite persistence, first-owner setup, local sign-in, and owner-managed accounts; its runtime verification is pending. The schedule remains read-only. Packaged delivery is in progress; student/resource management is next.
+The application serves an Angular schedule through FastAPI. P02 persistence and local accounts are verified: SQLite storage, first-owner setup, sign-in, and owner-managed accounts. The schedule remains read-only. Packaged delivery is in progress; student/resource management follows.
 
 ## Development setup
 
@@ -67,7 +67,7 @@ npm run verify
 
 This runs formatting and type checks, backend and frontend tests, the production build, and desktop/mobile browser tests. Browser tests start their own backend on port 8765 with an isolated dataset under `.cache/e2e`. Cross-platform installers remain future work.
 
-See [P01 verification](docs/verification-p01.md) for the completed checks and their limits.
+See [P01 verification](docs/verification-p01.md) and [P02 verification / P03 status](docs/verification-p02-p03.md) for completed checks and their limits.
 
 ## Planning and next work
 
@@ -76,4 +76,4 @@ See [P01 verification](docs/verification-p01.md) for the completed checks and th
 - [Implementation plan](docs/implementation-plan.md): milestones and acceptance checks.
 - [Coach review](docs/coach-review.md): business assumptions requiring validation.
 
-The current batch covers **P02–P04**: persistence/accounts, a minimal packaged launcher, and student/resource management. Completion and outstanding acceptance checks are recorded in the implementation plan.
+Next is **P03: prove packaged local operation**. Launcher/build source is prepared; native builds and platform checks remain pending. Student/resource management follows under P04.

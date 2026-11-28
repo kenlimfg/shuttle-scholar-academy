@@ -1,6 +1,6 @@
 # P02–P03 implementation and review status
 
-Recorded 28 November 2026. These tasks are **not yet accepted**. This checkpoint preserves the implementation at the user's request while the runtime and platform checks below remain pending. P01's existing results are recorded separately in [its verification record](verification-p01.md).
+Updated 28 November 2026. **P02 is complete; P03 remains unverified.** The previously merged checkpoint preserved source while runtime checks were pending. The P02 verification below now supersedes those earlier execution limits. P01's results are recorded separately in [its verification record](verification-p01.md).
 
 ## Implemented source
 
@@ -9,21 +9,23 @@ Recorded 28 November 2026. These tasks are **not yet accepted**. This checkpoint
 
 ## Checks performed
 
-- Backend Ruff lint/format and strict mypy passed after the CSRF fix.
-- Frontend application and test TypeScript checks passed with `--noEmit`.
-- Playwright configuration and browser-test TypeScript checks passed.
-- Desktop Ruff lint/format and strict mypy passed, including backend source types.
-- Runtime verification is pending. Frontend test execution was declined before running. Backend pytest outside the sandbox was also declined; the sandbox attempt failed on temporary-directory permissions (eight domain tests passed, while 37 fixture errors prevented integration verification). This is not a successful backend test run.
-- The new authentication/persistence tests, 23 frontend tests, browser account flows, desktop lifecycle tests, production build, and frozen-package smoke must still run. No remote CI result is claimed.
+- Verified on Windows with Python 3.14.6, Node 24.15.0, Angular 22.3.0, and Playwright using installed Microsoft Edge (`PLAYWRIGHT_CHANNEL=msedge`). All test data was fictional and isolated from the default application-data directory.
+- Backend Ruff lint/format and strict mypy passed. **46 backend tests passed**, including account/session persistence after application recreation, migration reruns, concurrent first-owner setup, unauthenticated access, role permissions, CSRF/origin rejection, and business/sample/live isolation.
+- **23 frontend tests passed**, covering account forms, session restoration/expiry, HTTP behavior, and schedule states. The production Angular build passed.
+- Prettier and Playwright/tool TypeScript checks passed. **13 browser tests passed**: initial owner setup plus desktop/mobile account and schedule flows, including owner-created coach permissions, sign-out, valid production assets, Singapore lesson times, and error/empty states.
+- The first `npm run verify` reached the browser stage after passing all earlier checks, then exposed two cache-related test setup failures. After the focused fixture fix below, formatting/type checks and the full `npm run test:e2e` suite passed. No application source changed after its successful unit tests/build; total passing tests across these checks: **82**.
+- Desktop source Ruff lint/format and strict mypy passed during the earlier checkpoint review. Desktop lifecycle tests, native package builds, and the frozen-package smoke remain pending under P03. No remote CI result is claimed.
+- Backend tests emit a non-blocking Starlette deprecation warning about its HTTPX test-client integration; the 46 tests passed with the pinned dependencies.
 - Physical-phone access, both macOS architectures, native GUI behavior, signing, installation, and uninstall remain unverified. Later P12/P13 acceptance also covers recovery and full platform lifecycle.
 
 ## Review comments and dispositions
 
 | Kind | Finding | Change and status |
 | --- | --- | --- |
-| Behavior defect | Non-ASCII CSRF header values could raise `TypeError` in the constant-time comparison and return 500. | Reject non-ASCII tokens before comparison; added a bytes-header regression test. Lint/type checks pass; runtime test pending. |
+| Behavior defect | Non-ASCII CSRF header values could raise `TypeError` in the constant-time comparison and return 500. | Reject non-ASCII tokens before comparison; the bytes-header regression passed as part of the 46 backend tests. |
 | Verification defect | The frozen smoke used an `example.invalid` account address, rejected by the backend email validator. | Changed the fictional address to `desktop-smoke@example.com`. Frozen smoke pending. |
-| Verification defect | CI retries reused a coach email after a partially successful test and assumed owner setup had never completed. | Include the retry number in fictional coach emails; setup checks initialization status and signs in when a previous attempt already created the owner. Browser execution pending. |
+| Verification defect | CI retries reused a coach email after a partially successful test and assumed owner setup had never completed. | Include the retry number in fictional coach emails; setup can sign in when an earlier attempt created the owner. Normal browser flows passed; an intentionally interrupted CI retry was not simulated. |
+| Verification defect, reproduced | Schedule tests signed in through the UI before checking production assets, warming the cache and producing valid HTTP 304 responses where the cold-load assertions expected 200. | Authenticate through the shared API cookie session before the first browser navigation. Preserve the 200/MIME assertions and separate UI sign-in tests. Both affected tests and all 13 browser tests passed. |
 | Build integration | Documented packaging commands lacked an installable PyInstaller dependency. | Added the pinned `packaging` extra and install command. Dependency installation/build pending. |
 | Usability | Phone addresses are discovered at startup and become stale after a network change. | Launcher and documentation explicitly instruct stop/start after changing networks. Manual network-change verification pending. |
 | Static check | The desktop test's repeated mutable status property assertions led mypy to retain an outdated narrowed tuple type. | Assert against named snapshots before and after restart; strict mypy passes. This was a test typing issue, not a demonstrated application defect. |
@@ -32,4 +34,4 @@ The desktop source review found no additional concrete defects in socket ownersh
 
 ## Resume
 
-With execution approval, run the combined application verification, then install packaging dependencies and run desktop tests, a native Windows build, and the frozen smoke. Address failures before updating task completion. macOS and physical-phone acceptance stay open until performed on those devices. P04 implementation follows the verified persistence foundation.
+Continue P03: install packaging dependencies, run desktop lifecycle tests, build the native Windows package, and run the frozen smoke. Verify macOS builds and physical-phone access separately. Those checks and full milestone 1 acceptance remain open; they are not implied by P02 completion.
