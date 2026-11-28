@@ -1,6 +1,6 @@
 # P02–P03 implementation and review status
 
-Updated 28 November 2026. **P02 is complete; P03 has passed native Windows and macOS automated packaging checks, with manual device acceptance still open.** The previously merged checkpoint preserved source while runtime checks were pending. The verification below supersedes those earlier execution limits. P01's results are recorded separately in [its verification record](verification-p01.md).
+Updated 28 November 2026. **P02 and P03 implementation are complete.** Native Windows and macOS automated packaging checks passed, and the user confirmed the Windows launcher and physical-phone checks. Manual macOS acceptance remains open while development proceeds under the implementation plan's platform exception. P01's results are recorded separately in [its verification record](verification-p01.md).
 
 ## Implemented source
 
@@ -16,7 +16,7 @@ Updated 28 November 2026. **P02 is complete; P03 has passed native Windows and m
 - The first `npm run verify` reached the browser stage after passing all earlier checks, then exposed two cache-related test setup failures. After the focused fixture fix below, formatting/type checks and the full `npm run test:e2e` suite passed. No application source changed after its successful unit tests/build; total passing tests across these checks: **82**.
 - P02's [GitHub Actions run](https://github.com/kenlimfg/shuttle-scholar-academy/actions/runs/46129315639) also passed all 82 tests and the production build on Ubuntu with bundled Chromium.
 - Backend tests emit a non-blocking Starlette deprecation warning about its HTTPX test-client integration; the 46 tests passed with the pinned dependencies.
-- Physical-phone access, manual GUI behavior, release signing, installation, and uninstall remain unverified. Later P12/P13 acceptance also covers recovery and full platform lifecycle.
+- Windows launcher and physical-phone access are confirmed by the user's manual check below. Manual macOS GUI behavior, release signing, installation, and uninstall remain unverified. Later P12/P13 acceptance also covers recovery and full platform lifecycle.
 
 ## P03 native packaging checks
 
@@ -26,7 +26,8 @@ Updated 28 November 2026. **P02 is complete; P03 has passed native Windows and m
 - The frozen executable passed the package smoke check from an unrelated temporary directory with Python/Node excluded from PATH and Python/environment overrides removed. Checks covered bundled HTML/JavaScript, migrations, first-owner setup, authenticated lessons, CSRF, logout, changed-data persistence after restart, rejection of repeated first-owner setup, and closed listeners after shutdown. Duplicate process locking passed separately in the desktop tests. The host still has development tools installed; this is not a clean-machine GUI test.
 - The first smoke run completed its application checks but failed Windows temporary-directory cleanup because its own SQLite connection remained open. Explicit connection closure fixed that failure; the subsequent run passed including cleanup.
 - The [native CI run](https://github.com/kenlimfg/shuttle-scholar-academy/actions/runs/46130952398) passed on Windows x64, macOS ARM64, and macOS x64 at commit `3b527b8`. Each platform passed 15 desktop tests, lint/type checks, the Angular/native build, and its frozen-package smoke. All three archives were uploaded to that run. The [application CI run](https://github.com/kenlimfg/shuttle-scholar-academy/actions/runs/46130952408) also passed.
-- Real-phone/manual launcher checks remain pending. The [manual procedure](../desktop/README.md#manual-acceptance) lists the required observations. P03 and milestone 1 remain open until required device checks or an explicit deferral are recorded.
+- The user reported that the requested Windows/phone manual checks worked: launch, initial account setup, restart persistence, duplicate-server rejection, phone sign-in, and shutdown. Phone access succeeded through the host's Wi-Fi address (`192.xxx`); the displayed `172.xxx` addresses were not reachable from the phone. Local interface inspection identified separate tunnel/virtual interfaces for those addresses. This does not indicate a failed Wi-Fi/LAN connection.
+- Manual macOS launcher/device acceptance is still open; automated macOS package checks are not a substitute for it. The [manual procedure](../desktop/README.md#manual-acceptance) remains the acceptance checklist. The plan permits other development while outstanding macOS checks remain explicitly recorded; milestone platform acceptance and P13 are not marked complete.
 
 ## Review comments and dispositions
 
@@ -47,4 +48,4 @@ The desktop source review found no additional concrete defects in socket ownersh
 
 ## Resume
 
-Continue P03: complete the manual launcher and physical-phone procedure, or record the user's decision to defer those checks while development proceeds. Keep unperformed platform checks open. P04 student/resource management follows; platform deferrals must remain explicit.
+Continue with P04 student/resource management. Keep manual macOS and full P12/P13 lifecycle checks open, and perform them before claiming complete platform acceptance or starting a live pilot.

@@ -22,6 +22,8 @@ The launcher provides Start, Open application, Stop, and status. Phone access is
 
 The local pilot uses HTTP and sample data. The launcher does not change the firewall or install startup integration. Closing the launcher stops its server.
 
+If several phone addresses appear, use the address assigned to the host's Wi-Fi or physical LAN connection. Tunnel and virtual-machine interfaces can also supply addresses that a phone on the physical network cannot reach. An address prefix alone does not identify the correct interface.
+
 ## Frozen-package check
 
 ```text

@@ -76,4 +76,4 @@ See [P01 verification](docs/verification-p01.md) and [P02 verification / P03 sta
 - [Implementation plan](docs/implementation-plan.md): milestones and acceptance checks.
 - [Coach review](docs/coach-review.md): business assumptions requiring validation.
 
-Current work is **P03: prove packaged local operation**. Native builds, frozen-package smoke, and desktop tests pass on Windows x64 and both Mac architectures; manual launcher and phone checks remain pending. See [launcher instructions](desktop/README.md). Student/resource management follows under P04.
+P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. See [launcher instructions](desktop/README.md). Next is **P04: student and resource management**.
