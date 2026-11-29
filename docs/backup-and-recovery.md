@@ -12,7 +12,7 @@ The export is a consistent SQLite snapshot with a format/version manifest and ch
 
 ## Restore a backup
 
-1. Check the mode displayed in the launcher and stop the application. The window shows the selected mode; it does not switch modes. To open it in a particular mode, run `ShuttleScholar --data-mode sample` or `ShuttleScholar --data-mode live`, adding `--data-dir <data-directory>` when needed. `SHUTTLE_DATA_MODE` also sets the default.
+1. Check the mode displayed in the launcher and stop the application. The window shows the selected mode; it does not switch modes. To open it in a particular mode, run `ShuttleScholar --data-mode sample` or `ShuttleScholar --data-mode live`. Installed copies use their recorded data directory; open a separate extracted bundle with `--data-dir <data-directory>` to restore into another directory. `SHUTTLE_DATA_MODE` also sets the default.
 2. Select **Restore backup**, choose a trusted `.ssbackup` file, and confirm replacing the selected dataset.
 3. Wait for completion. The launcher reports the recovery copy retained for the records being replaced, when a current database exists.
 4. Start the application and sign in with an account from the backup. Check the expected students, calendar, receipts, balances, and figures before continuing work.
@@ -28,7 +28,7 @@ These local recovery copies are useful for undoing an operation, but are not off
 ## Upgrade and recover from a failed migration
 
 1. Save an external backup and stop the old application. Keep the old application package available.
-2. Replace the application bundle, retaining the complete new bundle together. Keep the data directory outside it and select the same data directory and mode.
+2. For a managed installation, open a separate new bundle and use **Manage installation** then **Upgrade…**, following the [platform lifecycle procedure](platform-lifecycle.md#upgrade-an-installation). Close the installed launcher first. Keep the data directory outside the program and use the same data directory and mode. For an extracted portable bundle, retain the complete replacement bundle together and select that same external data directory.
 3. Start the new application. Before an existing schema changes, it creates a pre-upgrade recovery archive. If this copy cannot be saved, the upgrade stops. Starting an already current database does not create redundant copies.
 4. Sign in and check the saved records. Database migrations preserve existing data and financial snapshots.
 
@@ -49,4 +49,4 @@ Use the executable inside the macOS application bundle when running from a termi
 
 ## Verification boundaries
 
-The [P12 verification record](verification-p12.md) distinguishes automated recovery and package checks from manual platform acceptance. A test using a temporary external directory demonstrates separation and restoration, but does not establish that the coach has stored a backup off the host. Choose and rehearse that destination before live use. Installer, uninstall, signing, and manual platform lifecycle acceptance remain P13 work.
+The [P12 verification record](verification-p12.md) distinguishes automated recovery and package checks from manual platform acceptance. A test using a temporary external directory demonstrates separation and restoration, but does not establish that the coach has stored a backup off the host. Choose and rehearse that destination before live use. Managed installation, upgrade, and explicit uninstall data choices are described in the [lifecycle procedure](platform-lifecycle.md); [P13 verification](verification-p13.md) tracks current checks, signing limitations, and pending manual platform acceptance.

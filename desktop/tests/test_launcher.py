@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import sys
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock
@@ -9,6 +10,7 @@ from shuttle_scholar.config import Settings
 from shuttle_scholar.persistence.database import Database
 from shuttle_scholar.persistence.locking import DataDirectoryLock
 
+from desktop.installation import InstallationService
 from desktop.launcher import main, parse_arguments, run_headless, run_recovery, write_status
 from desktop.server import DesktopServer, ServerState, ServerStatus
 
@@ -191,3 +193,28 @@ def test_existing_result_file_prevents_restore_before_data_changes(
     assert result_file.read_text() == "Keep this result"
     assert recovery_settings.database_path.read_bytes() == original_database
     error_dialog.assert_not_called()
+
+
+@pytest.mark.parametrize("destination", ["backup", "result"])
+def test_recovery_protects_entire_managed_installation_container(
+    recovery_settings: Settings, tmp_path: Path, destination: str
+) -> None:
+    bundle_name = "ShuttleScholar.app" if sys.platform == "darwin" else "ShuttleScholar"
+    source = tmp_path / "download" / bundle_name
+    executable = (
+        source / "Contents" / "MacOS" / "ShuttleScholar"
+        if sys.platform == "darwin"
+        else source / "ShuttleScholar.exe"
+    )
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"test package")
+    target = tmp_path / "installed"
+    InstallationService(source, recovery_settings.data_dir).install(target)
+    archive = (target if destination == "backup" else tmp_path) / "saved.ssbackup"
+    result = (target if destination == "result" else tmp_path) / "result.json"
+    assert run_recovery(recovery_settings, archive, False, result, target / bundle_name) == 1
+    assert not archive.exists()
+    if destination == "result":
+        assert not result.exists()
+    else:
+        assert json.loads(result.read_text())["success"] is False

@@ -70,6 +70,18 @@ jobs:
           npm run build
           ${{ matrix.python }} -m desktop.build
           ${{ matrix.python }} -m desktop.smoke "${{ matrix.executable }}"
+      - name: Verify frozen installation upgrade and uninstall
+        run: ${{ matrix.python }} -m desktop.lifecycle_smoke "${{ matrix.executable }}" --evidence-file "desktop/dist/lifecycle-${{ matrix.label }}.json"
+      - name: Retain platform lifecycle evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lifecycle-evidence-${{ matrix.label }}
+          path: |
+            desktop/dist/build-info.json
+            desktop/dist/lifecycle-${{ matrix.label }}.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Archive package preserving macOS symbolic links
         run: tar -czf "shuttle-scholar-${{ matrix.label }}.tar.gz" -C desktop/dist "${{ matrix.bundle }}" build-info.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

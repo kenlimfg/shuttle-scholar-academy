@@ -48,11 +48,14 @@ def main() -> int:
         check=True,
     )
     manifest = {
+        "schema_version": 1,
+        "application_version": importlib.metadata.version("shuttle-scholar-backend"),
         "platform": sys.platform,
         "architecture": platform.machine(),
         "python": platform.python_version(),
         "pyinstaller": importlib.metadata.version("PyInstaller"),
         "signed_release": False,
+        "signing_limitation": "No release signing or Apple notarization is configured.",
     }
     (output_directory / "build-info.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"

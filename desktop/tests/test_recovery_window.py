@@ -1,4 +1,6 @@
+import logging
 import queue
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -26,6 +28,7 @@ def window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> LauncherWindow:
         "_lan_checkbox",
         "_backup_button",
         "_restore_button",
+        "_installation_button",
     ):
         monkeypatch.setattr(launcher, name, Mock(), raising=False)
     LauncherWindow.__init__(launcher, controller)
@@ -130,3 +133,37 @@ def test_backup_inside_bundle_is_rejected_before_starting_worker(
     assert not window._recovering
     assert "outside the application bundle" in show_error.call_args.args[1]
     worker.assert_not_called()
+
+
+def test_manage_installation_closes_log_before_deletion_and_restores_logging(
+    window: LauncherWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    data = window._controller.settings.data_dir
+    data.mkdir()
+    log_path = data / "desktop.log"
+    handler = RotatingFileHandler(log_path)
+    logger = logging.getLogger()
+    logger.addHandler(handler)
+    window._installed_directory = tmp_path / "bundle"
+
+    def manage() -> None:
+        assert window._recovering
+        assert handler.stream is None
+        assert handler not in logger.handlers
+        log_path.unlink()
+
+    installation_window = Mock()
+    installation_window.run.side_effect = manage
+    monkeypatch.setattr(
+        "desktop.installation_window.InstallationWindow", Mock(return_value=installation_window)
+    )
+    restore_logging = Mock()
+    monkeypatch.setattr("desktop.launcher.configure_logging", restore_logging)
+    try:
+        window._manage_installation()
+        assert not window._recovering
+        restore_logging.assert_called_once_with(data)
+        assert not log_path.exists()
+    finally:
+        logger.removeHandler(handler)
+        handler.close()
