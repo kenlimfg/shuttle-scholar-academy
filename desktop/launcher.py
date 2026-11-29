@@ -14,6 +14,13 @@ from shuttle_scholar.config import DataMode, Settings
 from shuttle_scholar.persistence.recovery import RecoveryService
 
 import desktop
+from desktop.installation import (
+    DataRetention,
+    installation_lock,
+    installed_data_directory,
+    protected_application_directory,
+)
+from desktop.installation_commands import run_installation
 from desktop.server import DesktopServer, ServerState, ServerStatus
 
 
@@ -114,11 +121,15 @@ def parse_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     actions.add_argument("--headless", action="store_true", help="Run without the launcher window.")
     actions.add_argument("--backup", type=Path, help="Save a new .ssbackup archive while stopped.")
     actions.add_argument("--restore", type=Path, help="Restore a .ssbackup archive while stopped.")
+    actions.add_argument("--install", type=Path, help="Install into a dedicated new directory.")
+    actions.add_argument("--uninstall", type=Path, help="Remove a managed installation.")
+    parser.add_argument("--upgrade", action="store_true", help="Replace an existing installation.")
+    parser.add_argument("--data-retention", choices=[choice.value for choice in DataRetention])
     parser.add_argument(
         "--confirm-restore", action="store_true", help="Confirm replacing current data."
     )
     parser.add_argument(
-        "--result-file", type=Path, help="New JSON result path for backup or restore."
+        "--result-file", type=Path, help="New external JSON result path for a management action."
     )
     parser.add_argument("--allow-lan", action="store_true", help="Allow phones on a trusted LAN.")
     parser.add_argument("--port", type=int)
@@ -131,20 +142,27 @@ def parse_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--stop-file", type=Path, help="Create this file to stop a headless run.")
     options = parser.parse_args(arguments)
     recovery = options.backup is not None or options.restore is not None
-    if recovery and (
+    installation = options.install is not None or options.uninstall is not None
+    if (recovery or installation) and (
         options.allow_lan
         or options.port is not None
         or options.frontend_dir is not None
         or options.status_file is not None
         or options.stop_file is not None
     ):
-        parser.error("backup and restore cannot be combined with server options")
+        parser.error("management actions cannot be combined with server options")
+    if options.upgrade and options.install is None:
+        parser.error("--upgrade requires --install")
+    if options.uninstall is not None and options.data_retention is None:
+        parser.error("--uninstall requires an explicit --data-retention keep or delete choice")
+    if options.data_retention is not None and options.uninstall is None:
+        parser.error("--data-retention requires --uninstall")
     if options.restore is not None and not options.confirm_restore:
         parser.error("--restore requires --confirm-restore because it replaces current data")
     if options.confirm_restore and options.restore is None:
         parser.error("--confirm-restore requires --restore")
-    if options.result_file is not None and not recovery:
-        parser.error("--result-file requires --backup or --restore")
+    if options.result_file is not None and not (recovery or installation):
+        parser.error("--result-file requires a management action")
     if options.headless and (options.status_file is None or options.stop_file is None):
         parser.error("--headless requires --status-file and --stop-file")
     if not options.headless and (options.status_file is not None or options.stop_file is not None):
@@ -160,6 +178,7 @@ def run_recovery(
     installed_directory: Path | None,
 ) -> int:
     path = path.expanduser().resolve()
+    installed_directory = protected_application_directory(installed_directory)
     result: dict[str, object] = {
         "operation": "restore" if restore else "backup",
         "success": False,
@@ -221,12 +240,103 @@ def run_recovery(
 
 def main(arguments: Sequence[str] | None = None) -> int:
     options = parse_arguments(arguments)
-    settings = Settings.from_environment()
-    if options.data_dir is not None:
-        settings = replace(settings, data_dir=options.data_dir.expanduser().resolve())
-    if options.data_mode is not None:
-        settings = replace(settings, data_mode=DataMode(options.data_mode))
     installed_directory = application_directory()
+    bundle_lock = None
+    settings: Settings | None = None
+    try:
+        settings = Settings.from_environment()
+        bundle_lock = (
+            installation_lock(installed_directory) if installed_directory is not None else None
+        )
+        if bundle_lock is not None:
+            bundle_lock.acquire()
+        saved_data = (
+            installed_data_directory(installed_directory)
+            if installed_directory is not None
+            else None
+        )
+        if saved_data is not None:
+            settings = replace(settings, data_dir=saved_data)
+        if options.data_dir is not None:
+            configured_data = options.data_dir.expanduser().resolve()
+            if saved_data is not None and configured_data != saved_data:
+                raise ValueError("Use the data directory recorded for this installation.")
+            settings = replace(settings, data_dir=configured_data)
+        if options.data_mode is not None:
+            settings = replace(settings, data_mode=DataMode(options.data_mode))
+        return run_application(options, settings, installed_directory)
+    except Exception as error:
+        return report_startup_failure(options, installed_directory, settings, error)
+    finally:
+        if bundle_lock is not None:
+            bundle_lock.release()
+
+
+def report_startup_failure(
+    options: argparse.Namespace,
+    installed_directory: Path | None,
+    settings: Settings | None,
+    error: Exception,
+) -> int:
+    operation = next(
+        (
+            name
+            for name in ("backup", "restore", "install", "uninstall")
+            if getattr(options, name) is not None
+        ),
+        "start",
+    )
+    result: dict[str, object] = {"operation": operation, "success": False, "error": str(error)}
+    if options.result_file is not None:
+        try:
+            destination = options.result_file.expanduser().resolve()
+            protected = [settings.data_dir.resolve()] if settings is not None else []
+            if options.data_dir is not None:
+                protected.append(options.data_dir.expanduser().resolve())
+            if installed_directory is not None:
+                boundary = (
+                    installed_directory.parent
+                    if (installed_directory.parent / "installation.json").exists()
+                    else installed_directory
+                )
+                protected.append(boundary.resolve())
+                saved_data = installed_data_directory(installed_directory)
+                if saved_data is not None:
+                    protected.append(saved_data)
+            for action in (options.install, options.uninstall):
+                if action is not None:
+                    protected.append(action.expanduser().resolve())
+            if any(destination.is_relative_to(path) for path in protected):
+                raise ValueError("Save results outside the data and application directories.")
+            for archive in (options.backup, options.restore):
+                if archive is not None and destination == archive.expanduser().resolve():
+                    raise ValueError("The result file and backup archive need different paths.")
+            with destination.open("x", encoding="utf-8") as stream:
+                json.dump(result, stream)
+        except (OSError, ValueError):
+            pass
+    if sys.stdout is not None:
+        print(json.dumps(result))
+    elif options.result_file is None and not options.headless:
+        from tkinter import messagebox
+
+        messagebox.showerror("Unable to start", str(error))
+    return 1
+
+
+def run_application(
+    options: argparse.Namespace, settings: Settings, installed_directory: Path | None
+) -> int:
+    if options.install is not None or options.uninstall is not None:
+        return run_installation(
+            installed_directory,
+            settings.data_dir,
+            options.uninstall if options.uninstall is not None else options.install,
+            uninstall=options.uninstall is not None,
+            upgrade=options.upgrade,
+            retention=DataRetention(options.data_retention) if options.data_retention else None,
+            result_file=options.result_file,
+        )
     if options.backup is not None or options.restore is not None:
         return run_recovery(
             settings,

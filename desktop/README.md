@@ -18,7 +18,9 @@ Run Python commands with the project's activated virtual environment. Packaging 
 
 The [native packaging workflow](../.github/workflows/desktop.yml) runs for pull requests that change application or packaging inputs and can also be triggered manually. It defines Windows x64, macOS ARM64, and macOS x64 builds. Downloadable archives are available only after each platform's build and smoke check pass. See the [verification record](../docs/verification-p02-p03.md) for completed checks and remaining manual acceptance.
 
-The launcher provides Start, Open application, Stop, status, the data directory, **Save backup**, and **Restore backup**. Stop the application before backup or restore. Save a new `.ssbackup` file outside the data directory and bundle, and retain a protected off-host copy. Restore requires confirmation, validates the selected data mode, preserves a recovery copy, and signs out restored sessions. See the [backup, restore, and upgrade procedure](../docs/backup-and-recovery.md), including command-line recovery controls.
+The launcher provides Start, Open application, Stop, status, the data directory, **Save backup**, **Restore backup**, and **Manage installation**. Stop the application before backup or restore. Save a new `.ssbackup` file outside the data directory and bundle, and retain a protected off-host copy. Restore requires confirmation, validates the selected data mode, preserves a recovery copy, and signs out restored sessions. See the [backup, restore, and upgrade procedure](../docs/backup-and-recovery.md), including command-line recovery controls.
+
+Use **Manage installation** from a separate extracted bundle to install a copy for the current user, upgrade it explicitly, or uninstall it with a **Keep saved data** / **Delete saved data** choice. The installation records the external data directory for later launches. Close the installed launcher before upgrade or removal, even when its server is stopped. This is an application-managed bundle installation; it creates no native installer registration, startup item, shortcut, or firewall rule. Follow the [platform lifecycle procedure](../docs/platform-lifecycle.md) for exact steps and command-line options.
 
 Phone access is off by default. To enable it, stop the server, select **Allow phones on this trusted network**, and start again. Set up the initial account using Open application on the computer; phones can then sign in using a displayed LAN address. The computer must stay awake and running. Displaying an address does not verify firewall or Wi-Fi reachability. Stop and start again after changing networks to refresh the phone address.
 
@@ -44,16 +46,23 @@ The status file reports readiness and the selected address. Create the specified
 
 The P12 smoke also refuses backup while the server runs, exports the stopped dataset, changes records, restores the export through the frozen executable, and verifies saved workflows plus session revocation. Native CI runs the backup/restore and failed-migration tests on each platform. See [P12 verification](../docs/verification-p12.md) for recorded results.
 
-These checks do not establish manual macOS GUI operation, physical-phone access, signing/notarization, or installer/uninstaller behavior. Record those separately when performed. When archiving macOS bundles, preserve their symbolic links.
+The P13 lifecycle smoke extends package coverage to managed installation, relaunch, explicit upgrade, and uninstall with both data choices. See [P13 verification](../docs/verification-p13.md) for executed results and the remaining acceptance matrix. Automated checks do not establish clean-machine GUI operation, physical-phone access, or signing/notarization. Record those separately when performed. When archiving macOS bundles, preserve their symbolic links.
+
+```text
+python -m desktop.lifecycle_smoke desktop/dist/ShuttleScholar/ShuttleScholar.exe --evidence-file desktop/dist/lifecycle-evidence.json
+```
+
+On macOS, pass the `.app` bundle instead. The evidence records platform, architecture, executed checks, and the unverified manual/signing boundaries. Upgrade smoke replaces the installation with the current bundle; historical database schema upgrades are covered separately by recovery tests.
 
 ## Manual acceptance
 
-1. Extract the complete bundle outside the source checkout. Open `ShuttleScholar.exe` on Windows or `ShuttleScholar.app` on macOS. Confirm the launcher opens with phone access off.
+1. Extract the complete bundle outside the source checkout. Follow the [installation procedure](../docs/platform-lifecycle.md#install-and-first-launch), then open the installed `ShuttleScholar.exe` on Windows or `ShuttleScholar.app` on macOS. Confirm the launcher opens with phone access off.
 2. Select Start, then Open application. Create a fictional owner account, select December 2026 in Schedule, and confirm the sample lesson appears. Stop and restart; sign in again, select that month, and confirm the same lesson remains.
 3. While running, try starting a second copy against the same data directory. It must report that another copy is using the directory.
 4. Stop, enable phone access, then start. On a real phone connected to the same trusted network, open the displayed phone address and sign in with the same account. Record the phone/browser and host OS used.
 5. Close the launcher and confirm both host and phone can no longer reload the application. Reopen and confirm stored records remain.
+6. From a separate bundle, complete the upgrade and both uninstall choices in the [P13 acceptance matrix](../docs/verification-p13.md#manual-acceptance-record). Use disposable fictional records for deletion checks and retain an external export.
 
 These are sample-data checks. Keep unknown platform results pending rather than inferring them from another operating system or an emulated phone viewport.
 
-PyInstaller is pinned to [6.22.3](https://pyinstaller.org/en/stable/CHANGES.html); its [manual](https://pyinstaller.org/en/stable/) describes platform-specific builds. This bundle is intended for the P03 proof of packaged operation; installer and uninstall behavior are tracked under P13.
+PyInstaller is pinned to [6.22.3](https://pyinstaller.org/en/stable/CHANGES.html); its [manual](https://pyinstaller.org/en/stable/) describes platform-specific builds. Pilot archives are unsigned. Windows trust prompts and macOS Gatekeeper restrictions remain distribution limitations; manual lifecycle acceptance is tracked under P13.

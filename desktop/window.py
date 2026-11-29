@@ -4,11 +4,13 @@ import threading
 import tkinter as tk
 import webbrowser
 from datetime import datetime
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from shuttle_scholar.persistence.recovery import RecoveryService
 
+from desktop.installation import protected_application_directory
 from desktop.server import DesktopServer, ServerState
 
 
@@ -103,6 +105,10 @@ class LauncherWindow:
             recovery_controls, text="Restore backup", command=self._restore
         )
         self._restore_button.pack(side="left")
+        self._installation_button = ttk.Button(
+            recovery_controls, text="Manage installation", command=self._manage_installation
+        )
+        self._installation_button.pack(side="left", padx=(8, 0))
         ttk.Label(
             content,
             text=(
@@ -120,6 +126,35 @@ class LauncherWindow:
             self._controller.start(allow_lan=self._allow_lan.get())
         except Exception as error:
             messagebox.showerror("Unable to start", str(error), parent=self._window)
+
+    def _manage_installation(self) -> None:
+        if not self._can_recover():
+            return
+        if self._installed_directory is None:
+            messagebox.showinfo(
+                "Native bundle required",
+                "Open an extracted native application bundle to manage installation.",
+                parent=self._window,
+            )
+            return
+        from desktop.installation_window import InstallationWindow
+
+        self._recovering = True
+        self._recovery_message = "Managing installation…"
+        logger = logging.getLogger()
+        for handler in logger.handlers[:]:
+            if isinstance(handler, RotatingFileHandler):
+                logger.removeHandler(handler)
+                handler.close()
+        try:
+            InstallationWindow(
+                self._window, self._installed_directory, self._controller.settings.data_dir
+            ).run()
+        finally:
+            from desktop.launcher import configure_logging
+
+            self._recovering = False
+            configure_logging(self._controller.settings.data_dir)
 
     def _open(self) -> None:
         address = self._controller.status.local_url
@@ -184,10 +219,11 @@ class LauncherWindow:
         if not self._can_recover():
             return
         path = path.expanduser().resolve()
+        protected_directory = protected_application_directory(self._installed_directory)
         if (
             not restore
-            and self._installed_directory is not None
-            and path.is_relative_to(self._installed_directory)
+            and protected_directory is not None
+            and path.is_relative_to(protected_directory)
         ):
             messagebox.showerror(
                 "Unable to save backup",
@@ -264,6 +300,7 @@ class LauncherWindow:
         self._start_button.configure(state="disabled" if blocked else "normal")
         self._backup_button.configure(state="disabled" if blocked else "normal")
         self._restore_button.configure(state="disabled" if blocked else "normal")
+        self._installation_button.configure(state="disabled" if blocked else "normal")
         self._open_button.configure(
             state="normal"
             if status.state == ServerState.RUNNING and not self._closing

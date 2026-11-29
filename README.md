@@ -65,7 +65,7 @@ Alternatively, on Windows with Microsoft Edge installed, use `$env:PLAYWRIGHT_CH
 npm run verify
 ```
 
-This runs formatting and type checks, backend and frontend tests, the production build, and desktop/mobile browser tests. Browser tests start their own backend on port 18765 with an isolated dataset under `.cache/e2e`, separate from the desktop launcher's default port 8765. Cross-platform installers remain future work.
+This runs formatting and type checks, backend and frontend tests, the production build, and desktop/mobile browser tests. Browser tests start their own backend on port 18765 with an isolated dataset under `.cache/e2e`, separate from the desktop launcher's default port 8765. Native packaging and managed installation checks run separately; see [desktop instructions](desktop/README.md).
 
 See [P01 verification](docs/verification-p01.md), [P02/P03 verification](docs/verification-p02-p03.md), [P04 verification](docs/verification-p04.md), [P05 verification](docs/verification-p05.md), [P06 verification](docs/verification-p06.md), [P07 verification](docs/verification-p07.md), [P08 verification](docs/verification-p08.md), and [P09/P10 verification](docs/verification-p09-p10.md) for completed checks and their limits.
 
@@ -113,6 +113,12 @@ Open **Figures** to inspect confirmed lessons, daily estimates, and monthly tota
 
 Stop the application in the desktop launcher, then use **Save backup** to export the selected sample/live dataset to a new `.ssbackup` file outside the data directory and application bundle. Keep a copy on protected off-host storage. **Restore backup** validates the archive and stages any upgrade before replacing records, retains a recovery copy of existing data, and requires everyone to sign in again. Schema upgrades automatically save a local recovery archive before changing existing records. See the [backup, restore, and upgrade procedure](docs/backup-and-recovery.md).
 
+## Install, upgrade, and uninstall
+
+Extract the archive for Windows x64, macOS Apple Silicon, or macOS Intel, then use **Manage installation** in its launcher to install a dedicated per-user copy. Its installation record retains the external data location for later launches. Upgrades and uninstall run from a separate extracted bundle with the installed launcher closed. Uninstall requires an explicit choice to keep or delete saved data; external backups remain separate. Follow the [platform lifecycle procedure](docs/platform-lifecycle.md).
+
+The pilot creates no startup items or firewall rules and uses unsigned application bundles. Clean-machine GUI and physical-phone checks remain pending for P13, as recorded in [platform verification](docs/verification-p13.md).
+
 ## Planning and next work
 
 - [Requirements](docs/requirements.md): users, workflows, and scope.
@@ -120,4 +126,4 @@ Stop the application in the desktop launcher, then use **Save backup** to export
 - [Implementation plan](docs/implementation-plan.md): milestones and acceptance checks.
 - [Coach review](docs/coach-review.md): business assumptions requiring validation.
 
-P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. See [launcher instructions](desktop/README.md), [P11 verification](docs/verification-p11.md), and [P12 recovery verification](docs/verification-p12.md) for completed checks and their limits. Next is **P13: platform lifecycle**.
+P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access for P03; this predates P13 installation changes. P13 implements managed installation, upgrade, and explicit uninstall data choices, while manual platform acceptance remains open. See [launcher instructions](desktop/README.md), [P11 verification](docs/verification-p11.md), [P12 recovery verification](docs/verification-p12.md), and [P13 lifecycle verification](docs/verification-p13.md). P14 prepares the coach demonstration once its prerequisites are satisfied.
