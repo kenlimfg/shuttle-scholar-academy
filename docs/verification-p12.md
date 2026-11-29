@@ -35,6 +35,8 @@ No required behavior, readability, or coding-preference findings remain open.
 
 ## Platform and operational limits
 
+The first macOS ARM64 CI run stopped at strict mypy because the recovery smoke command referenced Windows-only `subprocess.CREATE_NO_WINDOW` in a conditional expression. An explicit platform guard now matches the existing server-launch code. The error was reproduced locally with `--platform darwin`; the corrected code passes strict mypy for both `darwin` and `win32`, desktop Ruff checks, all 43 desktop tests, and the Windows package smoke. Native CI must still verify the updated commit on macOS.
+
 The native packaging workflow now runs recovery and lock regressions on Windows x64, macOS ARM64, and macOS x64 before its frozen smoke. Remote CI results are separate from the local checks above and are available on the PR; this record does not claim an unobserved Mac result.
 
 Build workers, browser processes, Python temporary fixtures, and native packaging required execution outside the Windows sandbox. Backups are unencrypted whole-dataset archives, capped at 512 MiB. Exporting to a separate temporary directory verifies separation and restoration; it does not prove that the coach has retained a copy off the host. Choose protected removable/off-host storage and rehearse recovery before live use.

@@ -211,6 +211,9 @@ def run_recovery_command(
 ) -> dict[str, object]:
     run_directory.mkdir(parents=True)
     result_file = run_directory / "recovery-result.json"
+    creation_flags = 0
+    if sys.platform == "win32":
+        creation_flags = subprocess.CREATE_NO_WINDOW
     completed = subprocess.run(
         [
             str(executable),
@@ -229,7 +232,7 @@ def run_recovery_command(
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+        creationflags=creation_flags,
         timeout=45,
         check=False,
     )
