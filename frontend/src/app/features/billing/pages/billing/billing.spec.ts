@@ -56,6 +56,8 @@ function charge(id: string): Charge {
     fee_amount_minor: 6500,
     court_amount_minor: 0,
     received_minor: 0,
+    waived_minor: 0,
+    credited_minor: 0,
     balance_minor: 6500,
   };
 }
@@ -71,6 +73,8 @@ function response(): BillingResponse {
     version: 1,
     total_minor: 13000,
     received_minor: 0,
+    waived_minor: 0,
+    credited_minor: 0,
     balance_minor: 13000,
     charges: [charge('charge-1'), charge('charge-2')],
     receipts: [],
@@ -448,5 +452,40 @@ describe('Billing', (): void => {
     await fixture.whenStable();
     expect(element.textContent).toContain('No confirmed bookings to bill');
     expect(button('Generate charges').disabled).toBe(true);
+  });
+
+  it('distinguishes cancelled and credited amounts from received payments', async (): Promise<void> => {
+    const bill: Bill = saved.bills[0];
+    saved = {
+      ...saved,
+      bills: [
+        {
+          ...bill,
+          waived_minor: 6500,
+          credited_minor: 6500,
+          balance_minor: 0,
+          charges: bill.charges.map((entry: Charge, index: number): Charge => ({
+            ...entry,
+            waived_minor: index === 0 ? 6500 : 0,
+            credited_minor: index === 1 ? 6500 : 0,
+            balance_minor: 0,
+          })),
+        },
+      ],
+    };
+    await load();
+    expect(card().textContent).toContain('Settled with adjustments');
+    expect(card().textContent).toContain('Received SGD 0.00');
+    expect(card().textContent).toContain('Cancelled SGD 65.00');
+    expect(card().textContent).toContain('Credit applied SGD 65.00');
+    expect(card().querySelector('input[type="checkbox"]')).toBeNull();
+    button('Advanced', card()).click();
+    await fixture.whenStable();
+    expect(card().querySelector('[data-charge-id="charge-1"]')?.textContent).toContain(
+      'Cancelled SGD 65.00',
+    );
+    expect(card().querySelector('[data-charge-id="charge-2"]')?.textContent).toContain(
+      'Credit applied SGD 65.00',
+    );
   });
 });

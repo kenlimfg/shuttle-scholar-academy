@@ -145,6 +145,9 @@
         <span class="field-help"
           >{{ bill.balance_minor === 0 ? 'Balance settled' : 'Outstanding' }}</span
         >
+        @if (bill.balance_minor === 0 && (bill.waived_minor > 0 || bill.credited_minor > 0)) {
+        <span class="field-help">Settled with adjustments</span>
+        } @else {
         <label class="checkbox-label" [for]="'paid-' + bill.id">
           <input
             [id]="'paid-' + bill.id"
@@ -155,12 +158,15 @@
             (change)="markPaid(bill, $event)"
           />Paid
         </label>
+        }
       </div>
     </div>
     <p class="field-help">
       {{ bill.charges.length }} {{ bill.charges.length === 1 ? 'charge' : 'charges' }} · Total {{
       money(bill.total_minor, bill.currency) }} · Received {{ money(bill.received_minor,
-      bill.currency) }}
+      bill.currency) }} @if (bill.waived_minor > 0) { · Cancelled {{ money(bill.waived_minor,
+      bill.currency) }} } @if (bill.credited_minor > 0) { · Credit applied {{
+      money(bill.credited_minor, bill.currency) }} }
     </p>
     <button
       class="secondary-button advanced-toggle"
@@ -189,7 +195,9 @@
           <p class="field-help">
             Charge {{ money(charge.amount_minor, bill.currency) }} · Received {{
             money(charge.received_minor, bill.currency) }} · Balance {{ money(charge.balance_minor,
-            bill.currency) }}
+            bill.currency) }} @if (charge.waived_minor > 0) { · Cancelled {{
+            money(charge.waived_minor, bill.currency) }} } @if (charge.credited_minor > 0) { ·
+            Credit applied {{ money(charge.credited_minor, bill.currency) }} }
           </p>
         </li>
         }

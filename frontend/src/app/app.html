@@ -116,6 +116,24 @@
     >
       Billing
     </button>
+    <button
+      class="header-button"
+      type="button"
+      [attr.aria-pressed]="activeView() === workspaceView.Reconciliation"
+      [disabled]="pendingWorkspaceChanges()"
+      (click)="navigateTo(workspaceView.Reconciliation)"
+    >
+      Missed lessons
+    </button>
+    <button
+      class="header-button"
+      type="button"
+      [attr.aria-pressed]="activeView() === workspaceView.Reporting"
+      [disabled]="pendingWorkspaceChanges()"
+      (click)="navigateTo(workspaceView.Reporting)"
+    >
+      Figures
+    </button>
   </nav>
   }
 </header>
@@ -163,6 +181,24 @@
   <p class="sign-out-error" role="alert">
     Billing could not load. Check that the host computer is running and this device is connected,
     then reload this page to try again.
+  </p>
+  } } @else if (activeView() === workspaceView.Reconciliation && auth.session()?.user.role ===
+  userRole.Owner) { @defer (on immediate) {
+  <app-reconciliation (pendingChangesChange)="pendingWorkspaceChanges.set($event)" />
+  } @placeholder {
+  <p role="status">Opening missed lessons…</p>
+  } @error {
+  <p class="sign-out-error" role="alert">
+    Missed lessons could not load. Check your connection and reload this page.
+  </p>
+  } } @else if (activeView() === workspaceView.Reporting && auth.session()?.user.role ===
+  userRole.Owner) { @defer (on immediate) {
+  <app-reporting (pendingChangesChange)="pendingWorkspaceChanges.set($event)" />
+  } @placeholder {
+  <p role="status">Opening figures…</p>
+  } @error {
+  <p class="sign-out-error" role="alert">
+    Figures could not load. Check your connection and reload this page.
   </p>
   } } @else {
   <router-outlet />

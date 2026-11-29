@@ -1,0 +1,104 @@
+@import '../../../academy/ui/catalog.css';
+
+.report-toolbar,
+.section-heading,
+.expense-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.report-toolbar {
+  margin: 1.5rem 0;
+}
+.report-toolbar .field {
+  margin: 0;
+}
+.summary-grid,
+.day-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+}
+.figure-card {
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.figure-card h2,
+.figure-card h3 {
+  margin: 0 0 1rem;
+  color: var(--green);
+}
+.figure-card h2 {
+  font-size: 1.3rem;
+}
+.figure-card h3 {
+  font-size: 1.1rem;
+}
+dl {
+  margin: 0;
+}
+dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0;
+}
+dt {
+  color: var(--text-secondary);
+}
+dd {
+  margin: 0;
+  text-align: right;
+  flex-shrink: 0;
+  font-weight: 600;
+}
+.profit {
+  border-top: 1px solid var(--border);
+  margin-top: 0.5rem;
+}
+.profit dt,
+.profit dd {
+  color: var(--green);
+}
+.warning {
+  color: var(--error, #8a3c16);
+}
+.report-section {
+  margin-top: 2.5rem;
+}
+.expense-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.expense-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.expense-form {
+  margin: 1rem 0;
+}
+.form-message p {
+  margin-top: 0;
+}
+@media (max-width: 35rem) {
+  .report-toolbar,
+  .expense-list li {
+    align-items: start;
+    flex-direction: column;
+  }
+  dl div {
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+  }
+  dd {
+    flex-shrink: 1;
+  }
+}

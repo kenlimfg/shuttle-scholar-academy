@@ -1,0 +1,243 @@
+<header class="page-heading">
+  <div>
+    <h1>Missed lessons</h1>
+    <p class="page-copy">
+      Review absences before approving a makeup, a later bill credit, or an unpaid cancellation.
+      Each paid lesson can fund one benefit. Credits have no automatic expiry in this demo.
+    </p>
+  </div>
+  <div class="field month-field">
+    <label for="reconciliation-month">Absence month</label>
+    <input
+      id="reconciliation-month"
+      type="month"
+      [value]="selectedMonth()"
+      [disabled]="busy() || pending()"
+      (change)="changeMonth($event)"
+    />
+  </div>
+</header>
+
+@if (!isOwner()) {
+<p class="form-message">Only the owner can approve, use, or reverse missed-lesson decisions.</p>
+} @if (error(); as message) {
+<p class="form-message error-message" role="alert">{{ message }}</p>
+} @if (notice(); as message) {
+<p class="form-message" role="status">{{ message }}</p>
+} @if (stale()) {
+<section class="form-message error-message">
+  <p>
+    The saved details or eligibility have changed. Your entries are still here. Review the latest
+    details before trying again.
+  </p>
+  <button class="secondary-button" type="button" [disabled]="busy()" (click)="load()">
+    Discard and reload
+  </button>
+</section>
+} @if (draft(); as editing) {
+<form
+  #decisionEditor
+  class="editor-panel"
+  tabindex="-1"
+  aria-label="Reconciliation decision"
+  (submit)="$event.preventDefault(); save()"
+>
+  <fieldset [disabled]="busy() || stale()">
+    <legend>{{ actionLabel(editing.action) }}</legend>
+    <p class="field-help">{{ draftSummary() }}</p>
+    @if (editing.action === action.Approve) {
+    <p class="field-help">
+      Approving a fully paid absence creates one entitlement. Approving an unpaid cancellation
+      removes its charge and creates no credit. Partly paid lessons must be settled first.
+    </p>
+    } @else if (editing.action === action.Reverse) {
+    <p class="field-help">
+      The original charge or entitlement will be restored. Used replacements and subsequent
+      decisions may prevent reversal; the saved history is always retained.
+    </p>
+    } @else {
+    <div class="field">
+      <label for="reconciliation-target-month">Destination month</label>
+      <input
+        id="reconciliation-target-month"
+        type="month"
+        [value]="editing.month"
+        (change)="changeTargetMonth($event)"
+      />
+    </div>
+    @if (targetError(); as message) {
+    <p class="form-message error-message" role="alert">{{ message }}</p>
+    <button class="secondary-button" type="button" (click)="loadTargets()">
+      Retry destinations
+    </button>
+    } @if (loadingTargets()) {
+    <p role="status">Loading destinations…</p>
+    } @if (editing.action === action.Makeup) {
+    <div class="field">
+      <label for="reconciliation-target">Makeup lesson</label>
+      <select
+        id="reconciliation-target"
+        [value]="editing.targetId"
+        [disabled]="loadingTargets()"
+        (change)="changeTarget($event)"
+      >
+        <option value="">Choose a lesson</option>
+        @for (lesson of targetLessons(); track lesson.id) {
+        <option [value]="lesson.id">{{ lesson.title }} · {{ dateLabel(lesson.starts_at) }}</option>
+        }
+      </select>
+      <p class="field-help">
+        Choose a later confirmed lesson. Its roster and resources must be reviewed after saving.
+      </p>
+      @if (!loadingTargets() && !targetError() && targetLessons().length === 0) {
+      <p class="field-help">No later confirmed lessons in this month.</p>
+      }
+    </div>
+    } @else {
+    <div class="field">
+      <label for="reconciliation-target">Later bill</label>
+      <select
+        id="reconciliation-target"
+        [value]="editing.targetId"
+        [disabled]="loadingTargets()"
+        (change)="changeTarget($event)"
+      >
+        <option value="">Choose a bill</option>
+        @for (bill of targetBills(); track bill.id) {
+        <option [value]="bill.id">{{ targetBillLabel(bill) }}</option>
+        }
+      </select>
+      <p class="field-help">
+        The full credit applies to a later month's bill for the same student and currency.
+      </p>
+      @if (!loadingTargets() && !targetError() && targetBills().length === 0) {
+      <p class="field-help">
+        No eligible bills. Generate a later month's charges with enough outstanding balance first.
+      </p>
+      }
+    </div>
+    } }
+    <div class="field">
+      <label for="reconciliation-note">Decision note</label>
+      <textarea
+        id="reconciliation-note"
+        maxlength="500"
+        required
+        [value]="editing.note"
+        (input)="changeNote($event)"
+      ></textarea>
+    </div>
+    <div class="form-actions">
+      <button class="primary-button" type="submit" [disabled]="!canSave()">Save decision</button>
+      <button class="secondary-button" type="button" (click)="discard()">Discard changes</button>
+    </div>
+  </fieldset>
+</form>
+} @if (status() === loadStatus.Loading) {
+<p class="state-panel" role="status">Loading missed lessons…</p>
+} @else if (status() === loadStatus.Error) {
+<section class="state-panel">
+  <p>Missed lessons could not be loaded.</p>
+  <button class="secondary-button" type="button" (click)="load()">Retry</button>
+</section>
+} @else if (data(); as current) {
+<button class="secondary-button" type="button" [disabled]="busy() || pending()" (click)="load()">
+  Reload decisions
+</button>
+<section class="workspace-section" aria-label="Absences awaiting approval">
+  <h2>Awaiting approval</h2>
+  <p class="field-help">
+    Absences with generated charges for the selected month. Recording attendance alone never grants
+    a benefit.
+  </p>
+  @if (current.candidates.length === 0) {
+  <p class="state-panel">No charged absences awaiting approval in this month.</p>
+  } @for (candidate of current.candidates; track candidate.participant_id) {
+  <article class="record-card" [attr.data-candidate-id]="candidate.participant_id">
+    <div class="record-heading">
+      <h3>{{ candidate.student_name }}</h3>
+      <strong class="amount">{{ money(candidate.amount_minor, candidate.currency) }}</strong>
+    </div>
+    <p>{{ candidate.lesson_title }} · {{ dateLabel(candidate.starts_at) }}</p>
+    <p>Received {{ money(candidate.received_minor, candidate.currency) }}</p>
+    @if (partiallyPaid(candidate)) {
+    <p class="field-help">Partly paid: settle the original charge before approving a benefit.</p>
+    } @if (isOwner()) {
+    <div class="record-actions">
+      <button
+        class="secondary-button"
+        type="button"
+        [disabled]="!canEdit() || partiallyPaid(candidate)"
+        (click)="approve(candidate)"
+      >
+        {{ candidate.received_minor > 0 ? 'Approve paid absence' : 'Cancel unpaid lesson' }}
+      </button>
+    </div>
+    }
+  </article>
+  }
+</section>
+<section class="workspace-section" aria-label="Approved decisions and carried credits">
+  <h2>Decisions and carried credits</h2>
+  <p class="field-help">Includes earlier months so unused entitlements remain available.</p>
+  @if (current.entitlements.length === 0) {
+  <p class="state-panel">No approved decisions yet.</p>
+  } @for (entitlement of current.entitlements; track entitlement.id) {
+  <article
+    class="record-card"
+    [attr.data-entitlement-id]="entitlement.id"
+    [attr.data-participant-id]="entitlement.participant_id"
+  >
+    <div class="record-heading">
+      <h3>{{ entitlement.student_name }}</h3>
+      <strong class="amount">{{ money(entitlement.amount_minor, entitlement.currency) }}</strong>
+    </div>
+    <p>{{ entitlement.lesson_title }} · {{ dateLabel(entitlement.starts_at) }}</p>
+    <p><strong>{{ statusLabel(entitlement.status) }}</strong></p>
+    @if (entitlement.waived_minor > 0) {
+    <p>Cancelled charge {{ money(entitlement.waived_minor, entitlement.currency) }}</p>
+    } @if (isOwner() && entitlement.status !== entitlementStatus.Reversed) {
+    <div class="record-actions">
+      @if (entitlement.status === entitlementStatus.Available) {
+      <button
+        class="secondary-button"
+        type="button"
+        [disabled]="!canEdit()"
+        (click)="edit(entitlement, action.Makeup)"
+      >
+        Use for makeup
+      </button>
+      <button
+        class="secondary-button"
+        type="button"
+        [disabled]="!canEdit()"
+        (click)="edit(entitlement, action.Credit)"
+      >
+        Apply later credit
+      </button>
+      }
+      <button
+        class="secondary-button"
+        type="button"
+        [disabled]="!canEdit()"
+        (click)="edit(entitlement, action.Reverse)"
+      >
+        Reverse decision
+      </button>
+    </div>
+    }
+    <details class="history">
+      <summary>Decision history</summary>
+      <ol>
+        @for (event of entitlement.events; track event.id) {
+        <li>
+          <strong>{{ eventLabel(event.action) }}</strong> · {{ dateLabel(event.created_at) }}<br />{{
+          event.note }}
+        </li>
+        }
+      </ol>
+    </details>
+  </article>
+  }
+</section>
+}

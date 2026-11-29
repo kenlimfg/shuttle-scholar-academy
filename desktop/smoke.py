@@ -543,6 +543,83 @@ def check_billing(client: ApplicationClient, csrf_token: str) -> dict[str, objec
     return client.request_json("/api/v1/billing?month=2026-12")
 
 
+def check_reconciliation_and_figures(
+    client: ApplicationClient, csrf_token: str, billing: dict[str, object]
+) -> tuple[dict[str, object], dict[str, object], str]:
+    bills = billing.get("bills")
+    if not isinstance(bills, list):
+        raise AssertionError("Reconciliation smoke needs saved bills.")
+    for bill in bills:
+        if not isinstance(bill, dict) or not isinstance(bill.get("charges"), list):
+            continue
+        for charge in bill["charges"]:
+            if not isinstance(charge, dict) or charge.get("received_minor", 0) <= 0:
+                continue
+            participant_id = required_string(charge, "participant_id")
+            roster_path = f"/api/v1/lessons/{required_string(charge, 'lesson_id')}/attendance"
+            roster = client.request_json(roster_path)
+            participants = roster.get("participants")
+            if not isinstance(participants, list):
+                continue
+            if not any(
+                isinstance(row, dict)
+                and row.get("id") == participant_id
+                and row.get("effective_included") is True
+                for row in participants
+            ):
+                continue
+            roster = client.request_json(
+                f"/api/v1/participants/{participant_id}/attendance",
+                "PUT",
+                {
+                    "version": roster.get("version"),
+                    "attendance_status": "absent",
+                    "attendance_note": "Fictional package approval",
+                },
+                csrf_token,
+            )
+            entitlement = client.request_json(
+                f"/api/v1/participants/{participant_id}/reconciliation",
+                "POST",
+                {
+                    "version": roster.get("version"),
+                    "bill_version": bill.get("version"),
+                    "note": "Fictional package check",
+                },
+                csrf_token,
+            )
+            if entitlement.get("status") != "available":
+                raise AssertionError("A paid approved absence did not retain a credit.")
+            entitlement_id = required_string(entitlement, "id")
+            reversed_entitlement = client.request_json(
+                f"/api/v1/reconciliation/{entitlement_id}/reverse",
+                "POST",
+                {"version": entitlement.get("version"), "note": "Correct the sample approval"},
+                csrf_token,
+            )
+            if reversed_entitlement.get("status") != "reversed":
+                raise AssertionError("The approval reversal was not retained.")
+            expense_input = {
+                "month": "2026-12",
+                "description": "Fictional shuttlecocks",
+                "amount_minor": 1000,
+                "request_key": "package-expense",
+            }
+            expense = client.request_json(
+                "/api/v1/expenses", "POST", expense_input, csrf_token, expected_status=201
+            )
+            retry = client.request_json(
+                "/api/v1/expenses", "POST", expense_input, csrf_token, expected_status=201
+            )
+            if retry != expense:
+                raise AssertionError("Retrying created a different expense.")
+            report = client.request_json("/api/v1/reports?month=2026-12")
+            if report.get("expenses") != [expense]:
+                raise AssertionError("The report did not retain exactly one expense.")
+            return client.request_json("/api/v1/reconciliation?month=2026-12"), report, roster_path
+    raise AssertionError("Reconciliation smoke needs an included paid original booking.")
+
+
 def verify_package(executable: Path, workspace: Path) -> None:
     data_directory = workspace / "business-data"
     password = secrets.token_urlsafe(24)
@@ -573,6 +650,11 @@ def verify_package(executable: Path, workspace: Path) -> None:
         for path, roster in rosters.items():
             if client.request_json(path) != roster:
                 raise AssertionError("Recording a receipt changed attendance or move history.")
+        reconciliation, report, changed_roster_path = check_reconciliation_and_figures(
+            client, csrf_token, billing
+        )
+        rosters[changed_roster_path] = client.request_json(changed_roster_path)
+        billing = client.request_json("/api/v1/billing?month=2026-12")
         saved_plan = client.request_json("/api/v1/monthly-plans/2026-12")
         resources = client.request_json(resource_path)
         check_lesson(client, "Adult group", expected_lesson_count=5)
@@ -583,6 +665,8 @@ def verify_package(executable: Path, workspace: Path) -> None:
         client.request_json("/api/v1/lessons", expected_status=401)
         client.request_json(next(iter(rosters)), expected_status=401)
         client.request_json("/api/v1/billing?month=2026-12", expected_status=401)
+        client.request_json("/api/v1/reconciliation?month=2026-12", expected_status=401)
+        client.request_json("/api/v1/reports?month=2026-12", expected_status=401)
     finally:
         application.stop()
 
@@ -615,6 +699,10 @@ def verify_package(executable: Path, workspace: Path) -> None:
                 raise AssertionError("Restarting changed saved attendance, moves, or trial fees.")
         if client.request_json("/api/v1/billing?month=2026-12") != billing:
             raise AssertionError("Restarting changed charges, receipts, or allocated balances.")
+        if client.request_json("/api/v1/reconciliation?month=2026-12") != reconciliation:
+            raise AssertionError("Restarting changed missed-lesson decisions or reversal history.")
+        if client.request_json("/api/v1/reports?month=2026-12") != report:
+            raise AssertionError("Restarting changed expenses or lesson figures.")
         session = client.request_json("/api/v1/auth/session")
         client.request_json(
             "/api/v1/auth/logout",
@@ -646,7 +734,8 @@ def main() -> int:
             raise
     print(
         "Packaged assets, accounts, planning, resources, attendance, moves, trial fees, "
-        "charges, receipts, payment retries, persistence, CSRF, and shutdown verified."
+        "charges, receipts, payment retries, missed lessons, expenses, figures, "
+        "persistence, CSRF, and shutdown verified."
     )
     return 0
 

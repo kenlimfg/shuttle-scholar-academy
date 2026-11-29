@@ -27,6 +27,8 @@ from shuttle_scholar.management.domain import CatalogConflict, CatalogNotFound, 
 from shuttle_scholar.persistence.database import Database
 from shuttle_scholar.planning.api import router as planning_router
 from shuttle_scholar.planning.domain import PlanningValidationError
+from shuttle_scholar.reconciliation.api import router as reconciliation_router
+from shuttle_scholar.reporting.api import router as reporting_router
 from shuttle_scholar.scheduling.api import router as scheduling_router
 
 
@@ -61,6 +63,8 @@ def create_app(static_directory: Path | None = None, settings: Settings | None =
     application.include_router(lesson_resources_router, prefix="/api/v1")
     application.include_router(attendance_router, prefix="/api/v1")
     application.include_router(billing_router, prefix="/api/v1")
+    application.include_router(reconciliation_router, prefix="/api/v1")
+    application.include_router(reporting_router, prefix="/api/v1")
 
     @application.exception_handler(PlanningValidationError)
     async def planning_validation_error(

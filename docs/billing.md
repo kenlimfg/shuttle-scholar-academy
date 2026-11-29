@@ -8,7 +8,7 @@ Regular bookings retain the student's billing preference from monthly planning. 
 
 Charges use saved fee amounts, charging units, currency, and duration. Hourly fees use integer minor units with half-up rounding. Changing a catalog rate or student preference does not rewrite existing bookings or charges. An explicit zero is a free lesson; an unset fee needs an explicit price before charging.
 
-A moved booking is charged once against its original booking and original month, including when its replacement falls in a later month. The replacement does not create a second charge. The original charge and receipt history remain available for P09's makeup/credit reconciliation.
+A moved booking is charged once against its original booking and original month, including when its replacement falls in a later month. The replacement does not create a second charge. The original charge and receipt history remain linked through [missed-lesson reconciliation](missed-lessons.md).
 
 Generating charges again retains existing identities, amounts, and receipts. Later eligible per-student additions can receive new charges. Saved charges are immutable; a changed catalog rate or court arrangement does not silently reprice them.
 
@@ -16,7 +16,7 @@ Whole-lesson fees are divided equally among the original eligible participants w
 
 ## Recording payment
 
-The **Paid** checkbox records a receipt for the bill's outstanding balance. For a monthly student this settles the combined monthly bill; for an after-lesson student it settles only that lesson. A zero balance needs no receipt. Paid status is derived from allocations, so the checkbox cannot erase a saved receipt by being unchecked.
+The **Paid** checkbox records a receipt for the bill's outstanding balance. For a monthly student this settles the combined monthly bill; for an after-lesson student it settles only that lesson. A zero balance needs no receipt. A balance cleared by a waiver or credit is labelled separately from a cash payment. The checkbox cannot erase a saved receipt by being unchecked.
 
 **Advanced** shows individual charges, receipts, allocations, amounts received, and remaining balances. Record a partial amount, with an optional note, and allocate it to outstanding charges. All received money must be allocated to that bill; overpayments and allocations exceeding a charge balance are rejected. Cross-student receipts and unapplied cash are outside P08.
 
@@ -24,7 +24,9 @@ Each receipt submission has a unique request key. Retrying the same request retu
 
 ## Boundaries
 
-Receipt corrections, refunds, credit consumption, and cancellation reconciliation belong to P09. Lesson income, expenses, and period figures belong to P10. The displayed balance is the amount charged less allocated receipts; it does not imply a missed-lesson credit has been approved. The [coach review](coach-review.md) still records provisional billing and private-pair policies.
+[Missed-lesson reconciliation](missed-lessons.md) implements paid-absence approvals, linked makeups, later bill deductions, unpaid cancellation waivers, and explicit decision reversals. Bills and charges expose cash received, waived amounts, and credited amounts separately. The outstanding balance is the original charge less cash allocations, active waivers, and applied credits; recording attendance alone never approves an adjustment.
+
+[Lesson and period figures](lesson-figures.md) implement attributable income, expenses, and monthly reports. Cash refunds and receipt reversal remain deferred, along with custom partial-credit policies. The [coach review](coach-review.md) still records provisional billing and private-pair policies.
 
 ## API
 

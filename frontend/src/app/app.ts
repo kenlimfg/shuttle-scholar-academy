@@ -23,6 +23,8 @@ import { MonthlyPlanning } from './features/planning/pages/monthly-planning/mont
 import { LessonResources } from './features/planning/pages/lesson-resources/lesson-resources';
 import { LessonAttendance } from './features/attendance/pages/lesson-attendance/lesson-attendance';
 import { Billing } from './features/billing/pages/billing/billing';
+import { Reconciliation } from './features/reconciliation/pages/reconciliation/reconciliation';
+import { Reporting } from './features/reporting/pages/reporting/reporting';
 
 enum WorkspaceView {
   Schedule = 'schedule',
@@ -34,6 +36,8 @@ enum WorkspaceView {
   LessonResources = 'lessonResources',
   Attendance = 'attendance',
   Billing = 'billing',
+  Reconciliation = 'reconciliation',
+  Reporting = 'reporting',
 }
 
 @Component({
@@ -49,6 +53,8 @@ enum WorkspaceView {
     LessonResources,
     LessonAttendance,
     Billing,
+    Reconciliation,
+    Reporting,
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',

@@ -2,7 +2,7 @@
 
 A badminton coaching management application built with Angular 22 and FastAPI.
 
-The application serves Angular through FastAPI with SQLite storage and local accounts. Owners can manage students and coaching resources, prepare and confirm monthly lesson drafts, arrange courts and coaches, add trials or ad hoc participants, record attendance, move individual bookings, and record monthly or per-lesson charges and receipts.
+The application serves Angular through FastAPI with SQLite storage and local accounts. Owners can manage students and coaching resources, prepare and confirm monthly lesson drafts, arrange courts and coaches, add trials or ad hoc participants, record attendance, move individual bookings, and record monthly or per-lesson charges and receipts. Missed-lesson reconciliation links makeups and later credits to their original bookings; financial figures separate lesson income, cash, balances, credits, and expenses.
 
 ## Development setup
 
@@ -67,7 +67,7 @@ npm run verify
 
 This runs formatting and type checks, backend and frontend tests, the production build, and desktop/mobile browser tests. Browser tests start their own backend on port 18765 with an isolated dataset under `.cache/e2e`, separate from the desktop launcher's default port 8765. Cross-platform installers remain future work.
 
-See [P01 verification](docs/verification-p01.md), [P02/P03 verification](docs/verification-p02-p03.md), [P04 verification](docs/verification-p04.md), [P05 verification](docs/verification-p05.md), [P06 verification](docs/verification-p06.md), [P07 verification](docs/verification-p07.md), and [P08 verification](docs/verification-p08.md) for completed checks and their limits.
+See [P01 verification](docs/verification-p01.md), [P02/P03 verification](docs/verification-p02-p03.md), [P04 verification](docs/verification-p04.md), [P05 verification](docs/verification-p05.md), [P06 verification](docs/verification-p06.md), [P07 verification](docs/verification-p07.md), [P08 verification](docs/verification-p08.md), and [P09/P10 verification](docs/verification-p09-p10.md) for completed checks and their limits.
 
 ## Students and resources
 
@@ -99,6 +99,12 @@ Open **Billing**, choose a confirmed month, review the saved fees and billing pr
 
 Use **Paid** to settle the relevant outstanding balance. **Advanced** shows individual charges and allocations and lets you record a partial receipt. Attendance remains separate from payment, and retries cannot record the same receipt twice. See the [billing details](docs/billing.md) for shared lesson fees, optional court costs, and correction boundaries.
 
+## Missed lessons and figures
+
+Open **Missed lessons** after recording an absence and generating its charge. Approve a paid absence for one makeup or a deduction from a later bill; cancelling an unpaid lesson creates no paid credit. Reverse mistaken decisions explicitly while retaining their history. See the [missed-lesson details](docs/missed-lessons.md) for eligibility, partial-payment boundaries, and version protection.
+
+Open **Figures** to inspect confirmed lessons, daily estimates, and monthly totals by currency. Income, cash received, outstanding fees, and unused credits stay separate. Add expenses to a lesson or the month; general monthly costs are not spread across lessons or days. Unknown prices make profit incomplete, and proposed resources remain separate from booked costs. See the [figures and expense details](docs/lesson-figures.md).
+
 ## Planning and next work
 
 - [Requirements](docs/requirements.md): users, workflows, and scope.
@@ -106,4 +112,4 @@ Use **Paid** to settle the relevant outstanding balance. **Advanced** shows indi
 - [Implementation plan](docs/implementation-plan.md): milestones and acceptance checks.
 - [Coach review](docs/coach-review.md): business assumptions requiring validation.
 
-P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. See [launcher instructions](desktop/README.md). Next is **P09: missed-lesson reconciliation**.
+P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. The P09/P10 changes also passed a fresh Windows frozen-package check. See [launcher instructions](desktop/README.md). Next is **P11: calendar and phone workflows**.

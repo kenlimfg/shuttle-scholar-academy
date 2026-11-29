@@ -299,6 +299,27 @@ def test_unknown_confirmed_court_cost_is_rejected_atomically(
     )
 
 
+def test_explicit_unknown_court_override_does_not_bill_the_saved_known_rate(
+    biller: Biller, owner: SessionResponse
+) -> None:
+    source = biller.planner.source(fee=10000, with_venue=True)
+    biller.catalog.update("class-types", source.class_type, fee_scope="lesson")
+    allocator = Allocator(biller.client, owner)
+    court = allocator.court(source, rate=4000)
+    plan = biller.planner.generate("2026-12")
+    for lesson in plan.lessons:
+        allocator.save(
+            allocator.read(lesson.id),
+            assignments=[
+                assignment("court", court, override={"amount_minor": None, "unit": "hour"})
+            ],
+        )
+    biller.attendance.confirm(biller.planner.read(plan.month))
+    response = biller.generate(courts=True)
+    assert response.status_code == 409 and "known rate" in response.text
+    assert biller.read().bills == []
+
+
 def test_concurrent_generation_and_receipt_retries_commit_once(biller: Biller) -> None:
     biller.planner.source(fee=6500)
     biller.attendance.confirm(biller.planner.generate("2026-12"))
