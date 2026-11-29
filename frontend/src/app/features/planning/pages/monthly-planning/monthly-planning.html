@@ -70,7 +70,8 @@
 @if (currentPlan.status === planStatus.Confirmed) {
 <p class="form-message">
   This month is confirmed. Its lesson dates, student selections and pricing snapshots are frozen. No
-  charges were created.
+  charges were created. The checkboxes retain the planned selections; headcounts and booking labels
+  reflect later additions and moves. Manage these in Attendance.
 </p>
 } @else {
 <p class="field-help planning-help">
@@ -202,8 +203,8 @@
       <div class="participants-heading">
         <h4>Student dates</h4>
         <span
-          >{{ view.includedCount }} included{{ view.hasUnsavedSelections ? ' (unsaved)' : ''
-          }}</span
+          >{{ view.includedCount }} {{ currentPlan.status === planStatus.Confirmed ? 'currently
+          booked' : 'included' }}{{ view.hasUnsavedSelections ? ' (unsaved)' : '' }}</span
         >
       </div>
       @if (view.lesson.participants.length === 0) {

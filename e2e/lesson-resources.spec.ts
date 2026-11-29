@@ -37,6 +37,21 @@ test.beforeEach(async ({ page }: Pick<PlaywrightTestArgs, 'page'>): Promise<void
   await signIn(page);
 });
 
+function savedResourceState(details: ResourceDetail): Readonly<Record<string, unknown>> {
+  // Candidate suggestions reflect catalog edits from other concurrent browser fixtures.
+  return {
+    lesson: details['lesson'],
+    version: details.version,
+    players_per_court: details['players_per_court'],
+    players_per_coach: details['players_per_coach'],
+    players_per_court_override: details['players_per_court_override'],
+    players_per_coach_override: details['players_per_coach_override'],
+    capacity: details['capacity'],
+    assignments: details['assignments'],
+    costs: details['costs'],
+  };
+}
+
 async function expectCapacity(
   page: Page,
   required: number,
@@ -70,6 +85,7 @@ async function expectResourceNavigation(page: Page, disabled: boolean): Promise<
     'Regular classes',
     'Monthly planning',
     'Lesson resources',
+    'Attendance',
     'Manage accounts',
     'Sign out',
   ];
@@ -275,7 +291,9 @@ test('the seventh student needs another court and coach, with proposals, costs, 
   await expect(
     secondCoach.getByLabel(`Rate unit for ${fixture.secondCoach.name}`, { exact: true }),
   ).toHaveValue(ResourceRateUnit.Hour);
-  expect(await readResourceDetails(page.request, lesson.id)).toEqual(confirmed);
+  expect(savedResourceState(await readResourceDetails(page.request, lesson.id))).toEqual(
+    savedResourceState(confirmed),
+  );
 });
 
 test('a stale resource save preserves local choices until reload, and discarding restores navigation', async ({
@@ -330,7 +348,9 @@ test('a stale resource save preserves local choices until reload, and discarding
   await expect(
     page.getByRole('button', { name: 'Save resource changes', exact: true }),
   ).toBeDisabled();
-  expect(await readResourceDetails(page.request, lesson.id)).toEqual(remote);
+  expect(savedResourceState(await readResourceDetails(page.request, lesson.id))).toEqual(
+    savedResourceState(remote),
+  );
   expect(
     await page.evaluate((): boolean => document.documentElement.scrollWidth <= window.innerWidth),
   ).toBe(true);

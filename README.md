@@ -2,7 +2,7 @@
 
 A badminton coaching management application built with Angular 22 and FastAPI.
 
-The application serves Angular through FastAPI with SQLite storage and local accounts. Owners can manage students and coaching resources, prepare monthly lesson drafts, review student dates and closures, confirm the resulting schedule, and arrange lesson courts and coaches with capacity warnings and cost estimates. Attendance and billing follow in later tasks.
+The application serves Angular through FastAPI with SQLite storage and local accounts. Owners can manage students and coaching resources, prepare and confirm monthly lesson drafts, arrange courts and coaches, add trials or ad hoc participants, record attendance, and move individual bookings between confirmed lessons. Billing follows in P08.
 
 ## Development setup
 
@@ -67,7 +67,7 @@ npm run verify
 
 This runs formatting and type checks, backend and frontend tests, the production build, and desktop/mobile browser tests. Browser tests start their own backend on port 18765 with an isolated dataset under `.cache/e2e`, separate from the desktop launcher's default port 8765. Cross-platform installers remain future work.
 
-See [P01 verification](docs/verification-p01.md), [P02/P03 verification](docs/verification-p02-p03.md), [P04 verification](docs/verification-p04.md), [P05 verification](docs/verification-p05.md), and [P06 verification](docs/verification-p06.md) for completed checks and their limits.
+See [P01 verification](docs/verification-p01.md), [P02/P03 verification](docs/verification-p02-p03.md), [P04 verification](docs/verification-p04.md), [P05 verification](docs/verification-p05.md), [P06 verification](docs/verification-p06.md), and [P07 verification](docs/verification-p07.md) for completed checks and their limits.
 
 ## Students and resources
 
@@ -87,6 +87,12 @@ Open **Lesson resources**, choose a month and lesson, and review its court and c
 
 Capacity and rate overrides apply to the selected lesson. Cost estimates distinguish confirmed arrangements, proposals, and unknown rates. Saved rates remain separate from later catalog changes. See the [lesson resources details](docs/lesson-resources.md).
 
+## Attendance and moves
+
+Open **Attendance**, select a month and confirmed lesson, then mark each student's attendance or add an existing student for one date. Trials require an explicit fee; enter zero for a free trial. An ad hoc booking can use the lesson's saved fee. These actions do not change usual classes or record payment.
+
+Use **Move student** to choose another confirmed lesson, including a date in another month. The original booking and its missed-lesson status remain linked to the replacement. An unused excluded date can receive a move without losing the original planning exclusion. Review class suitability and resource capacity before moving. See the [attendance details](docs/attendance.md).
+
 ## Planning and next work
 
 - [Requirements](docs/requirements.md): users, workflows, and scope.
@@ -94,4 +100,4 @@ Capacity and rate overrides apply to the selected lesson. Cost estimates disting
 - [Implementation plan](docs/implementation-plan.md): milestones and acceptance checks.
 - [Coach review](docs/coach-review.md): business assumptions requiring validation.
 
-P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. See [launcher instructions](desktop/README.md). Next is **P07: attendance and moves**.
+P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. See [launcher instructions](desktop/README.md). Next is **P08: charges and receipts**.

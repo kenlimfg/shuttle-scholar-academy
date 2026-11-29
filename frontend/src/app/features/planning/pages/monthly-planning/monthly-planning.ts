@@ -298,6 +298,13 @@ export class MonthlyPlanning {
     if (!participant.source_active) return 'Inactive enrolment; saved selection retained';
     if (!lesson.source_active) return 'Inactive class; saved selection retained';
     if (lesson.is_closed) return 'Class closed; saved selection retained';
+    if (this.plan()?.status === MonthlyPlanStatus.Confirmed) {
+      if (participant.effective_included)
+        return participant.included
+          ? 'Currently booked'
+          : 'Added after confirmation; planned exclusion retained';
+      return participant.included ? 'Moved out; planned selection retained' : 'Excluded';
+    }
     return this.selectionIncluded(participant) ? 'Included' : 'Excluded';
   }
 
@@ -360,12 +367,14 @@ export class MonthlyPlanning {
       .filter((lesson: PlannedLesson): boolean => this.showInactive() || lesson.source_active)
       .map((lesson: PlannedLesson): LessonView => {
         const includedCount: number =
-          lesson.source_active && !lesson.is_closed
-            ? lesson.participants.filter(
-                (participant: PlannedParticipant): boolean =>
-                  participant.source_active && this.selectionIncluded(participant),
-              ).length
-            : 0;
+          plan.status === MonthlyPlanStatus.Confirmed
+            ? lesson.participant_count
+            : lesson.source_active && !lesson.is_closed
+              ? lesson.participants.filter(
+                  (participant: PlannedParticipant): boolean =>
+                    participant.source_active && this.selectionIncluded(participant),
+                ).length
+              : 0;
         const feeLabel: string =
           lesson.fee_amount_minor === null
             ? 'Fee not set'

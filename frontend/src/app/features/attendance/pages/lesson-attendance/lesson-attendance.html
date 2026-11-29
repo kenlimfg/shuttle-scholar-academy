@@ -1,0 +1,387 @@
+<div class="page-heading">
+  <div>
+    <h1>Attendance and moves</h1>
+    <p class="page-copy">
+      Record what happened, add a student for one date, or move a booking. Weekly enrolments stay as
+      planned.
+    </p>
+  </div>
+</div>
+<p class="payment-note">
+  Attendance is separate from payment. These actions do not collect money, settle bills or issue
+  credits. Payment and credit processing will be available in a later step.
+</p>
+<div class="field-row">
+  <div class="field">
+    <label for="attendance-month">Attendance month</label>
+    <input
+      id="attendance-month"
+      type="month"
+      [value]="month()"
+      [disabled]="hasChanges() || busy()"
+      (change)="changeMonth($event)"
+    />
+  </div>
+  <div class="field">
+    <label for="attendance-lesson">Lesson</label>
+    <select
+      id="attendance-lesson"
+      [value]="selectedLesson()"
+      [disabled]="hasChanges() || busy() || lessons().length === 0"
+      (change)="selectLesson($event)"
+    >
+      @for (lesson of lessons(); track lesson.id) {
+      <option [value]="lesson.id">{{ lessonLabel(lesson) }}</option>
+      }
+    </select>
+  </div>
+</div>
+@if (error(); as error) {
+<div class="form-message error-message" role="alert">
+  <p>{{ error }}</p>
+  @if (stale()) {
+  <button class="secondary-button" type="button" [disabled]="busy()" (click)="discardAndReload()">
+    Discard and reload
+  </button>
+  } @else if (status() === loadStatus.Error) {
+  <button
+    class="secondary-button"
+    type="button"
+    (click)="selectedLesson() ? loadLesson() : loadMonth()"
+  >
+    Retry loading attendance
+  </button>
+  }
+</div>
+} @if (notice(); as notice) {
+<p class="form-message" role="status">{{ notice }}</p>
+} @if (status() === loadStatus.Loading) {
+<p class="state-panel" role="status">Loading attendance…</p>
+} @else if (status() === loadStatus.Ready && lessons().length === 0) {
+<p class="state-panel">
+  No confirmed lessons in this month. Prepare and confirm a month in Monthly planning before
+  recording attendance.
+</p>
+} @if (roster(); as roster) {
+<section class="lesson-summary" aria-label="Saved lesson roster">
+  <h2>{{ roster.lesson.title }}</h2>
+  <p>{{ dateTime(roster.lesson.starts_at) }} · {{ roster.lesson.venue_name ?? 'Venue not set' }}</p>
+  <p class="player-count">
+    <strong
+      >{{ roster.lesson.participant_count }} booked {{ roster.lesson.participant_count === 1 ?
+      'student' : 'students' }}</strong
+    >
+  </p>
+  <p class="field-help">
+    Headcount includes absent students with a booking. Moving a student changes the booked
+    headcount; marking attendance does not.
+  </p>
+  <div class="form-actions">
+    <button
+      class="secondary-button"
+      type="button"
+      [disabled]="!canStart()"
+      (click)="startAddition()"
+    >
+      Add participant
+    </button>
+    <button
+      class="secondary-button"
+      type="button"
+      [disabled]="hasChanges() || busy()"
+      (click)="loadLesson()"
+    >
+      Reload roster
+    </button>
+  </div>
+</section>
+@if (additionDraft(); as draft) {
+<section class="editor-panel" aria-label="Add a participant">
+  <h2>Add a participant for this date</h2>
+  <fieldset [disabled]="busy() || stale()">
+    <div class="field-row">
+      <div class="field">
+        <label for="addition-student">Student</label>
+        <select id="addition-student" [value]="draft.studentId" (change)="changeStudent($event)">
+          <option value="">Choose a student</option>
+          @for (student of availableStudents(); track student.id) {
+          <option [value]="student.id">{{ student.name }}</option>
+          }
+        </select>
+        @if (availableStudents().length === 0) {
+        <p class="field-help">
+          No available active students. Create a student in Students or choose another lesson.
+        </p>
+        }
+      </div>
+      <div class="field">
+        <label for="addition-kind">Participation type</label>
+        <select id="addition-kind" [value]="draft.kind" (change)="changeKind($event)">
+          <option value="ad_hoc">Ad hoc</option>
+          <option value="trial">Trial</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="addition-fee">Fee ({{ roster.lesson.currency }})</label>
+      <input
+        id="addition-fee"
+        inputmode="decimal"
+        [value]="draft.fee"
+        (input)="changeFee($event)"
+        aria-describedby="addition-fee-help"
+      />
+      <p id="addition-fee-help" class="field-help">
+        {{ draft.kind === participationKind.Trial ? 'Enter an explicit trial fee, including zero for
+        a free trial.' : 'Leave blank to use this lesson’s saved class rate and units.' }} An
+        entered fee is per student for this lesson. No bill is created here.
+      </p>
+    </div>
+    @if (additionError(); as error) {
+    <p class="field-help">{{ error }}</p>
+    }
+    <div class="form-actions">
+      <button
+        class="primary-button"
+        type="button"
+        [disabled]="additionError() !== null"
+        (click)="saveAddition()"
+      >
+        {{ saving() ? 'Saving participant…' : 'Save participant' }}
+      </button>
+    </div>
+  </fieldset>
+</section>
+} @if (moveDraft(); as draft) {
+<section class="editor-panel" aria-label="Move a student">
+  <h2>Move {{ draft.participant.student_name }}</h2>
+  <p class="field-help">
+    Choose a suitable confirmed lesson, including another month. The original booking and fee stay
+    linked to this move. Review the destination’s resources after saving.
+  </p>
+  <fieldset [disabled]="busy() || stale()">
+    <div class="field-row destination-fields">
+      <div class="field">
+        <label for="destination-month">Destination month</label>
+        <input
+          id="destination-month"
+          type="month"
+          [value]="draft.month"
+          (change)="changeDestinationMonth($event)"
+        />
+      </div>
+      <div class="field">
+        <label for="destination-lesson">Destination lesson</label>
+        <select
+          id="destination-lesson"
+          [value]="draft.lessonId"
+          [disabled]="destinations().length === 0"
+          (change)="selectDestination($event)"
+        >
+          <option value="">Choose a lesson</option>
+          @for (lesson of destinations(); track lesson.id) {
+          <option [value]="lesson.id">
+            {{ lessonLabel(lesson) }} · {{ lesson.participant_count }} booked
+          </option>
+          }
+        </select>
+      </div>
+    </div>
+    @if (destinationLoading()) {
+    <p class="field-help" role="status">Checking destination lessons…</p>
+    } @else if (destinationError(); as error) {
+    <p class="form-message error-message" role="alert">{{ error }}</p>
+    <button class="secondary-button" type="button" (click)="loadDestinations()">
+      Reload destination lessons
+    </button>
+    } @else if (destinations().length === 0) {
+    <p class="field-help">
+      No other confirmed lessons in this month. Choose another month or confirm a plan first.
+    </p>
+    } @if (target(); as target) {
+    <p class="field-help">
+      {{ target.lesson.title }} has {{ target.lesson.participant_count }} booked {{
+      target.lesson.participant_count === 1 ? 'student' : 'students' }}. Saving this move adds one.
+      The coach confirms whether the class suits this student.
+    </p>
+    }
+    <div class="form-actions">
+      <button
+        class="primary-button"
+        type="button"
+        [disabled]="!target() || destinationLoading()"
+        (click)="saveMove()"
+      >
+        {{ saving() ? 'Saving move…' : 'Save move' }}
+      </button>
+    </div>
+  </fieldset>
+</section>
+} @if (hasChanges()) {
+<div class="draft-notice" role="status">
+  <p>Changes are unsaved. Save or discard before changing lesson or leaving this workspace.</p>
+  <button class="secondary-button" type="button" [disabled]="busy()" (click)="discard()">
+    Discard changes
+  </button>
+</div>
+}
+<section class="roster-section" aria-label="Student attendance">
+  <h2>Students</h2>
+  <div class="record-list">
+    @for (participant of roster.participants; track participant.id) {
+    <article class="record-card" [attr.aria-label]="participant.student_name + ' attendance'">
+      <div class="participant-heading">
+        <h3>{{ participant.student_name }}</h3>
+        <span class="status-badge">{{ kindLabel(participant.kind) }}</span>
+      </div>
+      <p>Saved fee: {{ feeLabel(participant) }}</p>
+      @if (participant.booking_status === bookingStatus.Moved) {
+      <p class="booking-note">
+        <strong>Moved to another lesson.</strong> Original attendance: {{
+        attendanceLabel(participant.attendance_status) }}.
+      </p>
+      } @else if (!participant.effective_included) {
+      <p class="booking-note">
+        {{ participant.included ? 'Not on the active roster.' : 'Excluded during monthly planning.'
+        }} This is not an absence.
+      </p>
+      } @if (participant.effective_included || participant.booking_status === bookingStatus.Moved) {
+      <div class="field attendance-field">
+        <label [for]="'attendance-' + participant.id"
+          >Attendance for {{ participant.student_name }}</label
+        >
+        <select
+          [id]="'attendance-' + participant.id"
+          [value]="participantStatus(participant)"
+          [disabled]="!canEditParticipant(participant)"
+          (change)="changeAttendance(participant, $event)"
+        >
+          <option value="unmarked">Not recorded</option>
+          <option value="present" [disabled]="participant.booking_status === bookingStatus.Moved">
+            Present
+          </option>
+          <option value="absent">Absent</option>
+        </select>
+      </div>
+      @if (!hasChanges()) {
+      <button
+        class="secondary-button"
+        type="button"
+        [disabled]="!canStart()"
+        (click)="editAttendance(participant)"
+      >
+        Edit attendance or note
+      </button>
+      } @if (attendanceDraft(); as draft) { @if (draft.participantId === participant.id) {
+      <div class="field">
+        <label for="attendance-note">Attendance note</label>
+        <textarea
+          id="attendance-note"
+          maxlength="2000"
+          [value]="draft.note"
+          [disabled]="busy() || stale()"
+          (input)="changeNote($event)"
+        ></textarea>
+      </div>
+      <button
+        class="primary-button"
+        type="button"
+        [disabled]="busy() || stale()"
+        (click)="saveAttendance()"
+      >
+        {{ saving() ? 'Saving attendance…' : 'Save attendance' }}
+      </button>
+      } } @if (participant.attendance_note) {
+      <p>Saved note: {{ participant.attendance_note }}</p>
+      } @if (participant.attendance_status === attendanceStatus.Absent) {
+      <p class="field-help">
+        Absence retained for later makeup or credit review. No credit has been issued by this
+        attendance action.
+      </p>
+      } @if (participant.effective_included) {
+      <div class="form-actions">
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="!canStart() || participant.attendance_status === attendanceStatus.Present"
+          (click)="startMove(participant)"
+        >
+          Move student
+        </button>
+      </div>
+      @if (participant.attendance_status === attendanceStatus.Present) {
+      <p class="field-help">Correct present attendance before moving this booking.</p>
+      } } } @if (historyFor(participant).length > 1) {
+      <details class="history">
+        <summary>Lesson history for {{ participant.student_name }}</summary>
+        <ol>
+          @for (entry of historyFor(participant); track entry.participant_id) {
+          <li>
+            {{ dateTime(entry.starts_at) }} · {{ entry.lesson_title }} · {{ entry.booking_status ===
+            bookingStatus.Moved ? 'Moved' : 'Booked' }} · {{
+            attendanceLabel(entry.attendance_status) }} @if (entry.participant_id ===
+            entry.root_participant_id) { <strong>(original lesson)</strong> }
+          </li>
+          }
+        </ol>
+      </details>
+      }
+    </article>
+    } @empty {
+    <p class="state-panel">
+      No students on this lesson yet. Add an ad hoc participant or trial to begin.
+    </p>
+    }
+  </div>
+</section>
+<section class="resource-section" aria-label="Saved resource impact">
+  <h2>Saved resource impact</h2>
+  <p class="field-help">
+    These figures use saved bookings. Review assignments in Lesson resources. Proposals still need
+    manual confirmation; availability is not verified.
+  </p>
+  @if (resourcesLoading()) {
+  <p class="field-help" role="status">Refreshing capacity and costs…</p>
+  } @if (resourceError(); as error) {
+  <p class="form-message error-message" role="alert">{{ error }}</p>
+  <button class="secondary-button" type="button" (click)="loadResources()">
+    Retry resource impact
+  </button>
+  } @if (resources(); as resources) {
+  <div class="capacity-grid">
+    @for (capacity of resources.capacity; track capacity.kind) {
+    <div class="capacity-card" [attr.aria-label]="capacity.kind + ' capacity'">
+      <h3>{{ capacity.kind === resourceKind.Court ? 'Courts' : 'Coaches' }}</h3>
+      <dl>
+        <div>
+          <dt>Required</dt>
+          <dd>{{ capacity.required ?? 'Unknown' }}</dd>
+        </div>
+        <div>
+          <dt>Confirmed</dt>
+          <dd>{{ capacity.confirmed }}</dd>
+        </div>
+        <div>
+          <dt>Proposed</dt>
+          <dd>{{ capacity.proposed }}</dd>
+        </div>
+        <div>
+          <dt>Shortfall</dt>
+          <dd>{{ capacity.shortfall ?? 'Unknown' }}</dd>
+        </div>
+      </dl>
+    </div>
+    }
+  </div>
+  <p>
+    Estimated resource costs: {{ resources.costs.total.total_amount_minor === null ? 'Incomplete —
+    some rates are unknown' : amount(resources.costs.total.total_amount_minor) }}.
+  </p>
+  <p class="field-help">
+    Known confirmed costs {{ amount(resources.costs.confirmed.known_amount_minor) }}; known proposed
+    costs {{ amount(resources.costs.proposed.known_amount_minor) }}. Estimates do not record income
+    or payment.
+  </p>
+  }
+</section>
+}

@@ -437,4 +437,28 @@ describe('Monthly planning', (): void => {
     expect(text()).toContain('Saturday adults');
     expect(element.querySelector('[role="alert"]')).toBeNull();
   });
+
+  it('shows current confirmed headcounts while retaining original planning selections after moves', async (): Promise<void> => {
+    request().flush({
+      ...draft,
+      status: MonthlyPlanStatus.Confirmed,
+      lessons: [
+        {
+          ...lesson,
+          participant_count: 1,
+          participants: [
+            { ...ana, effective_included: false },
+            { ...ben, included: false, effective_included: true },
+          ],
+        },
+      ],
+    });
+    await fixture.whenStable();
+    expect(text()).toContain('1 currently booked');
+    expect(text()).toContain('Moved out; planned selection retained');
+    expect(text()).toContain('Added after confirmation; planned exclusion retained');
+    expect(checkbox(ana.id).checked).toBe(true);
+    expect(checkbox(ben.id).checked).toBe(false);
+    expect(checkbox(ana.id).disabled).toBe(true);
+  });
 });

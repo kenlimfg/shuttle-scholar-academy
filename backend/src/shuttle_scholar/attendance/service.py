@@ -1,0 +1,370 @@
+from datetime import UTC, datetime
+from uuid import uuid4
+
+from sqlalchemy import or_, select
+
+from shuttle_scholar.attendance.domain import AttendanceStatus, BookingStatus, ParticipationKind
+from shuttle_scholar.attendance.schemas import (
+    AddParticipantRequest,
+    AttendanceHistory,
+    AttendanceParticipant,
+    AttendanceRequest,
+    AttendanceResponse,
+    MoveRequest,
+    MoveResponse,
+)
+from shuttle_scholar.lesson_resources.schemas import LessonSummary
+from shuttle_scholar.management.access import STALE_RECORD, OwnerCatalogAccess
+from shuttle_scholar.management.domain import (
+    BillingFrequency,
+    CatalogConflict,
+    CatalogNotFound,
+    FeeScope,
+    RateUnit,
+    StaleCatalogVersion,
+)
+from shuttle_scholar.persistence.models import (
+    LessonParticipantRecord,
+    LessonRecord,
+    MonthlyPlanRecord,
+    ParticipantMoveRecord,
+    StudentRecord,
+)
+from shuttle_scholar.planning.domain import LessonClock, PlanningMonth, PlanStatus
+
+
+class AttendanceService(OwnerCatalogAccess):
+    def list_lessons(self, month: str) -> list[LessonSummary]:
+        planning_month = PlanningMonth.parse(month)
+        rows = self.session.execute(
+            select(LessonRecord, MonthlyPlanRecord)
+            .join(
+                MonthlyPlanRecord,
+                (MonthlyPlanRecord.id == LessonRecord.monthly_plan_id)
+                & (MonthlyPlanRecord.business_id == LessonRecord.business_id),
+            )
+            .where(
+                LessonRecord.business_id == self.business_id,
+                LessonRecord.source_active.is_(True),
+                LessonRecord.is_closed.is_(False),
+                MonthlyPlanRecord.status == PlanStatus.CONFIRMED.value,
+            )
+            .order_by(LessonRecord.starts_at, LessonRecord.id)
+        )
+        return [
+            self._summary(lesson, plan)
+            for lesson, plan in rows
+            if planning_month.contains(
+                lesson.starts_at.astimezone(LessonClock(plan.business_timezone).timezone).date()
+            )
+        ]
+
+    def read(self, lesson_id: str) -> AttendanceResponse:
+        return self._response(self._lesson(lesson_id))
+
+    def add(self, lesson_id: str, request: AddParticipantRequest) -> AttendanceResponse:
+        lesson = self._lesson(lesson_id)
+        self._check_version(lesson, request.version)
+        student = self.reference(StudentRecord, request.student_id)
+        participant = self._student_booking(lesson, student.id)
+        if participant is None:
+            participant = LessonParticipantRecord(
+                id=str(uuid4()),
+                business_id=self.business_id,
+                lesson_id=lesson.id,
+                student_id=student.id,
+                included=True,
+                source_active=True,
+            )
+            self.session.add(participant)
+        elif not self._unused_exclusion(participant):
+            raise CatalogConflict("This student already has a booking or attendance history here.")
+        explicit_fee = request.fee_amount_minor is not None
+        participant.student_name = student.name
+        participant.billing_frequency = (
+            request.billing_frequency.value
+            if request.billing_frequency is not None
+            else student.billing_frequency
+        )
+        participant.kind = request.kind.value
+        participant.operational_added = True
+        participant.fee_amount_minor = (
+            request.fee_amount_minor if explicit_fee else lesson.fee_amount_minor
+        )
+        participant.fee_unit = (
+            RateUnit.LESSON.value if explicit_fee else (lesson.fee_unit or "lesson")
+        )
+        participant.fee_scope = (
+            FeeScope.STUDENT.value if explicit_fee else (lesson.fee_scope or "student")
+        )
+        participant.fee_currency = self._plan(lesson).currency
+        participant.fee_duration_minutes = int(
+            (lesson.ends_at - lesson.starts_at).total_seconds() // 60
+        )
+        self._finish([lesson])
+        response = self._response(lesson)
+        self.commit()
+        return response
+
+    def mark(self, participant_id: str, request: AttendanceRequest) -> AttendanceResponse:
+        participant = self._participant(participant_id)
+        lesson = self._lesson(participant.lesson_id)
+        self._check_version(lesson, request.version)
+        if participant.booking_status == BookingStatus.MOVED.value:
+            if request.attendance_status == AttendanceStatus.PRESENT:
+                raise CatalogConflict("A moved booking cannot be marked present at its old lesson.")
+        elif not self._effective(participant):
+            raise CatalogConflict("Excluded bookings cannot be marked absent or present.")
+        participant.attendance_status = request.attendance_status.value
+        participant.attendance_note = request.attendance_note
+        self._finish([lesson])
+        response = self._response(lesson)
+        self.commit()
+        return response
+
+    def move(self, participant_id: str, request: MoveRequest) -> MoveResponse:
+        source = self._participant(participant_id)
+        source_lesson = self._lesson(source.lesson_id)
+        self._check_version(source_lesson, request.version)
+        if not self._effective(source):
+            raise CatalogConflict("Only an included booking that has not moved can be rescheduled.")
+        if source.attendance_status == AttendanceStatus.PRESENT.value:
+            raise CatalogConflict("Correct attendance before moving a booking marked present.")
+        if request.target_lesson_id == source_lesson.id:
+            raise CatalogConflict("Choose a different lesson for the move.")
+        target_lesson = self._lesson(request.target_lesson_id)
+        self._check_version(target_lesson, request.target_version)
+        target = self._student_booking(target_lesson, source.student_id)
+        if target is None:
+            target = LessonParticipantRecord(
+                id=str(uuid4()),
+                business_id=self.business_id,
+                lesson_id=target_lesson.id,
+                student_id=source.student_id,
+                source_active=True,
+                included=True,
+            )
+            self.session.add(target)
+        elif not self._unused_exclusion(target):
+            raise CatalogConflict(
+                "This student already has a booking or attendance history at the destination."
+            )
+        root_id = source.root_participant_id or source.id
+        target.student_name = source.student_name
+        target.billing_frequency = source.billing_frequency
+        target.kind = source.kind
+        target.operational_added = True
+        target.root_participant_id = root_id
+        target.fee_amount_minor = source.fee_amount_minor
+        target.fee_unit = source.fee_unit
+        target.fee_scope = source.fee_scope
+        target.fee_currency = source.fee_currency
+        target.fee_duration_minutes = source.fee_duration_minutes
+        source.booking_status = BookingStatus.MOVED.value
+        self.session.flush()
+        self.session.add(
+            ParticipantMoveRecord(
+                source_participant_id=source.id,
+                target_participant_id=target.id,
+                root_participant_id=root_id,
+                business_id=self.business_id,
+            )
+        )
+        self._finish([source_lesson, target_lesson])
+        response = MoveResponse(
+            source=self._response(source_lesson), target=self._response(target_lesson)
+        )
+        self.commit()
+        return response
+
+    def _participant(self, participant_id: str) -> LessonParticipantRecord:
+        row = self.session.get(LessonParticipantRecord, (participant_id, self.business_id))
+        if row is None:
+            raise CatalogNotFound("Participant not found.")
+        return row
+
+    def _lesson(self, lesson_id: str) -> LessonRecord:
+        lesson = self.session.get(LessonRecord, (lesson_id, self.business_id))
+        if lesson is None:
+            raise CatalogNotFound("Lesson not found.")
+        if not lesson.source_active or lesson.is_closed:
+            raise CatalogConflict("Choose an active lesson that is not closed.")
+        if self._plan(lesson).status != PlanStatus.CONFIRMED.value:
+            raise CatalogConflict("Confirm the monthly plan before recording attendance or moves.")
+        return lesson
+
+    def _plan(self, lesson: LessonRecord) -> MonthlyPlanRecord:
+        if lesson.monthly_plan_id is None:
+            raise CatalogConflict("This lesson has no planned student roster.")
+        plan = self.session.get(MonthlyPlanRecord, (lesson.monthly_plan_id, self.business_id))
+        if plan is None:
+            raise CatalogNotFound("Monthly plan not found.")
+        return plan
+
+    def _participants(self, lesson: LessonRecord) -> list[LessonParticipantRecord]:
+        return list(
+            self.session.scalars(
+                select(LessonParticipantRecord)
+                .where(
+                    LessonParticipantRecord.business_id == self.business_id,
+                    LessonParticipantRecord.lesson_id == lesson.id,
+                )
+                .order_by(LessonParticipantRecord.student_name, LessonParticipantRecord.id)
+            )
+        )
+
+    def _student_booking(
+        self, lesson: LessonRecord, student_id: str
+    ) -> LessonParticipantRecord | None:
+        return self.session.scalar(
+            select(LessonParticipantRecord).where(
+                LessonParticipantRecord.business_id == self.business_id,
+                LessonParticipantRecord.lesson_id == lesson.id,
+                LessonParticipantRecord.student_id == student_id,
+            )
+        )
+
+    def _unused_exclusion(self, participant: LessonParticipantRecord) -> bool:
+        if (
+            participant.included
+            or not participant.source_active
+            or participant.operational_added
+            or participant.booking_status != BookingStatus.BOOKED.value
+            or participant.attendance_status != AttendanceStatus.UNMARKED.value
+            or participant.attendance_note
+            or participant.root_participant_id is not None
+        ):
+            return False
+        return (
+            self.session.scalar(
+                select(ParticipantMoveRecord).where(
+                    ParticipantMoveRecord.business_id == self.business_id,
+                    or_(
+                        ParticipantMoveRecord.source_participant_id == participant.id,
+                        ParticipantMoveRecord.target_participant_id == participant.id,
+                    ),
+                )
+            )
+            is None
+        )
+
+    @staticmethod
+    def _check_version(lesson: LessonRecord, version: int) -> None:
+        if lesson.attendance_version != version:
+            raise StaleCatalogVersion(STALE_RECORD)
+
+    @staticmethod
+    def _effective(participant: LessonParticipantRecord) -> bool:
+        return (
+            participant.source_active
+            and (participant.included or participant.operational_added)
+            and participant.booking_status == BookingStatus.BOOKED.value
+        )
+
+    def _finish(self, lessons: list[LessonRecord]) -> None:
+        plans: dict[str, MonthlyPlanRecord] = {}
+        for lesson in lessons:
+            lesson.participant_count = sum(
+                self._effective(row) for row in self._participants(lesson)
+            )
+            lesson.attendance_version += 1
+            lesson.resource_version += 1
+            plan = self._plan(lesson)
+            plans[plan.id] = plan
+        for plan in plans.values():
+            plan.version += 1
+            plan.updated_at = datetime.now(UTC)
+        self.session.flush()
+
+    @staticmethod
+    def _summary(lesson: LessonRecord, plan: MonthlyPlanRecord) -> LessonSummary:
+        return LessonSummary(
+            id=lesson.id,
+            title=lesson.title,
+            starts_at=lesson.starts_at,
+            ends_at=lesson.ends_at,
+            venue_id=lesson.venue_id,
+            venue_name=lesson.venue_name,
+            participant_count=lesson.participant_count,
+            plan_status=PlanStatus(plan.status),
+            currency=plan.currency,
+            business_timezone=plan.business_timezone,
+        )
+
+    def _response(self, lesson: LessonRecord) -> AttendanceResponse:
+        participants = self._participants(lesson)
+        roots = {row.root_participant_id or row.id for row in participants}
+        history_rows = list(
+            self.session.execute(
+                select(LessonParticipantRecord, LessonRecord)
+                .join(
+                    LessonRecord,
+                    (LessonRecord.id == LessonParticipantRecord.lesson_id)
+                    & (LessonRecord.business_id == LessonParticipantRecord.business_id),
+                )
+                .where(
+                    LessonParticipantRecord.business_id == self.business_id,
+                    or_(
+                        LessonParticipantRecord.id.in_(roots),
+                        LessonParticipantRecord.root_participant_id.in_(roots),
+                    ),
+                )
+                .order_by(LessonRecord.starts_at, LessonParticipantRecord.id)
+            )
+        )
+        moves = list(
+            self.session.scalars(
+                select(ParticipantMoveRecord).where(
+                    ParticipantMoveRecord.business_id == self.business_id,
+                    ParticipantMoveRecord.root_participant_id.in_(roots),
+                )
+            )
+        )
+        incoming = {row.target_participant_id: row.source_participant_id for row in moves}
+        outgoing = {row.source_participant_id: row.target_participant_id for row in moves}
+        lesson_ids = {row.id: saved_lesson.id for row, saved_lesson in history_rows}
+        return AttendanceResponse(
+            lesson=self._summary(lesson, self._plan(lesson)),
+            version=lesson.attendance_version,
+            participants=[
+                AttendanceParticipant(
+                    id=row.id,
+                    student_id=row.student_id,
+                    student_name=row.student_name,
+                    billing_frequency=BillingFrequency(row.billing_frequency),
+                    kind=ParticipationKind(row.kind),
+                    attendance_status=AttendanceStatus(row.attendance_status),
+                    attendance_note=row.attendance_note,
+                    booking_status=BookingStatus(row.booking_status),
+                    included=row.included,
+                    source_active=row.source_active,
+                    operational_added=row.operational_added,
+                    effective_included=self._effective(row),
+                    fee_amount_minor=row.fee_amount_minor,
+                    fee_unit=RateUnit(row.fee_unit),
+                    fee_scope=FeeScope(row.fee_scope),
+                    fee_currency=row.fee_currency,
+                    fee_duration_minutes=row.fee_duration_minutes,
+                    root_participant_id=row.root_participant_id or row.id,
+                    previous_participant_id=incoming.get(row.id),
+                    moved_to_participant_id=outgoing.get(row.id),
+                    moved_to_lesson_id=lesson_ids.get(outgoing.get(row.id, "")),
+                )
+                for row in participants
+            ],
+            history=[
+                AttendanceHistory(
+                    participant_id=row.id,
+                    lesson_id=saved_lesson.id,
+                    lesson_title=saved_lesson.title,
+                    starts_at=saved_lesson.starts_at,
+                    student_name=row.student_name,
+                    kind=ParticipationKind(row.kind),
+                    booking_status=BookingStatus(row.booking_status),
+                    attendance_status=AttendanceStatus(row.attendance_status),
+                    root_participant_id=row.root_participant_id or row.id,
+                    previous_participant_id=incoming.get(row.id),
+                )
+                for row, saved_lesson in history_rows
+            ],
+        )

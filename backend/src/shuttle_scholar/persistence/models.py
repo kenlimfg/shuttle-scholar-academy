@@ -130,6 +130,7 @@ class LessonRecord(Base):
     is_closed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     venue_id: Mapped[str | None] = mapped_column(String(36))
     resource_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    attendance_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     players_per_court_override: Mapped[int | None] = mapped_column(BigInteger)
     players_per_coach_override: Mapped[int | None] = mapped_column(BigInteger)
 
@@ -334,6 +335,13 @@ class LessonParticipantRecord(Base):
         CheckConstraint(
             "billing_frequency IN ('monthly', 'after_lesson')", name="participant_billing"
         ),
+        CheckConstraint("kind IN ('regular', 'trial', 'ad_hoc')", name="participant_kind"),
+        CheckConstraint(
+            "attendance_status IN ('unmarked', 'present', 'absent')", name="participant_attendance"
+        ),
+        CheckConstraint("booking_status IN ('booked', 'moved')", name="participant_booking"),
+        CheckConstraint("fee_amount_minor >= 0", name="participant_fee"),
+        CheckConstraint("fee_duration_minutes > 0", name="participant_fee_duration"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -344,3 +352,44 @@ class LessonParticipantRecord(Base):
     billing_frequency: Mapped[str] = mapped_column(String(20))
     source_active: Mapped[bool] = mapped_column(Boolean, default=True)
     included: Mapped[bool] = mapped_column(Boolean, default=True)
+    operational_added: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    kind: Mapped[str] = mapped_column(String(12), default="regular", server_default="regular")
+    attendance_status: Mapped[str] = mapped_column(
+        String(12), default="unmarked", server_default="unmarked"
+    )
+    attendance_note: Mapped[str] = mapped_column(String(2000), default="", server_default="")
+    booking_status: Mapped[str] = mapped_column(
+        String(12), default="booked", server_default="booked"
+    )
+    root_participant_id: Mapped[str | None] = mapped_column(String(36))
+    fee_amount_minor: Mapped[int | None] = mapped_column(BigInteger)
+    fee_unit: Mapped[str] = mapped_column(String(10), default="lesson", server_default="lesson")
+    fee_scope: Mapped[str] = mapped_column(String(10), default="student", server_default="student")
+    fee_currency: Mapped[str] = mapped_column(String(3), default="SGD", server_default="SGD")
+    fee_duration_minutes: Mapped[int] = mapped_column(Integer, default=60, server_default="60")
+
+
+class ParticipantMoveRecord(Base):
+    __tablename__ = "participant_moves"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["source_participant_id", "business_id"],
+            ["lesson_participants.id", "lesson_participants.business_id"],
+        ),
+        ForeignKeyConstraint(
+            ["target_participant_id", "business_id"],
+            ["lesson_participants.id", "lesson_participants.business_id"],
+        ),
+        ForeignKeyConstraint(
+            ["root_participant_id", "business_id"],
+            ["lesson_participants.id", "lesson_participants.business_id"],
+        ),
+        UniqueConstraint("target_participant_id", "business_id", name="move_single_predecessor"),
+        CheckConstraint("source_participant_id != target_participant_id", name="move_distinct"),
+    )
+
+    source_participant_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    business_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    target_participant_id: Mapped[str] = mapped_column(String(36))
+    root_participant_id: Mapped[str] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))

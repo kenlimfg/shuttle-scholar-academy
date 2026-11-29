@@ -21,6 +21,9 @@ export enum PlanningScenario {
   Conflict = 'conflict',
   ResourcesLifecycle = 'resources-lifecycle',
   ResourcesConflict = 'resources-conflict',
+  AttendanceLifecycle = 'attendance-lifecycle',
+  AttendanceConflict = 'attendance-conflict',
+  AttendanceMoves = 'attendance-moves',
 }
 
 export enum PlanStatus {
@@ -235,6 +238,9 @@ export function planningMonth(testInfo: TestInfo, scenario: PlanningScenario): s
     [PlanningScenario.Conflict]: '12',
     [PlanningScenario.ResourcesLifecycle]: '09',
     [PlanningScenario.ResourcesConflict]: '10',
+    [PlanningScenario.AttendanceLifecycle]: '07',
+    [PlanningScenario.AttendanceConflict]: '08',
+    [PlanningScenario.AttendanceMoves]: '05',
   };
   const month: string = scenarioMonths[scenario];
   return `${year}-${month}`;
