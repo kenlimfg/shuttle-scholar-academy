@@ -1,17 +1,33 @@
+import logging
+import queue
+import threading
 import tkinter as tk
 import webbrowser
-from tkinter import messagebox, ttk
+from datetime import datetime
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
+
+from shuttle_scholar.persistence.recovery import RecoveryService
 
 from desktop.server import DesktopServer, ServerState
 
 
 class LauncherWindow:
-    def __init__(self, controller: DesktopServer, allow_lan: bool = False) -> None:
+    def __init__(
+        self,
+        controller: DesktopServer,
+        allow_lan: bool = False,
+        installed_directory: Path | None = None,
+    ) -> None:
         self._controller = controller
+        self._installed_directory = installed_directory
         self._closing = False
+        self._recovering = False
+        self._recovery_message = ""
+        self._recovery_results: queue.SimpleQueue[tuple[bool, str]] = queue.SimpleQueue()
         self._window = tk.Tk()
         self._window.title("Shuttle Scholar")
-        self._window.minsize(520, 360)
+        self._window.minsize(520, 560)
         self._window.protocol("WM_DELETE_WINDOW", self._close)
         self._status = tk.StringVar(value="Stopped")
         self._local_address = tk.StringVar(value="Start the application to open your schedule.")
@@ -70,8 +86,36 @@ class LauncherWindow:
             text="Keep this computer awake and this launcher open while using the application.",
             wraplength=470,
         ).grid(row=8, column=0, sticky="w", pady=(16, 0))
+        ttk.Separator(content).grid(row=9, column=0, sticky="ew", pady=16)
+        ttk.Label(content, text="Data directory").grid(row=10, column=0, sticky="w")
+        data_directory = tk.StringVar(value=str(self._controller.settings.data_dir))
+        ttk.Entry(content, textvariable=data_directory, state="readonly").grid(
+            row=11, column=0, sticky="ew", pady=(4, 8)
+        )
+        self._data_directory = data_directory
+        recovery_controls = ttk.Frame(content)
+        recovery_controls.grid(row=12, column=0, sticky="w")
+        self._backup_button = ttk.Button(
+            recovery_controls, text="Save backup", command=self._backup
+        )
+        self._backup_button.pack(side="left", padx=(0, 8))
+        self._restore_button = ttk.Button(
+            recovery_controls, text="Restore backup", command=self._restore
+        )
+        self._restore_button.pack(side="left")
+        ttk.Label(
+            content,
+            text=(
+                "Stop the application before saving or restoring a backup. "
+                "Keep a backup on another device or in secure off-host storage. "
+                "Backups contain private business and account data; they are not encrypted."
+            ),
+            wraplength=470,
+        ).grid(row=13, column=0, sticky="w", pady=(8, 0))
 
     def _start(self) -> None:
+        if self._recovering or self._closing:
+            return
         try:
             self._controller.start(allow_lan=self._allow_lan.get())
         except Exception as error:
@@ -93,16 +137,118 @@ class LauncherWindow:
         self._closing = True
         self._controller.request_stop()
 
+    def _can_recover(self) -> bool:
+        return (
+            not self._recovering
+            and not self._closing
+            and self._controller.status.state in {ServerState.STOPPED, ServerState.FAILED}
+        )
+
+    def _backup(self) -> None:
+        if not self._can_recover():
+            return
+        path = filedialog.asksaveasfilename(
+            parent=self._window,
+            title="Save backup outside the application data directory",
+            defaultextension=".ssbackup",
+            initialfile=(
+                f"shuttle-scholar-{self._controller.settings.data_mode.value}-"
+                f"{datetime.now():%Y%m%d-%H%M%S}.ssbackup"
+            ),
+            filetypes=[("Shuttle Scholar backup", "*.ssbackup")],
+        )
+        if path:
+            self._begin_recovery(Path(path), restore=False)
+
+    def _restore(self) -> None:
+        if not self._can_recover():
+            return
+        path = filedialog.askopenfilename(
+            parent=self._window,
+            title="Choose a backup to restore",
+            filetypes=[("Shuttle Scholar backup", "*.ssbackup")],
+        )
+        if path and messagebox.askyesno(
+            "Replace current data?",
+            f"Restore this backup?\n{path}\n\n"
+            f"This replaces the current {self._controller.settings.data_mode.value} data in:\n"
+            f"{self._controller.settings.data_dir}\n\n"
+            "A recovery copy of existing data will be saved first. "
+            "Everyone will need to sign in again.",
+            parent=self._window,
+            default=messagebox.NO,
+        ):
+            self._begin_recovery(Path(path), restore=True)
+
+    def _begin_recovery(self, path: Path, restore: bool) -> None:
+        if not self._can_recover():
+            return
+        path = path.expanduser().resolve()
+        if (
+            not restore
+            and self._installed_directory is not None
+            and path.is_relative_to(self._installed_directory)
+        ):
+            messagebox.showerror(
+                "Unable to save backup",
+                "Save backups outside the application bundle.",
+                parent=self._window,
+            )
+            return
+        self._recovering = True
+        self._recovery_message = "Restoring backup…" if restore else "Saving backup…"
+        threading.Thread(
+            target=self._run_recovery,
+            args=(path, restore),
+            name="shuttle-scholar-recovery",
+            daemon=False,
+        ).start()
+
+    def _run_recovery(self, path: Path, restore: bool) -> None:
+        try:
+            recovery = RecoveryService(self._controller.settings)
+            if restore:
+                safety_backup = recovery.restore_backup(path)
+                message = "Backup restored. Start the application and sign in again."
+                if safety_backup is not None:
+                    message += f"\n\nPrevious data recovery copy:\n{safety_backup}"
+            else:
+                saved_path = recovery.create_backup(path)
+                message = (
+                    f"Backup saved:\n{saved_path}\n\n"
+                    "Keep a copy on another device or in secure off-host storage."
+                )
+            self._recovery_results.put((True, message))
+        except Exception as error:
+            logging.getLogger(__name__).exception("Desktop recovery failed")
+            self._recovery_results.put((False, str(error)))
+
+    def _finish_recovery(self) -> None:
+        try:
+            succeeded, message = self._recovery_results.get_nowait()
+        except queue.Empty:
+            return
+        self._recovering = False
+        if succeeded:
+            messagebox.showinfo("Recovery completed", message, parent=self._window)
+        else:
+            messagebox.showerror("Recovery failed", message, parent=self._window)
+
     def _refresh(self) -> None:
+        self._finish_recovery()
         status = self._controller.status
-        if self._closing and self._controller.wait_stopped(timeout=0):
+        if self._closing and not self._recovering and self._controller.wait_stopped(timeout=0):
             self._window.destroy()
             return
         active = status.state in {ServerState.STARTING, ServerState.RUNNING, ServerState.STOPPING}
         self._status.set(
-            (status.error or "Unable to start")
-            if status.state == ServerState.FAILED
-            else status.state.title()
+            self._recovery_message
+            if self._recovering
+            else (
+                (status.error or "Unable to start")
+                if status.state == ServerState.FAILED
+                else status.state.title()
+            )
         )
         self._local_address.set(status.local_url or "Start the application to open your schedule.")
         self._phone_addresses.set(
@@ -114,7 +260,10 @@ class LauncherWindow:
                 else "Phone access is off."
             )
         )
-        self._start_button.configure(state="disabled" if active or self._closing else "normal")
+        blocked = active or self._closing or self._recovering
+        self._start_button.configure(state="disabled" if blocked else "normal")
+        self._backup_button.configure(state="disabled" if blocked else "normal")
+        self._restore_button.configure(state="disabled" if blocked else "normal")
         self._open_button.configure(
             state="normal"
             if status.state == ServerState.RUNNING and not self._closing
@@ -125,5 +274,5 @@ class LauncherWindow:
             if status.state in {ServerState.STARTING, ServerState.RUNNING}
             else "disabled"
         )
-        self._lan_checkbox.configure(state="disabled" if active or self._closing else "normal")
+        self._lan_checkbox.configure(state="disabled" if blocked else "normal")
         self._window.after(100, self._refresh)

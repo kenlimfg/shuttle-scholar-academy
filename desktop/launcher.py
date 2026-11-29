@@ -11,6 +11,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from shuttle_scholar.config import DataMode, Settings
+from shuttle_scholar.persistence.recovery import RecoveryService
 
 import desktop
 from desktop.server import DesktopServer, ServerState, ServerStatus
@@ -109,9 +110,18 @@ def run_headless(
 
 def parse_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Start the local Shuttle Scholar application.")
-    parser.add_argument("--headless", action="store_true", help="Run without the launcher window.")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--headless", action="store_true", help="Run without the launcher window.")
+    actions.add_argument("--backup", type=Path, help="Save a new .ssbackup archive while stopped.")
+    actions.add_argument("--restore", type=Path, help="Restore a .ssbackup archive while stopped.")
+    parser.add_argument(
+        "--confirm-restore", action="store_true", help="Confirm replacing current data."
+    )
+    parser.add_argument(
+        "--result-file", type=Path, help="New JSON result path for backup or restore."
+    )
     parser.add_argument("--allow-lan", action="store_true", help="Allow phones on a trusted LAN.")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int)
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--data-mode", choices=[mode.value for mode in DataMode])
     parser.add_argument(
@@ -120,11 +130,93 @@ def parse_arguments(arguments: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--status-file", type=Path, help="New JSON status path for a headless run.")
     parser.add_argument("--stop-file", type=Path, help="Create this file to stop a headless run.")
     options = parser.parse_args(arguments)
+    recovery = options.backup is not None or options.restore is not None
+    if recovery and (
+        options.allow_lan
+        or options.port is not None
+        or options.frontend_dir is not None
+        or options.status_file is not None
+        or options.stop_file is not None
+    ):
+        parser.error("backup and restore cannot be combined with server options")
+    if options.restore is not None and not options.confirm_restore:
+        parser.error("--restore requires --confirm-restore because it replaces current data")
+    if options.confirm_restore and options.restore is None:
+        parser.error("--confirm-restore requires --restore")
+    if options.result_file is not None and not recovery:
+        parser.error("--result-file requires --backup or --restore")
     if options.headless and (options.status_file is None or options.stop_file is None):
         parser.error("--headless requires --status-file and --stop-file")
     if not options.headless and (options.status_file is not None or options.stop_file is not None):
         parser.error("--status-file and --stop-file require --headless")
     return options
+
+
+def run_recovery(
+    settings: Settings,
+    path: Path,
+    restore: bool,
+    result_file: Path | None,
+    installed_directory: Path | None,
+) -> int:
+    path = path.expanduser().resolve()
+    result: dict[str, object] = {
+        "operation": "restore" if restore else "backup",
+        "success": False,
+        "path": str(path),
+        "safety_backup": None,
+        "error": None,
+    }
+    result_stream = None
+    try:
+        if result_file is not None:
+            result_file = result_file.expanduser().resolve()
+            if result_file.is_relative_to(settings.data_dir.resolve()) or (
+                installed_directory is not None and result_file.is_relative_to(installed_directory)
+            ):
+                raise ValueError(
+                    "Save recovery results outside the data and application directories."
+                )
+            if result_file == path:
+                raise ValueError("The result file and backup archive need different paths.")
+            result_stream = result_file.open("x", encoding="utf-8")
+        if installed_directory is not None and settings.data_dir.resolve().is_relative_to(
+            installed_directory
+        ):
+            raise ValueError("Store application data outside the application bundle.")
+        if (
+            not restore
+            and installed_directory is not None
+            and path.is_relative_to(installed_directory)
+        ):
+            raise ValueError("Save backups outside the application bundle.")
+        recovery = RecoveryService(settings)
+        if restore:
+            safety_backup = recovery.restore_backup(path)
+            result["safety_backup"] = str(safety_backup) if safety_backup is not None else None
+        else:
+            recovery.create_backup(path)
+        result["success"] = True
+    except Exception as error:
+        logging.getLogger(__name__).exception("Desktop recovery failed")
+        result["error"] = str(error)
+    finally:
+        if result_stream is not None:
+            with result_stream:
+                json.dump(result, result_stream)
+    if sys.stdout is not None:
+        print(json.dumps(result))
+    elif result_file is None:
+        from tkinter import messagebox
+
+        if result["success"]:
+            message = f"{'Restored' if restore else 'Saved backup'}: {path}"
+            if result["safety_backup"] is not None:
+                message += f"\nPrevious data recovery copy: {result['safety_backup']}"
+            messagebox.showinfo("Recovery completed", message)
+        else:
+            messagebox.showerror("Recovery failed", str(result["error"]))
+    return 0 if result["success"] else 1
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -135,6 +227,14 @@ def main(arguments: Sequence[str] | None = None) -> int:
     if options.data_mode is not None:
         settings = replace(settings, data_mode=DataMode(options.data_mode))
     installed_directory = application_directory()
+    if options.backup is not None or options.restore is not None:
+        return run_recovery(
+            settings,
+            options.restore if options.restore is not None else options.backup,
+            restore=options.restore is not None,
+            result_file=options.result_file,
+            installed_directory=installed_directory,
+        )
     if installed_directory is not None and settings.data_dir.resolve().is_relative_to(
         installed_directory
     ):
@@ -143,7 +243,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     controller = DesktopServer(
         settings=settings,
         frontend_directory=(options.frontend_dir or frontend_directory()).resolve(),
-        port=options.port,
+        port=options.port if options.port is not None else 8765,
     )
     try:
         if options.headless:
@@ -155,7 +255,9 @@ def main(arguments: Sequence[str] | None = None) -> int:
             )
         from desktop.window import LauncherWindow
 
-        LauncherWindow(controller, allow_lan=options.allow_lan).run()
+        LauncherWindow(
+            controller, allow_lan=options.allow_lan, installed_directory=installed_directory
+        ).run()
         return 0
     except Exception:
         logging.getLogger(__name__).exception("Desktop launcher failed")

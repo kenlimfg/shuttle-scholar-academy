@@ -11,7 +11,6 @@ from shuttle_scholar.auth.api import SessionResponse
 from shuttle_scholar.config import Settings
 from shuttle_scholar.lesson_resources.domain import AssignmentStatus, ResourceCost
 from shuttle_scholar.lesson_resources.schemas import ResourcesResponse
-from shuttle_scholar.main import create_app
 from shuttle_scholar.management.domain import RateUnit
 from shuttle_scholar.persistence.database import Database
 from shuttle_scholar.persistence.models import (
@@ -22,6 +21,7 @@ from shuttle_scholar.persistence.models import (
     UserRecord,
 )
 from shuttle_scholar.planning.domain import PlanningValidationError
+from tests.support import restart_client
 from tests.test_management import CatalogClient, record_id
 from tests.test_monthly_planning import Planner, Source
 
@@ -483,8 +483,7 @@ def test_resource_snapshots_survive_restart(allocator: Allocator, settings: Sett
         assignments=[assignment("court", court, "proposed", {"amount_minor": 0, "unit": "hour"})],
         players_per_coach_override=3,
     )
-    with TestClient(create_app(settings=settings), base_url="http://127.0.0.1") as restarted:
-        restarted.cookies.update(allocator.client.cookies)
+    with restart_client(allocator.client, settings) as restarted:
         assert (
             Allocator.detail(restarted.get(f"/api/v1/lessons/{detail.lesson.id}/resources"))
             == saved

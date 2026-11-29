@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import cast
@@ -70,17 +71,16 @@ def test_first_owner_requires_a_local_client_and_host(
         assert remote.get("/api/v1/auth/status").json()["setup_required"] is True
 
 
-def test_concurrent_bootstrap_creates_only_one_owner(settings: Settings) -> None:
+def test_concurrent_bootstrap_creates_only_one_owner(
+    application: FastAPI, client: TestClient
+) -> None:
     with (
-        TestClient(
-            create_app(settings=settings), base_url="http://127.0.0.1", client=("127.0.0.1", 1)
-        ) as first,
-        TestClient(
-            create_app(settings=settings), base_url="http://127.0.0.1", client=("127.0.0.1", 2)
+        closing(
+            TestClient(application, base_url="http://127.0.0.1", client=("127.0.0.1", 2))
         ) as second,
         ThreadPoolExecutor(max_workers=2) as executor,
     ):
-        one = executor.submit(first.post, "/api/v1/auth/bootstrap", json=OWNER_REQUEST)
+        one = executor.submit(client.post, "/api/v1/auth/bootstrap", json=OWNER_REQUEST)
         two = executor.submit(second.post, "/api/v1/auth/bootstrap", json=OWNER_REQUEST)
         assert sorted([one.result().status_code, two.result().status_code]) == [201, 409]
 

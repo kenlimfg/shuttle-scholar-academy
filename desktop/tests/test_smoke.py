@@ -1,10 +1,12 @@
+import json
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from unittest.mock import MagicMock, Mock
 
 import pytest
 
-from desktop.smoke import FrozenApplication
+from desktop.smoke import FrozenApplication, run_recovery_command
 
 
 @dataclass
@@ -84,3 +86,38 @@ def test_successful_requested_shutdown_can_be_checked_again(
 
     assert process.waits == [15]
     assert (tmp_path / "run" / "stop").is_file()
+
+
+def test_recovery_smoke_requires_json_result_from_windowed_executable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "desktop.smoke.subprocess.run", Mock(return_value=subprocess.CompletedProcess([], 0))
+    )
+    with pytest.raises(AssertionError, match="did not report a result"):
+        run_recovery_command(
+            tmp_path / "app.exe", tmp_path / "run", tmp_path / "data", tmp_path / "saved.ssbackup"
+        )
+
+
+def test_recovery_smoke_confirms_restore_and_checks_result_and_exit_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def run_command(arguments: list[str], **options: object) -> subprocess.CompletedProcess[bytes]:
+        result_index = arguments.index("--result-file") + 1
+        Path(arguments[result_index]).write_text(
+            json.dumps({"success": True, "operation": "restore"})
+        )
+        assert "--confirm-restore" in arguments
+        assert options["stdout"] == subprocess.DEVNULL
+        return subprocess.CompletedProcess(arguments, 1)
+
+    monkeypatch.setattr("desktop.smoke.subprocess.run", run_command)
+    with pytest.raises(AssertionError, match="exit 1"):
+        run_recovery_command(
+            tmp_path / "app.exe",
+            tmp_path / "run",
+            tmp_path / "data",
+            tmp_path / "saved.ssbackup",
+            restore=True,
+        )

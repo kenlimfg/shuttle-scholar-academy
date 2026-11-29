@@ -62,6 +62,9 @@ jobs:
           ${{ matrix.python }} -m ruff format --check --config backend/pyproject.toml desktop
           ${{ matrix.python }} -m mypy --strict backend/src desktop
           ${{ matrix.python }} -m pytest desktop/tests -q
+      - name: Verify backup restore and migration recovery
+        working-directory: backend
+        run: ../${{ matrix.python }} -m pytest tests/test_recovery.py tests/test_data_directory_lock.py -q
       - name: Build and verify native package
         run: |
           npm run build

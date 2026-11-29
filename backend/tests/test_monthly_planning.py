@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import cast
@@ -12,8 +13,6 @@ from sqlalchemy import select
 
 from shuttle_scholar.auth.api import SessionResponse
 from shuttle_scholar.auth.dependencies import SESSION_COOKIE
-from shuttle_scholar.config import Settings
-from shuttle_scholar.main import create_app
 from shuttle_scholar.persistence.database import Database
 from shuttle_scholar.persistence.models import BusinessRecord, MonthlyPlanRecord, UserRecord
 from shuttle_scholar.planning.domain import PlanStatus
@@ -466,12 +465,12 @@ def test_invalid_rebuild_keeps_the_previous_draft_unchanged(
 
 
 def test_concurrent_creation_is_idempotent_and_concurrent_rebuild_has_one_winner(
-    planner: Planner, settings: Settings, application: FastAPI
+    planner: Planner, application: FastAPI
 ) -> None:
     planner.source()
     with (
-        TestClient(
-            create_app(settings=settings), base_url="http://127.0.0.1", client=("127.0.0.1", 2)
+        closing(
+            TestClient(application, base_url="http://127.0.0.1", client=("127.0.0.1", 2))
         ) as other,
         ThreadPoolExecutor(max_workers=2) as executor,
     ):

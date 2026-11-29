@@ -11,7 +11,6 @@ from shuttle_scholar.auth.api import SessionResponse
 from shuttle_scholar.billing.domain import ChargePricing
 from shuttle_scholar.billing.schemas import BillingResponse, BillResponse, BookingBilling
 from shuttle_scholar.config import Settings
-from shuttle_scholar.main import create_app
 from shuttle_scholar.management.domain import CatalogConflict
 from shuttle_scholar.persistence.database import Database
 from shuttle_scholar.persistence.models import (
@@ -19,6 +18,7 @@ from shuttle_scholar.persistence.models import (
     ChargeRecord,
     UserRecord,
 )
+from tests.support import restart_client
 from tests.test_attendance import AttendanceClient
 from tests.test_lesson_resources import Allocator, assignment
 from tests.test_management import CatalogClient, record_id
@@ -418,10 +418,7 @@ def test_receipts_allocations_and_retry_keys_survive_restart(
     original = biller.detail(biller.generate()).bills[0]
     biller.bill(biller.pay(original, "persisted", amount_minor=9000))
     saved = biller.read()
-    with TestClient(
-        create_app(settings=settings), base_url="http://127.0.0.1", client=("127.0.0.1", 1)
-    ) as restarted:
-        restarted.cookies.update(biller.client.cookies)
+    with restart_client(biller.client, settings) as restarted:
         assert biller.detail(restarted.get("/api/v1/billing?month=2026-12")) == saved
         retry = restarted.post(
             f"/api/v1/bills/{original.id}/receipts",

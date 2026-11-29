@@ -25,6 +25,7 @@ from shuttle_scholar.lesson_resources.api import router as lesson_resources_rout
 from shuttle_scholar.management.api import router as management_router
 from shuttle_scholar.management.domain import CatalogConflict, CatalogNotFound, StaleCatalogVersion
 from shuttle_scholar.persistence.database import Database
+from shuttle_scholar.persistence.locking import DataDirectoryLock
 from shuttle_scholar.planning.api import router as planning_router
 from shuttle_scholar.planning.domain import PlanningValidationError
 from shuttle_scholar.reconciliation.api import router as reconciliation_router
@@ -41,18 +42,28 @@ def default_frontend_directory() -> Path:
     return repository_directory / "frontend" / "dist" / "shuttle-scholar-academy" / "browser"
 
 
-def create_app(static_directory: Path | None = None, settings: Settings | None = None) -> FastAPI:
+def create_app(
+    static_directory: Path | None = None,
+    settings: Settings | None = None,
+    *,
+    directory_lock_held: bool = False,
+) -> FastAPI:
     app_settings = settings if settings is not None else Settings.from_environment()
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-        database = Database(app_settings.database_path)
+        directory_lock = None if directory_lock_held else DataDirectoryLock(app_settings.data_dir)
+        database = Database(app_settings.database_path, data_mode=app_settings.data_mode)
         try:
+            if directory_lock is not None:
+                directory_lock.acquire()
             database.initialize()
             application.state.database = database
             yield
         finally:
             database.close()
+            if directory_lock is not None:
+                directory_lock.release()
 
     application = FastAPI(title="Shuttle Scholar Academy", version="0.1.0", lifespan=lifespan)
     application.state.settings = app_settings

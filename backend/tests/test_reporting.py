@@ -10,11 +10,11 @@ from sqlalchemy import select
 
 from shuttle_scholar.auth.api import SessionResponse
 from shuttle_scholar.config import Settings
-from shuttle_scholar.main import create_app
 from shuttle_scholar.persistence.database import Database
 from shuttle_scholar.persistence.models import BusinessRecord, ReceiptRecord, UserRecord
 from shuttle_scholar.reconciliation.schemas import EntitlementResponse, ReconciliationResponse
 from shuttle_scholar.reporting.schemas import ExpenseResponse, ReportResponse
+from tests.support import restart_client
 from tests.test_billing import Biller
 from tests.test_lesson_resources import Allocator, assignment
 
@@ -368,10 +368,7 @@ def test_expense_retries_versions_corrections_reversals_and_restart(
     saved = reporter.read()
     assert saved.totals[0].general_expense_minor == 0
     assert len(saved.expenses) == 1
-    with TestClient(
-        create_app(settings=settings), base_url="http://127.0.0.1", client=("127.0.0.1", 1)
-    ) as restarted:
-        restarted.cookies.update(reporter.client.cookies)
+    with restart_client(reporter.client, settings) as restarted:
         assert Reporter(restarted, owner).read() == saved
 
 
