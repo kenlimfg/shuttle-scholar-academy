@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict
 from shuttle_scholar.auth.dependencies import AppSettings, CurrentIdentity, DatabaseSession
 from shuttle_scholar.config import DataMode
 from shuttle_scholar.scheduling.application import list_lessons
+from shuttle_scholar.scheduling.calendar import CalendarResponse, CalendarService
 
 router = APIRouter(tags=["scheduling"])
 
@@ -36,3 +37,13 @@ def get_lessons(
     return LessonListingResponse.model_validate(
         list_lessons(session, identity.user.business_id, settings.data_mode)
     )
+
+
+@router.get("/calendar")
+def get_calendar(
+    identity: CurrentIdentity,
+    session: DatabaseSession,
+    settings: AppSettings,
+    month: str | None = None,
+) -> CalendarResponse:
+    return CalendarService(session, identity, settings.data_mode).read(month)

@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
   WritableSignal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -25,20 +26,7 @@ import { LessonAttendance } from './features/attendance/pages/lesson-attendance/
 import { Billing } from './features/billing/pages/billing/billing';
 import { Reconciliation } from './features/reconciliation/pages/reconciliation/reconciliation';
 import { Reporting } from './features/reporting/pages/reporting/reporting';
-
-enum WorkspaceView {
-  Schedule = 'schedule',
-  Accounts = 'accounts',
-  Students = 'students',
-  Resources = 'resources',
-  RegularClasses = 'regularClasses',
-  MonthlyPlanning = 'monthlyPlanning',
-  LessonResources = 'lessonResources',
-  Attendance = 'attendance',
-  Billing = 'billing',
-  Reconciliation = 'reconciliation',
-  Reporting = 'reporting',
-}
+import { WorkspaceNavigation, WorkspaceRequest, WorkspaceView } from './workspace-navigation';
 
 @Component({
   selector: 'app-root',
@@ -63,6 +51,7 @@ enum WorkspaceView {
 export class App {
   protected readonly auth: AuthService = inject(AuthService);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+  private readonly navigation: WorkspaceNavigation = inject(WorkspaceNavigation);
   protected readonly authStatus: typeof AuthStatus = AuthStatus;
   protected readonly dataMode: typeof DataMode = DataMode;
   protected readonly userRole: typeof UserRole = UserRole;
@@ -78,7 +67,19 @@ export class App {
         this.activeView.set(WorkspaceView.Schedule);
         this.signOutError.set(null);
         this.pendingWorkspaceChanges.set(false);
+        this.navigation.reset();
       }
+    });
+    effect((): void => {
+      const request: WorkspaceRequest | null = this.navigation.request();
+      if (!request) return;
+      untracked((): void => {
+        if (this.pendingWorkspaceChanges() || this.auth.session()?.user.role !== UserRole.Owner) {
+          this.navigation.clearRequest();
+          return;
+        }
+        this.activeView.set(request.view);
+      });
     });
     this.auth.restoreSession();
   }
@@ -93,6 +94,7 @@ export class App {
 
   protected navigateTo(view: WorkspaceView): void {
     if (this.pendingWorkspaceChanges()) return;
+    this.navigation.clearRequest();
     this.activeView.set(view);
   }
 

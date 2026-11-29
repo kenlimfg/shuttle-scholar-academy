@@ -15,6 +15,7 @@ import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { App } from './app';
+import { WorkspaceNavigation, WorkspaceView } from './workspace-navigation';
 import {
   BillingFrequency,
   FeeScope,
@@ -223,6 +224,45 @@ describe('Monthly planning workspace navigation', (): void => {
     expectPlanRead().flush(savedPlan);
     await fixture.whenStable();
     expect(selection().checked).toBe(false);
+  });
+
+  it('rejects calendar navigation while a draft is pending without replaying it later', async (): Promise<void> => {
+    await excludeStudent();
+    const navigation: WorkspaceNavigation = TestBed.inject(WorkspaceNavigation);
+    navigation.navigate(WorkspaceView.Attendance, { month: '2027-02', lessonId: 'lesson-2' });
+    await fixture.whenStable();
+    expect(element.querySelector('h1')?.textContent).toBe('Monthly planning');
+    expect(navigation.request()).toBeNull();
+    button('Discard selection changes').click();
+    await fixture.whenStable();
+    expect(element.querySelector('h1')?.textContent).toBe('Monthly planning');
+  });
+
+  it('opens calendar billing in its selected month and clears the selection on sign-out', async (): Promise<void> => {
+    const navigation: WorkspaceNavigation = TestBed.inject(WorkspaceNavigation);
+    navigation.calendarMonth.set('2027-02');
+    navigation.navigate(WorkspaceView.Billing, { month: '2027-02', lessonId: 'lesson-2' });
+    await fixture.whenStable();
+    const blocks: DeferBlockFixture[] = await fixture.getDeferBlocks();
+    await blocks[0].render(DeferBlockState.Complete);
+    const request: TestRequest = http.expectOne(
+      (candidate: HttpRequest<unknown>): boolean => candidate.url === '/api/v1/billing',
+    );
+    expect(request.request.params.get('month')).toBe('2027-02');
+    request.flush({
+      month: '2027-02',
+      currency: 'SGD',
+      business_timezone: 'Asia/Singapore',
+      bookings: [],
+      bills: [],
+    });
+    await fixture.whenStable();
+    expect(element.querySelector<HTMLInputElement>('#billing-month')?.value).toBe('2027-02');
+    button('Sign out').click();
+    http.expectOne('/api/v1/auth/logout').flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+    expect(navigation.request()).toBeNull();
+    expect(navigation.calendarMonth()).toBeNull();
   });
 
   it('allows account navigation and sign-out after explicitly discarding selection changes', async (): Promise<void> => {
@@ -493,6 +533,11 @@ describe('Monthly planning workspace navigation', (): void => {
     http.expectOne('/api/v1/auth/login').flush({
       ...ownerSession,
       user: { ...ownerSession.user, id: 'coach-1', role: UserRole.Coach },
+    });
+    await fixture.whenStable();
+    TestBed.inject(WorkspaceNavigation).navigate(WorkspaceView.Billing, {
+      month: '2027-02',
+      lessonId: 'lesson-2',
     });
     await fixture.whenStable();
     expect(element.querySelector('nav[aria-label="Workspace"]')).toBeNull();

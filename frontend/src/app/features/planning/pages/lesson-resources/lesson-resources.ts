@@ -13,6 +13,11 @@ import {
   WritableSignal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  LessonContext,
+  WorkspaceNavigation,
+  WorkspaceView,
+} from '../../../../workspace-navigation';
 import { finalize, Subscription } from 'rxjs';
 
 import { RateUnit } from '../../../academy/data-access/catalog.models';
@@ -55,13 +60,19 @@ export class LessonResources {
   readonly pendingChangesChange: OutputEmitterRef<boolean> = output<boolean>();
   private readonly api: LessonResourceApi = inject(LessonResourceApi);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+  private readonly entryLesson: LessonContext | null = inject(WorkspaceNavigation).lessonFor(
+    WorkspaceView.LessonResources,
+  );
+  private requestedLessonId: string | null = this.entryLesson?.lessonId ?? null;
   private readSubscription: Subscription | null = null;
   protected readonly loadStatus: typeof ResourceLoadStatus = ResourceLoadStatus;
   protected readonly assignmentStatus: typeof AssignmentStatus = AssignmentStatus;
   protected readonly rateUnit: typeof RateUnit = RateUnit;
   protected readonly resourceKind: typeof ResourceKind = ResourceKind;
   protected readonly kinds: readonly ResourceKind[] = [ResourceKind.Court, ResourceKind.Coach];
-  protected readonly month: WritableSignal<string> = signal(this.currentMonth());
+  protected readonly month: WritableSignal<string> = signal(
+    this.entryLesson?.month ?? this.currentMonth(),
+  );
   protected readonly lessons: WritableSignal<readonly ResourceLesson[]> = signal([]);
   protected readonly selectedLesson: WritableSignal<string> = signal('');
   protected readonly status: WritableSignal<ResourceLoadStatus> = signal(
@@ -110,6 +121,7 @@ export class LessonResources {
       input.value = this.month();
       return;
     }
+    this.requestedLessonId = null;
     this.month.set(input.value);
     this.loadMonth();
   }
@@ -120,6 +132,7 @@ export class LessonResources {
       select.value = this.selectedLesson();
       return;
     }
+    this.requestedLessonId = null;
     this.selectedLesson.set(select.value);
     this.draft.set(null);
     this.loadLesson();
@@ -146,9 +159,21 @@ export class LessonResources {
       .subscribe({
         next: (response: ResourceLessonList): void => {
           this.lessons.set(response.items);
-          if (response.items.length === 0) this.status.set(ResourceLoadStatus.Ready);
+          const requestedLessonId: string | null = this.requestedLessonId;
+          if (
+            requestedLessonId &&
+            !response.items.some(
+              (lesson: ResourceLesson): boolean => lesson.id === requestedLessonId,
+            )
+          ) {
+            this.status.set(ResourceLoadStatus.Ready);
+            this.error.set(
+              'The selected calendar lesson is no longer available. Choose another lesson.',
+            );
+          } else if (response.items.length === 0) this.status.set(ResourceLoadStatus.Ready);
           else {
-            this.selectedLesson.set(response.items[0].id);
+            this.selectedLesson.set(requestedLessonId ?? response.items[0].id);
+            this.requestedLessonId = null;
             this.loadLesson();
           }
         },

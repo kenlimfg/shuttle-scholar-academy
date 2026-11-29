@@ -4,6 +4,7 @@ import {
   type APIResponse,
   type ConsoleMessage,
   type Locator,
+  type Page,
   type PlaywrightTestArgs,
   type Response,
   type Route,
@@ -27,13 +28,7 @@ interface LessonResponse {
   readonly participant_count: number;
 }
 
-interface LessonListingResponse {
-  readonly data_mode: 'sample';
-  readonly business_timezone: string;
-  readonly lessons: readonly LessonResponse[];
-}
-
-const lessonsEndpoint: string = '**/api/v1/lessons';
+const calendarEndpoint: string = '**/api/v1/calendar*';
 const expectedLesson: LessonResponse = {
   id: 'sample-lesson-001',
   title: 'Adult group',
@@ -42,14 +37,23 @@ const expectedLesson: LessonResponse = {
   venue_name: 'Sample Sports Hall',
   participant_count: 6,
 };
-const expectedListing: LessonListingResponse = {
-  data_mode: 'sample',
-  business_timezone: 'Asia/Singapore',
-  lessons: [expectedLesson],
-};
 
-function isLessonsResponse(response: Response): boolean {
-  return new URL(response.url()).pathname === '/api/v1/lessons';
+function isDecemberCalendarResponse(response: Response): boolean {
+  const url: URL = new URL(response.url());
+  return url.pathname === '/api/v1/calendar' && url.searchParams.get('month') === '2026-12';
+}
+
+async function selectDecember(page: Page): Promise<Response> {
+  const monthInput: Locator = page.getByLabel('Month', { exact: true });
+  await expect(monthInput).toBeEnabled();
+  const responsePromise: Promise<Response> = page.waitForResponse(isDecemberCalendarResponse);
+  if ((await monthInput.inputValue()) === '2026-12') {
+    await page.getByRole('button', { name: 'Refresh calendar', exact: true }).click();
+  } else {
+    await monthInput.fill('2026-12');
+    await monthInput.press('Tab');
+  }
+  return responsePromise;
 }
 
 test('serves the production application and displays the API lesson in Singapore time', async ({
@@ -68,21 +72,23 @@ test('serves the production application and displays the API lesson in Singapore
     if (response.request().resourceType() === 'script') scriptResponses.push(response);
   });
 
-  const lessonsResponsePromise: Promise<Response> = page.waitForResponse(isLessonsResponse);
   const documentResponse: Response | null = await page.goto('/');
-  const lessonsResponse: Response = await lessonsResponsePromise;
+  const calendarResponse: Response = await selectDecember(page);
 
   expect(documentResponse?.status()).toBe(200);
-  expect(lessonsResponse.status()).toBe(200);
-  expect(lessonsResponse.headers()['content-type']).toContain('application/json');
-  const listing: unknown = await lessonsResponse.json();
-  expect(listing).toEqual({
-    ...expectedListing,
-    lessons: expect.arrayContaining([expectedLesson]),
+  expect(calendarResponse.status()).toBe(200);
+  expect(calendarResponse.headers()['content-type']).toContain('application/json');
+  const listing: unknown = await calendarResponse.json();
+  expect(listing).toMatchObject({
+    month: '2026-12',
+    data_mode: 'sample',
+    business_timezone: 'Asia/Singapore',
+    lessons: expect.arrayContaining([expect.objectContaining({ ...expectedLesson })]),
   });
 
   await expect(page.getByRole('heading', { name: 'Lesson schedule', exact: true })).toBeVisible();
   await expect(page.getByText('Sample data', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Month', { exact: true })).toHaveValue('2026-12');
   const lesson: Locator = page.getByRole('article', { name: expectedLesson.title });
   await expect(lesson).toBeVisible();
   await expect(lesson.getByText(expectedLesson.venue_name, { exact: true })).toBeVisible();
@@ -90,7 +96,7 @@ test('serves the production application and displays the API lesson in Singapore
   await expect(lesson).toContainText(/5\s+Dec(?:ember)?/);
   await expect(lesson.locator('time').filter({ hasText: /^9:00\s*am$/i })).toBeVisible();
   await expect(lesson.locator('time').filter({ hasText: /^10:00\s*am$/i })).toBeVisible();
-  await expect(page.getByText('Singapore Standard Time', { exact: true })).toBeVisible();
+  await expect(lesson.getByText('Singapore Standard Time', { exact: true })).toBeVisible();
   expect(await page.evaluate((): string => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe(
     'America/Los_Angeles',
   );
@@ -106,40 +112,58 @@ test('serves the production application and displays the API lesson in Singapore
   ).toBe(true);
 });
 
-test('recovers from a failed request when the coach retries', async ({
+test('recovers from a failed calendar request without changing the selected month', async ({
   page,
 }: Pick<PlaywrightTestArgs, 'page'>): Promise<void> => {
-  await page.route(lessonsEndpoint, (route: Route): Promise<void> =>
+  await page.goto('/');
+  expect((await selectDecember(page)).status()).toBe(200);
+  await page.route(calendarEndpoint, (route: Route): Promise<void> =>
     route.fulfill({ status: 503, json: { detail: 'Temporarily unavailable' } }),
   );
-  await page.goto('/');
+  await page.getByRole('button', { name: 'Refresh calendar', exact: true }).click();
 
   const errorMessage: Locator = page.getByRole('alert');
   await expect(errorMessage.getByRole('heading', { name: 'Unable to load lessons' })).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(0);
 
-  await page.unroute(lessonsEndpoint);
-  const lessonsResponsePromise: Promise<Response> = page.waitForResponse(isLessonsResponse);
+  await page.unroute(calendarEndpoint);
+  const calendarResponsePromise: Promise<Response> = page.waitForResponse(
+    isDecemberCalendarResponse,
+  );
   await errorMessage.getByRole('button', { name: 'Retry', exact: true }).click();
-  expect((await lessonsResponsePromise).status()).toBe(200);
+  expect((await calendarResponsePromise).status()).toBe(200);
 
   await expect(page.getByRole('article', { name: 'Adult group' })).toBeVisible();
   await expect(errorMessage).toHaveCount(0);
 });
 
-test('shows an empty schedule when the API returns no lessons', async ({
+test('shows an empty calendar month without leaking lessons from other months', async ({
   page,
 }: Pick<PlaywrightTestArgs, 'page'>): Promise<void> => {
-  await page.route(lessonsEndpoint, (route: Route): Promise<void> =>
-    route.fulfill({
-      json: { data_mode: 'sample', business_timezone: 'Asia/Singapore', lessons: [] },
-    }),
-  );
   await page.goto('/');
+  await page.getByLabel('Month', { exact: true }).fill('2099-12');
+  await page.getByLabel('Month', { exact: true }).press('Tab');
 
   await expect(
     page.getByRole('status').getByRole('heading', { name: 'No lessons scheduled' }),
   ).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByLabel('Month', { exact: true })).toHaveValue('2099-12');
+});
+
+test('opens the current Singapore month and allows selecting another month', async ({
+  page,
+}: Pick<PlaywrightTestArgs, 'page'>): Promise<void> => {
+  await page.goto('/');
+  const currentMonth: string = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Singapore',
+    year: 'numeric',
+    month: '2-digit',
+  }).format(new Date());
+  await expect(page.getByLabel('Month', { exact: true })).toHaveValue(currentMonth);
+  expect((await selectDecember(page)).status()).toBe(200);
+  await expect(page.getByRole('article', { name: 'Adult group', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Month', { exact: true })).toHaveValue(currentMonth);
 });
