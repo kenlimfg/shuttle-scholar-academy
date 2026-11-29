@@ -4,6 +4,7 @@ import {
   type APIResponse,
   type Locator,
   type PlaywrightTestArgs,
+  type Response,
   type TestInfo,
 } from '@playwright/test';
 
@@ -53,7 +54,13 @@ test('an owner can add a coach who cannot administer accounts', async ({
   await form.getByLabel('Email', { exact: true }).fill(coach.email);
   await form.getByLabel('Account password', { exact: true }).fill(coach.password);
   await form.getByLabel('Role', { exact: true }).selectOption('coach');
+  const createdResponse: Promise<Response> = page.waitForResponse(
+    (response: Response): boolean =>
+      new URL(response.url()).pathname === '/api/v1/auth/users' &&
+      response.request().method() === 'POST',
+  );
   await form.getByRole('button', { name: 'Create account', exact: true }).click();
+  expect((await createdResponse).status()).toBe(201);
   await expect(page.getByText(coach.email, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();

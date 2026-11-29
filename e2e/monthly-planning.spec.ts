@@ -260,6 +260,9 @@ test('reviews dated enrolments, preserves exclusions through closures and rebuil
   expect(await readMonthlyPlan(page.request, month)).toEqual(confirmed);
 
   await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Lesson schedule', exact: true })).toBeVisible();
+  await page.getByLabel('Month', { exact: true }).fill(month);
+  await page.getByLabel('Month', { exact: true }).press('Tab');
   const published: readonly PublishedLesson[] = await readPublishedLessons(page.request);
   const ownPublished: readonly PublishedLesson[] = published.filter(
     (lesson: PublishedLesson): boolean => originalLessonIds.includes(lesson.id),

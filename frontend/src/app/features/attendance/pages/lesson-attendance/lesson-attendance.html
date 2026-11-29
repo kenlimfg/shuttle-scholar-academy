@@ -9,7 +9,7 @@
 </div>
 <p class="payment-note">
   Attendance is separate from payment. These actions do not collect money, settle bills or issue
-  credits. Payment and credit processing will be available in a later step.
+  credits. Use Billing for payments and Missed lessons for approved makeups or credits.
 </p>
 <div class="field-row">
   <div class="field">
@@ -30,8 +30,11 @@
       [disabled]="hasChanges() || busy() || lessons().length === 0"
       (change)="selectLesson($event)"
     >
+      <option value="" [selected]="selectedLesson() === ''" disabled>Choose a lesson</option>
       @for (lesson of lessons(); track lesson.id) {
-      <option [value]="lesson.id">{{ lessonLabel(lesson) }}</option>
+      <option [value]="lesson.id" [selected]="selectedLesson() === lesson.id">
+        {{ lessonLabel(lesson) }}
+      </option>
       }
     </select>
   </div>

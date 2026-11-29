@@ -26,8 +26,11 @@
     [disabled]="busy() || hasChanges()"
     (change)="selectLesson($event)"
   >
+    <option value="" [selected]="selectedLesson() === ''" disabled>Choose a lesson</option>
     @for (lesson of lessons(); track lesson.id) {
-    <option [value]="lesson.id">{{ lessonLabel(lesson) }}</option>
+    <option [value]="lesson.id" [selected]="selectedLesson() === lesson.id">
+      {{ lessonLabel(lesson) }}
+    </option>
     }
   </select>
 </div>

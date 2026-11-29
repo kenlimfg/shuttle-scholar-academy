@@ -21,6 +21,7 @@ import {
   PendingPaymentStore,
 } from '../../data-access/pending-payment-store';
 import { Billing } from './billing';
+import { WorkspaceNavigation, WorkspaceView } from '../../../../workspace-navigation';
 
 class MemoryPaymentStore {
   attempt: PaymentAttempt | null = null;
@@ -165,6 +166,29 @@ describe('Billing', (): void => {
     request.flush(saved);
     await fixture.whenStable();
   }
+
+  it('prioritizes payment recovery over a different calendar month', async (): Promise<void> => {
+    await load();
+    fixture.destroy();
+    store.attempt = {
+      kind: PaymentKind.Settlement,
+      billId: 'bill-monthly',
+      month: '2026-12',
+      request: { request_key: 'pending-payment', version: 1 },
+    };
+    TestBed.inject(WorkspaceNavigation).navigate(WorkspaceView.Billing, {
+      month: '2027-02',
+      lessonId: 'lesson-2',
+    });
+    createComponent();
+    const request: TestRequest = read();
+    expect(request.request.params.get('month')).toBe('2026-12');
+    request.flush(saved);
+    await fixture.whenStable();
+    expect(element.querySelector<HTMLInputElement>('#billing-month')?.value).toBe('2026-12');
+    expect(element.textContent).toContain('A payment is awaiting confirmation');
+    expect(pending).toBe(true);
+  });
 
   function card(): HTMLElement {
     return element.querySelector<HTMLElement>('[data-bill-id="bill-monthly"]')!;

@@ -19,6 +19,8 @@ test('creates the first local owner account', async ({
     await signIn(page);
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Lesson schedule' })).toBeVisible();
+    await page.getByLabel('Month', { exact: true }).fill('2026-12');
+    await page.getByLabel('Month', { exact: true }).press('Tab');
     await expect(page.getByRole('article', { name: 'Adult group' })).toBeVisible();
     return;
   }
@@ -31,6 +33,8 @@ test('creates the first local owner account', async ({
   await page.getByLabel('Password', { exact: true }).fill(sampleOwner.password);
   await page.getByRole('button', { name: 'Create owner account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Lesson schedule' })).toBeVisible();
+  await page.getByLabel('Month', { exact: true }).fill('2026-12');
+  await page.getByLabel('Month', { exact: true }).press('Tab');
   await expect(page.getByRole('article', { name: 'Adult group' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Lesson schedule' })).toBeVisible();

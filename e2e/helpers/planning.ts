@@ -27,6 +27,7 @@ export enum PlanningScenario {
   BillingMonthly = 'billing-monthly',
   BillingAfterLesson = 'billing-after-lesson',
   BillingRetry = 'billing-retry',
+  CalendarJourney = 'calendar-journey',
 }
 
 export enum PlanStatus {
@@ -247,6 +248,7 @@ export function planningMonth(testInfo: TestInfo, scenario: PlanningScenario): s
     [PlanningScenario.BillingMonthly]: '01',
     [PlanningScenario.BillingAfterLesson]: '02',
     [PlanningScenario.BillingRetry]: '03',
+    [PlanningScenario.CalendarJourney]: '04',
   };
   const month: string = scenarioMonths[scenario];
   return `${year}-${month}`;
@@ -368,6 +370,7 @@ export async function createPlanningFixture(
 
 export async function openPlanningMonth(page: Page, month: string): Promise<void> {
   await page.getByRole('button', { name: 'Monthly planning', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Monthly planning', exact: true })).toBeVisible();
   const responsePromise: Promise<Response> = page.waitForResponse(
     (response: Response): boolean =>
       new URL(response.url()).pathname === `/api/v1/monthly-plans/${month}` &&

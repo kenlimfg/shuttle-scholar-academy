@@ -2,7 +2,7 @@
 
 A badminton coaching management application built with Angular 22 and FastAPI.
 
-The application serves Angular through FastAPI with SQLite storage and local accounts. Owners can manage students and coaching resources, prepare and confirm monthly lesson drafts, arrange courts and coaches, add trials or ad hoc participants, record attendance, move individual bookings, and record monthly or per-lesson charges and receipts. Missed-lesson reconciliation links makeups and later credits to their original bookings; financial figures separate lesson income, cash, balances, credits, and expenses.
+The application serves Angular through FastAPI with SQLite storage and local accounts. Owners can manage students and coaching resources, prepare and confirm monthly lesson drafts, arrange courts and coaches, add trials or ad hoc participants, record attendance, move individual bookings, and record monthly or per-lesson charges and receipts. Missed-lesson reconciliation links makeups and later credits to their original bookings; financial figures separate lesson income, cash, balances, credits, and expenses. A monthly calendar and phone agenda bring lesson counts, details, figures, and workflow access together.
 
 ## Development setup
 
@@ -75,6 +75,10 @@ Sign in as an owner and open **Resources** to define class types, venues, courts
 
 Use **Regular classes** for weekly times and **Students** for contact details, billing preference, and usual classes. These supply defaults for monthly planning. Archive records instead of deleting them; **Show inactive** exposes archived records for editing and restoration. Active catalog dependants must be moved or archived before their resource can be archived. Saved lesson assignments retain an inactive-resource warning. If another operator saves first, your draft remains visible until you choose **Reload latest**.
 
+## Calendar and phone access
+
+**Schedule** opens the current business month. Select a month or day to inspect lesson times, headcounts, and figures; phones show an agenda. **View lesson** opens its details and owner actions for attendance, moves, billing, and resource arrangements. The chosen month stays selected when returning from a workspace. Use **Refresh calendar** to load another operator's updates. Earlier standalone sample lessons have unavailable financial figures. See the [calendar and phone workflow details](docs/calendar.md).
+
 ## Monthly planning
 
 Open **Monthly planning**, select a month, and choose **Prepare draft**. Uncheck unavailable student dates and **Save selections**. Use **Close dates** for holidays or a final-week closure; reopening preserves each student's exclusions. **Rebuild from current defaults** applies changes to usual classes while retaining saved selections and stable lesson IDs. Review new dates after rebuilding.
@@ -112,4 +116,4 @@ Open **Figures** to inspect confirmed lessons, daily estimates, and monthly tota
 - [Implementation plan](docs/implementation-plan.md): milestones and acceptance checks.
 - [Coach review](docs/coach-review.md): business assumptions requiring validation.
 
-P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. The P09/P10 changes also passed a fresh Windows frozen-package check. See [launcher instructions](desktop/README.md). Next is **P11: calendar and phone workflows**.
+P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. See [launcher instructions](desktop/README.md) and [P11 verification](docs/verification-p11.md) for the calendar checks and their limits. Next is **P12: backup, restore, and upgrade**.

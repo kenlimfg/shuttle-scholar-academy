@@ -620,6 +620,27 @@ def check_reconciliation_and_figures(
     raise AssertionError("Reconciliation smoke needs an included paid original booking.")
 
 
+def check_calendar(client: ApplicationClient, sample_title: str, report: dict[str, object]) -> None:
+    calendar = client.request_json("/api/v1/calendar?month=2026-12")
+    lessons = calendar.get("lessons")
+    if not isinstance(lessons, list) or len(lessons) != 5 or calendar.get("lesson_count") != 5:
+        raise AssertionError("The calendar did not retain the confirmed month and sample lesson.")
+    planned_figures: list[object] = []
+    for lesson in lessons:
+        if not isinstance(lesson, dict):
+            raise AssertionError("Invalid calendar lesson.")
+        if lesson.get("id") == "sample-lesson-001":
+            if lesson.get("title") != sample_title or lesson.get("figures") is not None:
+                raise AssertionError("The sample calendar lesson changed or fabricated figures.")
+        else:
+            figures = lesson.get("figures")
+            if not isinstance(figures, list) or lesson.get("workflow_month") != "2026-12":
+                raise AssertionError("A confirmed lesson lost its figures or workflow month.")
+            planned_figures.extend(figures)
+    if planned_figures != report.get("lessons"):
+        raise AssertionError("Calendar lesson figures differ from the financial report.")
+
+
 def verify_package(executable: Path, workspace: Path) -> None:
     data_directory = workspace / "business-data"
     password = secrets.token_urlsafe(24)
@@ -658,6 +679,7 @@ def verify_package(executable: Path, workspace: Path) -> None:
         saved_plan = client.request_json("/api/v1/monthly-plans/2026-12")
         resources = client.request_json(resource_path)
         check_lesson(client, "Adult group", expected_lesson_count=5)
+        check_calendar(client, "Adult group", report)
         client.request_json("/api/v1/auth/logout", "POST", expected_status=403)
         client.request_json(
             "/api/v1/auth/logout", "POST", csrf_token=csrf_token, expected_status=204
@@ -667,6 +689,7 @@ def verify_package(executable: Path, workspace: Path) -> None:
         client.request_json("/api/v1/billing?month=2026-12", expected_status=401)
         client.request_json("/api/v1/reconciliation?month=2026-12", expected_status=401)
         client.request_json("/api/v1/reports?month=2026-12", expected_status=401)
+        client.request_json("/api/v1/calendar?month=2026-12", expected_status=401)
     finally:
         application.stop()
 
@@ -690,6 +713,7 @@ def verify_package(executable: Path, workspace: Path) -> None:
             "/api/v1/auth/login", "POST", {"email": account["email"], "password": password}
         )
         check_lesson(client, "Persisted desktop lesson", expected_lesson_count=5)
+        check_calendar(client, "Persisted desktop lesson", report)
         if client.request_json("/api/v1/monthly-plans/2026-12") != saved_plan:
             raise AssertionError("Restarting changed the saved monthly plan.")
         if client.request_json(resource_path) != resources:

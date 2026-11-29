@@ -4,6 +4,8 @@ Status: P01/P02 are verified, P03 native packaging checks and Windows/phone acce
 
 ## Application shape
 
+P11 adds a monthly calendar and phone agenda, with owner navigation into the selected lesson's existing workflows. Its authenticated calendar read combines schedule snapshots with the reporting service's calculations; coach responses omit financials. It introduces no migration. See the [calendar contract](calendar.md) and [verification](verification-p11.md).
+
 Use **Angular 22, FastAPI, and SQLite** for the local proof of concept. Keep frontend, backend, tests, and packaging in one repository. FastAPI serves the compiled Angular assets and API through one application address. A thin local launcher starts the server, opens the browser, and shows server status and the address phones can use.
 
 Use standalone Angular components and signals for suitable UI state, with RxJS for asynchronous streams where useful. Angular 22 is active; Angular 20 reaches its published support end on 28 November 2026. FastAPI provides typed request validation and API documentation. These framework features support the implementation; business rules remain explicitly designed and tested. [Angular releases](https://angular.dev/reference/releases), [FastAPI features](https://fastapi.tiangolo.com/features/).

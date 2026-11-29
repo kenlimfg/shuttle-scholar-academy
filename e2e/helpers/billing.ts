@@ -165,6 +165,7 @@ export async function readBillingMonth(
 
 export async function openBillingMonth(page: Page, month: string): Promise<void> {
   await page.getByRole('button', { name: 'Billing', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Billing', exact: true })).toBeVisible();
   await expect(page.getByLabel('Month', { exact: true })).toBeEnabled();
   const responsePromise: Promise<Response> = page.waitForResponse((response: Response): boolean => {
     const url: URL = new URL(response.url());

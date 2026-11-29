@@ -14,6 +14,11 @@ import {
   WritableSignal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  LessonContext,
+  WorkspaceNavigation,
+  WorkspaceView,
+} from '../../../../workspace-navigation';
 import { finalize, Observable, Subscription } from 'rxjs';
 
 import { BillingFrequency, FeeScope, RateUnit } from '../../../academy/data-access/catalog.models';
@@ -70,10 +75,15 @@ export class Billing {
   private readonly api: BillingApi = inject(BillingApi);
   private readonly payments: PendingPaymentStore = inject(PendingPaymentStore);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+  private readonly entryLesson: LessonContext | null = inject(WorkspaceNavigation).lessonFor(
+    WorkspaceView.Billing,
+  );
   private readSubscription: Subscription | null = null;
   protected readonly loadStatus: typeof BillingLoadStatus = BillingLoadStatus;
   protected readonly frequency: typeof BillingFrequency = BillingFrequency;
-  protected readonly selectedMonth: WritableSignal<string> = signal(this.currentMonth());
+  protected readonly selectedMonth: WritableSignal<string> = signal(
+    this.entryLesson?.month ?? this.currentMonth(),
+  );
   protected readonly status: WritableSignal<BillingLoadStatus> = signal(BillingLoadStatus.Loading);
   protected readonly data: WritableSignal<BillingResponse | null> = signal(null);
   protected readonly saving: WritableSignal<boolean> = signal(false);

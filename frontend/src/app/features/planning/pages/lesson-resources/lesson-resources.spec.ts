@@ -19,6 +19,7 @@ import {
 import { MonthlyPlanStatus } from '../../data-access/monthly-plan.models';
 import { LessonResourceDraft } from './lesson-resource-draft';
 import { LessonResources } from './lesson-resources';
+import { WorkspaceNavigation, WorkspaceView } from '../../../../workspace-navigation';
 
 function resourceResponse(): ResourceResponse {
   const court: ResourceAssignment = {
@@ -132,6 +133,26 @@ describe('Lesson resources', (): void => {
         request.url === '/api/v1/lesson-resources' && request.params.has('month'),
     );
   }
+
+  it('opens the calendar resource selection instead of the first lesson', async (): Promise<void> => {
+    listRequest().flush({ items: [] });
+    fixture.destroy();
+    TestBed.inject(WorkspaceNavigation).navigate(WorkspaceView.LessonResources, {
+      month: '2026-11',
+      lessonId: saved.lesson.id,
+    });
+    fixture = TestBed.createComponent(LessonResources);
+    element = fixture.nativeElement as HTMLElement;
+    const request: TestRequest = listRequest();
+    expect(request.request.params.get('month')).toBe('2026-11');
+    request.flush({ items: [{ ...saved.lesson, id: 'earlier-lesson' }, saved.lesson] });
+    http.expectOne('/api/v1/lessons/lesson-1/resources').flush(saved);
+    await fixture.whenStable();
+    expect(element.querySelector<HTMLSelectElement>('#resource-lesson')?.value).toBe(
+      saved.lesson.id,
+    );
+    http.expectNone('/api/v1/lessons/earlier-lesson/resources');
+  });
 
   async function load(): Promise<void> {
     listRequest().flush({

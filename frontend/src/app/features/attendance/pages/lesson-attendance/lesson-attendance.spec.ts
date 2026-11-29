@@ -27,6 +27,7 @@ import {
   ParticipationKind,
 } from '../../data-access/attendance.models';
 import { LessonAttendance } from './lesson-attendance';
+import { WorkspaceNavigation, WorkspaceView } from '../../../../workspace-navigation';
 
 function participant(): AttendanceParticipant {
   return {
@@ -209,6 +210,45 @@ describe('Attendance and moves', (): void => {
     expect(element.textContent).toContain('No confirmed lessons in this month');
   });
 
+  it('opens the calendar lesson even when it is not first in the month', async (): Promise<void> => {
+    listRequest().flush({ items: [] });
+    fixture.destroy();
+    TestBed.inject(WorkspaceNavigation).navigate(WorkspaceView.Attendance, {
+      month: '2026-11',
+      lessonId: saved.lesson.id,
+    });
+    fixture = TestBed.createComponent(LessonAttendance);
+    element = fixture.nativeElement as HTMLElement;
+    const request: TestRequest = listRequest();
+    expect(request.request.params.get('month')).toBe('2026-11');
+    request.flush({ items: [{ ...saved.lesson, id: 'earlier-lesson' }, saved.lesson] });
+    flushRoster();
+    await fixture.whenStable();
+    expect(element.querySelector<HTMLSelectElement>('#attendance-lesson')?.value).toBe(
+      saved.lesson.id,
+    );
+    http.expectNone('/api/v1/lessons/earlier-lesson/attendance');
+  });
+
+  it('does not silently substitute another lesson when the calendar selection disappears', async (): Promise<void> => {
+    listRequest().flush({ items: [] });
+    fixture.destroy();
+    TestBed.inject(WorkspaceNavigation).navigate(WorkspaceView.Attendance, {
+      month: '2026-11',
+      lessonId: 'missing-lesson',
+    });
+    fixture = TestBed.createComponent(LessonAttendance);
+    element = fixture.nativeElement as HTMLElement;
+    listRequest().flush({ items: [saved.lesson] });
+    await fixture.whenStable();
+    expect(element.textContent).toContain('selected calendar lesson is no longer available');
+    http.expectNone('/api/v1/lessons/lesson-1/attendance');
+    await change('attendance-lesson', saved.lesson.id);
+    flushRoster();
+    await fixture.whenStable();
+    expect(element.textContent).toContain('Ana');
+  });
+
   it('keeps trial fees explicit, accepts zero and preserves failed additions', async (): Promise<void> => {
     await load();
     await addTrial();
@@ -260,7 +300,7 @@ describe('Attendance and moves', (): void => {
       'Shortfall1',
     );
     expect(element.textContent).toContain(
-      'Payment and credit processing will be available in a later step',
+      'Use Billing for payments and Missed lessons for approved makeups or credits',
     );
     expect(pending).toBe(false);
   });

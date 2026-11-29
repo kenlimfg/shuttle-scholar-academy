@@ -45,7 +45,7 @@ These checks do not establish manual macOS GUI operation, physical-phone access,
 ## Manual acceptance
 
 1. Extract the complete bundle outside the source checkout. Open `ShuttleScholar.exe` on Windows or `ShuttleScholar.app` on macOS. Confirm the launcher opens with phone access off.
-2. Select Start, then Open application. Create a fictional owner account and confirm the sample lesson appears. Stop and restart; sign in again and confirm the same lesson remains.
+2. Select Start, then Open application. Create a fictional owner account, select December 2026 in Schedule, and confirm the sample lesson appears. Stop and restart; sign in again, select that month, and confirm the same lesson remains.
 3. While running, try starting a second copy against the same data directory. It must report that another copy is using the directory.
 4. Stop, enable phone access, then start. On a real phone connected to the same trusted network, open the displayed phone address and sign in with the same account. Record the phone/browser and host OS used.
 5. Close the launcher and confirm both host and phone can no longer reload the application. Reopen and confirm stored records remain.
