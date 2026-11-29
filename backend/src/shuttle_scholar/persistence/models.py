@@ -495,3 +495,83 @@ class BillingRequestRecord(Base):
     request_key: Mapped[str] = mapped_column(String(100), primary_key=True)
     bill_id: Mapped[str] = mapped_column(String(36))
     fingerprint: Mapped[str] = mapped_column(String(64))
+
+
+class LessonEntitlementRecord(Base):
+    __tablename__ = "lesson_entitlements"
+    __table_args__ = (
+        ForeignKeyConstraint(["charge_id", "business_id"], ["charges.id", "charges.business_id"]),
+        ForeignKeyConstraint(
+            ["participant_id", "business_id"],
+            ["lesson_participants.id", "lesson_participants.business_id"],
+        ),
+        ForeignKeyConstraint(
+            ["replacement_participant_id", "business_id"],
+            ["lesson_participants.id", "lesson_participants.business_id"],
+        ),
+        ForeignKeyConstraint(["target_bill_id", "business_id"], ["bills.id", "bills.business_id"]),
+        ForeignKeyConstraint(
+            ["student_id", "business_id"], ["students.id", "students.business_id"]
+        ),
+        UniqueConstraint("business_id", "charge_id", name="entitlement_original_charge"),
+        CheckConstraint(
+            "status IN ('available', 'makeup', 'credit_applied', 'cancelled_unpaid', 'reversed')",
+            name="entitlement_status",
+        ),
+        CheckConstraint("amount_minor >= 0 AND waived_minor >= 0", name="entitlement_amounts"),
+        CheckConstraint("version > 0", name="entitlement_version"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    business_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    charge_id: Mapped[str] = mapped_column(String(36))
+    participant_id: Mapped[str] = mapped_column(String(36))
+    student_id: Mapped[str] = mapped_column(String(36))
+    status: Mapped[str] = mapped_column(String(20))
+    amount_minor: Mapped[int] = mapped_column(BigInteger)
+    waived_minor: Mapped[int] = mapped_column(BigInteger)
+    currency: Mapped[str] = mapped_column(String(3))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    replacement_participant_id: Mapped[str | None] = mapped_column(String(36))
+    target_bill_id: Mapped[str | None] = mapped_column(String(36))
+
+    __mapper_args__ = {"version_id_col": version}
+
+
+class CreditAllocationRecord(Base):
+    __tablename__ = "credit_allocations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["entitlement_id", "business_id"],
+            ["lesson_entitlements.id", "lesson_entitlements.business_id"],
+        ),
+        ForeignKeyConstraint(["charge_id", "business_id"], ["charges.id", "charges.business_id"]),
+        CheckConstraint("amount_minor > 0", name="credit_allocation_positive"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    business_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    entitlement_id: Mapped[str] = mapped_column(String(36))
+    charge_id: Mapped[str] = mapped_column(String(36))
+    amount_minor: Mapped[int] = mapped_column(BigInteger)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ReconciliationEventRecord(Base):
+    __tablename__ = "reconciliation_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["entitlement_id", "business_id"],
+            ["lesson_entitlements.id", "lesson_entitlements.business_id"],
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    business_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    entitlement_id: Mapped[str] = mapped_column(String(36))
+    action: Mapped[str] = mapped_column(String(30))
+    note: Mapped[str] = mapped_column(String(2000))
+    actor_id: Mapped[str] = mapped_column(String(36))
+    replacement_participant_id: Mapped[str | None] = mapped_column(String(36))
+    target_bill_id: Mapped[str | None] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))

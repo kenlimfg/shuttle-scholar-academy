@@ -25,6 +25,7 @@ from shuttle_scholar.management.domain import (
 )
 from shuttle_scholar.persistence.models import (
     ChargeRecord,
+    LessonEntitlementRecord,
     LessonParticipantRecord,
     LessonRecord,
     MonthlyPlanRecord,
@@ -32,6 +33,7 @@ from shuttle_scholar.persistence.models import (
     StudentRecord,
 )
 from shuttle_scholar.planning.domain import LessonClock, PlanningMonth, PlanStatus
+from shuttle_scholar.reconciliation.domain import EntitlementStatus
 
 
 class AttendanceService(OwnerCatalogAccess):
@@ -126,6 +128,7 @@ class AttendanceService(OwnerCatalogAccess):
         participant = self._participant(participant_id)
         lesson = self._lesson(participant.lesson_id)
         self._check_version(lesson, request.version)
+        self._check_reconciliation(participant)
         if participant.booking_status == BookingStatus.MOVED.value:
             if request.attendance_status == AttendanceStatus.PRESENT:
                 raise CatalogConflict("A moved booking cannot be marked present at its old lesson.")
@@ -138,10 +141,13 @@ class AttendanceService(OwnerCatalogAccess):
         self.commit()
         return response
 
-    def move(self, participant_id: str, request: MoveRequest) -> MoveResponse:
+    def move(
+        self, participant_id: str, request: MoveRequest, *, commit: bool = True
+    ) -> MoveResponse:
         source = self._participant(participant_id)
         source_lesson = self._lesson(source.lesson_id)
         self._check_version(source_lesson, request.version)
+        self._check_reconciliation(source)
         if not self._effective(source):
             raise CatalogConflict("Only an included booking that has not moved can be rescheduled.")
         if source.attendance_status == AttendanceStatus.PRESENT.value:
@@ -190,8 +196,35 @@ class AttendanceService(OwnerCatalogAccess):
         response = MoveResponse(
             source=self._response(source_lesson), target=self._response(target_lesson)
         )
-        self.commit()
+        if commit:
+            self.commit()
         return response
+
+    def _check_reconciliation(self, participant: LessonParticipantRecord) -> None:
+        root_id = participant.root_participant_id or participant.id
+        entitlement = self.session.scalar(
+            select(LessonEntitlementRecord)
+            .join(
+                ChargeRecord,
+                (ChargeRecord.id == LessonEntitlementRecord.charge_id)
+                & (ChargeRecord.business_id == LessonEntitlementRecord.business_id),
+            )
+            .where(
+                LessonEntitlementRecord.business_id == self.business_id,
+                ChargeRecord.participant_id == root_id,
+                LessonEntitlementRecord.status.in_(
+                    [
+                        EntitlementStatus.AVAILABLE.value,
+                        EntitlementStatus.CREDIT_APPLIED.value,
+                        EntitlementStatus.CANCELLED_UNPAID.value,
+                    ]
+                ),
+            )
+        )
+        if entitlement is not None:
+            raise CatalogConflict(
+                "Reverse the missed-lesson decision before changing this booking."
+            )
 
     def _participant(self, participant_id: str) -> LessonParticipantRecord:
         row = self.session.get(LessonParticipantRecord, (participant_id, self.business_id))

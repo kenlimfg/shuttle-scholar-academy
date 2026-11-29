@@ -1,0 +1,271 @@
+<section class="catalog-page" aria-labelledby="figures-title">
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">Income and costs</p>
+      <h1 id="figures-title">Lesson and period figures</h1>
+    </div>
+  </div>
+  <p class="page-intro">
+    Lesson income follows the booking or its makeup. Cash is shown when received. General expenses
+    affect only the monthly figure.
+  </p>
+  <div class="report-toolbar">
+    <div class="field">
+      <label for="report-month">Month</label
+      ><input
+        id="report-month"
+        type="month"
+        [value]="month()"
+        [disabled]="busy() || pending()"
+        (change)="changeMonth($event)"
+      />
+    </div>
+    <button
+      class="secondary-button"
+      type="button"
+      [disabled]="busy() || pending()"
+      (click)="load()"
+    >
+      Refresh figures
+    </button>
+  </div>
+  @if (error(); as message) {
+  <div class="form-message error-message" role="alert">
+    <p>{{ message }}</p>
+    @if (stale() || uncertain()) {
+    <p>
+      Reload saved expenses before making another change. Unsaved details stay here until you
+      discard them.
+    </p>
+    <button class="secondary-button" type="button" [disabled]="busy()" (click)="discard()">
+      Discard and reload latest
+    </button>
+    }
+  </div>
+  } @if (loading()) {
+  <p role="status">Loading figures…</p>
+  } @if (data(); as report) {
+  <div class="summary-grid">
+    @for (total of report.totals; track total.currency) {
+    <article class="figure-card" [attr.aria-label]="total.currency + ' monthly figures'">
+      <h2>{{ total.currency }} monthly figures</h2>
+      <dl>
+        <div>
+          <dt>Attributable lesson income</dt>
+          <dd>{{ money(total.attributable_income_minor, total.currency) }}</dd>
+        </div>
+        <div>
+          <dt>Cash received this month</dt>
+          <dd>{{ money(total.cash_received_minor, total.currency) }}</dd>
+        </div>
+        <div>
+          <dt>Outstanding fees on this month's bills</dt>
+          <dd>{{ money(total.outstanding_fees_minor, total.currency) }}</dd>
+        </div>
+        <div>
+          <dt>Unused credits · all months</dt>
+          <dd>{{ money(total.unused_credits_minor, total.currency) }}</dd>
+        </div>
+        <div>
+          <dt>Confirmed court and coaching costs</dt>
+          <dd>{{ money(total.confirmed_resource_cost_minor, total.currency) }}</dd>
+        </div>
+        <div>
+          <dt>Manual lesson expenses</dt>
+          <dd>{{ money(total.manual_lesson_cost_minor, total.currency) }}</dd>
+        </div>
+        <div>
+          <dt>General monthly expenses</dt>
+          <dd>{{ money(total.general_expense_minor, total.currency) }}</dd>
+        </div>
+        <div class="profit">
+          <dt>Estimated monthly profit</dt>
+          <dd>{{ money(total.estimated_profit_minor, total.currency) }}</dd>
+        </div>
+      </dl>
+      <p class="field-help">
+        Income less confirmed resource costs, manual lesson expenses and general monthly expenses.
+        This is an estimate, not a cash balance.
+      </p>
+      @if (total.unknown_confirmed_cost_count || total.unpriced_booking_count) {
+      <p class="warning">
+        Incomplete: {{ total.unknown_confirmed_cost_count }} confirmed costs and {{
+        total.unpriced_booking_count }} booking prices are unknown.
+      </p>
+      }
+      <p class="field-help">
+        Proposed resources: {{ money(total.proposed_resource_cost_minor, total.currency) }} known,
+        {{ total.unknown_proposed_cost_count }} unknown. Proposals are excluded from profit.
+      </p>
+    </article>
+    } @empty {
+    <p>No figures for this month yet.</p>
+    }
+  </div>
+  <section class="report-section" aria-labelledby="expenses-title">
+    <div class="section-heading">
+      <h2 id="expenses-title">Manual expenses</h2>
+      <button
+        class="primary-button"
+        type="button"
+        [disabled]="busy() || pending()"
+        (click)="addExpense()"
+      >
+        Add expense
+      </button>
+    </div>
+    <p class="field-help">
+      Add shuttlecocks or other general expenses to the month. Assign a lesson for attributable
+      costs, including owner coaching time when needed.
+    </p>
+    @if (draft(); as editing) {
+    <form
+      class="figure-card expense-form"
+      aria-label="Expense details"
+      (submit)="$event.preventDefault(); saveExpense()"
+    >
+      <fieldset [disabled]="busy() || stale() || uncertain()">
+        <div class="field">
+          <label for="expense-description">Expense description</label
+          ><input
+            id="expense-description"
+            maxlength="200"
+            [value]="editing.description"
+            (input)="changeDescription($event)"
+          />
+        </div>
+        <div class="field">
+          <label for="expense-lesson">Assign expense to</label
+          ><select
+            id="expense-lesson"
+            [value]="editing.lessonId"
+            [disabled]="editing.expense !== null"
+            (change)="changeLesson($event)"
+          >
+            <option value="">General monthly expense ({{ report.currency }})</option>
+            @for (lesson of lessons(); track lesson.lesson_id) {
+            <option [value]="lesson.lesson_id">{{ lesson.local_date }} · {{ lesson.title }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="expense-amount">Expense amount</label
+          ><input
+            id="expense-amount"
+            inputmode="decimal"
+            [value]="editing.amount"
+            (input)="changeAmount($event)"
+          />
+          <p class="field-help">
+            Uses the saved lesson currency, or {{ report.currency }} for general expenses.
+          </p>
+        </div>
+      </fieldset>
+      <div class="form-actions">
+        <button class="primary-button" type="submit" [disabled]="busy() || stale()">
+          {{ uncertain() ? 'Retry same expense' : 'Save expense' }}</button
+        ><button class="secondary-button" type="button" [disabled]="busy()" (click)="discard()">
+          Discard expense changes
+        </button>
+      </div>
+    </form>
+    }
+    <ul class="expense-list">
+      @for (expense of report.expenses; track expense.id) {
+      <li class="figure-card" [attr.data-expense-id]="expense.id">
+        <div>
+          <h3>{{ expense.description }}</h3>
+          <p>
+            {{ lessonLabel(expense.lesson_id) }} · {{ money(expense.amount_minor, expense.currency)
+            }}
+          </p>
+          @if (expense.is_reversed) {
+          <p class="field-help">Reversed · retained for history, excluded from costs</p>
+          }
+        </div>
+        @if (!expense.is_reversed) {
+        <div class="expense-actions">
+          <button
+            class="secondary-button"
+            type="button"
+            [disabled]="busy() || pending()"
+            (click)="editExpense(expense)"
+          >
+            Edit expense</button
+          ><button
+            class="secondary-button"
+            type="button"
+            [disabled]="busy() || pending()"
+            (click)="reverseExpense(expense)"
+          >
+            Reverse expense
+          </button>
+        </div>
+        }
+      </li>
+      } @empty {
+      <li>No manual expenses recorded.</li>
+      }
+    </ul>
+  </section>
+  <section class="report-section" aria-labelledby="days-title">
+    <h2 id="days-title">Daily estimates</h2>
+    <p class="field-help">
+      Daily figures exclude general monthly expenses. Cash follows receipt dates in each original
+      bill's saved timezone.
+    </p>
+    <div class="day-grid">
+      @for (day of report.days; track day.date) {
+      <article class="figure-card">
+        <h3>{{ day.date }}</h3>
+        @for (figures of day.figures; track figures.currency) {
+        <p>Lesson income {{ money(figures.attributable_income_minor, figures.currency) }}</p>
+        <p>Estimated profit {{ money(figures.estimated_profit_minor, figures.currency) }}</p>
+        <p class="field-help">
+          Cash received {{ money(figures.cash_received_minor, figures.currency) }}
+        </p>
+        }
+      </article>
+      }
+    </div>
+  </section>
+  <section class="report-section" aria-labelledby="lessons-title">
+    <h2 id="lessons-title">Lesson estimates</h2>
+    <div class="day-grid">
+      @for (lesson of report.lessons; track lesson.lesson_id + ':' + lesson.currency) {
+      <article class="figure-card" [attr.data-lesson-id]="lesson.lesson_id">
+        <h3>{{ lesson.title }}</h3>
+        <p>{{ lesson.local_date }} · {{ lesson.participant_count }} participants</p>
+        <dl>
+          <div>
+            <dt>Attributable income</dt>
+            <dd>{{ money(lesson.attributable_income_minor, lesson.currency) }}</dd>
+          </div>
+          <div>
+            <dt>Confirmed resource costs</dt>
+            <dd>{{ money(lesson.confirmed_resource_cost_minor, lesson.currency) }}</dd>
+          </div>
+          <div>
+            <dt>Manual expenses</dt>
+            <dd>{{ money(lesson.manual_lesson_cost_minor, lesson.currency) }}</dd>
+          </div>
+          <div class="profit">
+            <dt>Estimated profit</dt>
+            <dd>{{ money(lesson.estimated_profit_minor, lesson.currency) }}</dd>
+          </div>
+        </dl>
+        @if (lesson.unknown_confirmed_cost_count || lesson.unpriced_booking_count) {
+        <p class="warning">Some costs or booking prices are unknown.</p>
+        }
+        <p class="field-help">
+          Proposed costs excluded: {{ money(lesson.proposed_resource_cost_minor, lesson.currency) }}
+          known, {{ lesson.unknown_proposed_cost_count }} unknown.
+        </p>
+      </article>
+      } @empty {
+      <p>No confirmed lessons in this month.</p>
+      }
+    </div>
+  </section>
+  }
+</section>

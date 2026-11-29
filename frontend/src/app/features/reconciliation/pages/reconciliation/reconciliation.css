@@ -1,0 +1,44 @@
+@import '../../../academy/ui/catalog.css';
+
+.month-field {
+  min-width: 11rem;
+  margin: 0;
+}
+.workspace-section {
+  margin-top: 2rem;
+}
+.record-card {
+  margin-top: 1rem;
+}
+.record-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 1rem;
+}
+.amount {
+  white-space: nowrap;
+  color: var(--green);
+}
+.editor-panel {
+  margin: 1rem 0;
+  background: var(--background);
+}
+.editor-panel legend {
+  margin-bottom: 1rem;
+}
+.history {
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.history li {
+  margin-top: 0.6rem;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 35rem) {
+  .page-heading,
+  .record-heading {
+    flex-direction: column;
+  }
+}

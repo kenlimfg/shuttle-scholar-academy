@@ -76,6 +76,8 @@ class ChargeResponse(BaseModel):
     fee_amount_minor: int
     court_amount_minor: int
     received_minor: int
+    waived_minor: int = 0
+    credited_minor: int = 0
     balance_minor: int
 
 
@@ -98,6 +100,8 @@ class BillResponse(BaseModel):
     version: int
     total_minor: int
     received_minor: int
+    waived_minor: int = 0
+    credited_minor: int = 0
     balance_minor: int
     charges: list[ChargeResponse]
     receipts: list[ReceiptResponse]

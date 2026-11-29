@@ -29,6 +29,8 @@ export interface Charge {
   readonly fee_amount_minor: number;
   readonly court_amount_minor: number;
   readonly received_minor: number;
+  readonly waived_minor: number;
+  readonly credited_minor: number;
   readonly balance_minor: number;
 }
 
@@ -56,6 +58,8 @@ export interface Bill {
   readonly version: number;
   readonly total_minor: number;
   readonly received_minor: number;
+  readonly waived_minor: number;
+  readonly credited_minor: number;
   readonly balance_minor: number;
   readonly charges: readonly Charge[];
   readonly receipts: readonly Receipt[];

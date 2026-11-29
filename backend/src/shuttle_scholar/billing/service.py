@@ -40,6 +40,7 @@ from shuttle_scholar.persistence.models import (
     ReceiptRecord,
 )
 from shuttle_scholar.planning.domain import PlanningMonth, PlanStatus
+from shuttle_scholar.reconciliation.ledger import ReconciliationLedger
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,12 @@ class PricedBooking:
 
 
 class BillingService(OwnerCatalogAccess):
+    def read_bill(self, bill_id: str) -> BillResponse:
+        bill = self.session.get(BillRecord, (bill_id, self.business_id))
+        if bill is None:
+            raise CatalogNotFound("Bill not found.")
+        return self._bill_response(bill)
+
     def read(self, month: str) -> BillingResponse:
         roots = self._roots(month)
         charges = self._charges_by_participant()
@@ -396,7 +403,7 @@ class BillingService(OwnerCatalogAccess):
         for court in courts:
             rate = court.override_amount_minor
             unit = court.override_unit
-            if rate is None:
+            if unit is None:
                 rate, unit = court.rate_amount_minor, court.rate_unit
             if rate is None:
                 raise CatalogConflict("Set a known rate for every confirmed court before billing.")
@@ -470,6 +477,9 @@ class BillingService(OwnerCatalogAccess):
             by_receipt.setdefault(row.receipt_id, []).append(Allocation.model_validate(row))
         total = sum(row.amount_minor for row in charges)
         received = sum(row.amount_minor for row in receipts)
+        waivers, credits = ReconciliationLedger(self.session, self.business_id).adjustments()
+        waived = sum(waivers.get(row.id, 0) for row in charges)
+        credited = sum(credits.get(row.id, 0) for row in charges)
         return BillResponse(
             id=bill.id,
             student_id=bill.student_id,
@@ -480,7 +490,9 @@ class BillingService(OwnerCatalogAccess):
             version=bill.version,
             total_minor=total,
             received_minor=received,
-            balance_minor=total - received,
+            waived_minor=waived,
+            credited_minor=credited,
+            balance_minor=total - received - waived - credited,
             charges=[
                 ChargeResponse(
                     id=row.id,
@@ -492,7 +504,14 @@ class BillingService(OwnerCatalogAccess):
                     fee_amount_minor=row.fee_amount_minor,
                     court_amount_minor=row.court_amount_minor,
                     received_minor=paid_by_charge.get(row.id, 0),
-                    balance_minor=row.amount_minor - paid_by_charge.get(row.id, 0),
+                    waived_minor=waivers.get(row.id, 0),
+                    credited_minor=credits.get(row.id, 0),
+                    balance_minor=(
+                        row.amount_minor
+                        - paid_by_charge.get(row.id, 0)
+                        - waivers.get(row.id, 0)
+                        - credits.get(row.id, 0)
+                    ),
                 )
                 for row in charges
             ],
