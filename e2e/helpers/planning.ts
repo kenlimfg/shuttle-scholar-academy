@@ -24,6 +24,9 @@ export enum PlanningScenario {
   AttendanceLifecycle = 'attendance-lifecycle',
   AttendanceConflict = 'attendance-conflict',
   AttendanceMoves = 'attendance-moves',
+  BillingMonthly = 'billing-monthly',
+  BillingAfterLesson = 'billing-after-lesson',
+  BillingRetry = 'billing-retry',
 }
 
 export enum PlanStatus {
@@ -241,6 +244,9 @@ export function planningMonth(testInfo: TestInfo, scenario: PlanningScenario): s
     [PlanningScenario.AttendanceLifecycle]: '07',
     [PlanningScenario.AttendanceConflict]: '08',
     [PlanningScenario.AttendanceMoves]: '05',
+    [PlanningScenario.BillingMonthly]: '01',
+    [PlanningScenario.BillingAfterLesson]: '02',
+    [PlanningScenario.BillingRetry]: '03',
   };
   const month: string = scenarioMonths[scenario];
   return `${year}-${month}`;

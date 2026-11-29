@@ -107,6 +107,15 @@
     >
       Attendance
     </button>
+    <button
+      class="header-button"
+      type="button"
+      [attr.aria-pressed]="activeView() === workspaceView.Billing"
+      [disabled]="pendingWorkspaceChanges()"
+      (click)="navigateTo(workspaceView.Billing)"
+    >
+      Billing
+    </button>
   </nav>
   }
 </header>
@@ -143,6 +152,16 @@
   } @error {
   <p class="sign-out-error" role="alert">
     Attendance could not load. Check that the host computer is running and this device is connected,
+    then reload this page to try again.
+  </p>
+  } } @else if (activeView() === workspaceView.Billing && auth.session()?.user.role ===
+  userRole.Owner) { @defer (on immediate) {
+  <app-billing (pendingChangesChange)="pendingWorkspaceChanges.set($event)" />
+  } @placeholder {
+  <p role="status">Opening billing…</p>
+  } @error {
+  <p class="sign-out-error" role="alert">
+    Billing could not load. Check that the host computer is running and this device is connected,
     then reload this page to try again.
   </p>
   } } @else {

@@ -235,7 +235,12 @@ def check_monthly_draft(client: ApplicationClient, csrf_token: str) -> dict[str,
     class_type = client.request_json(
         "/api/v1/class-types",
         "POST",
-        {"name": "Packaged group", "fee_unit": "lesson", "fee_scope": "student"},
+        {
+            "name": "Packaged group",
+            "fee_unit": "lesson",
+            "fee_scope": "student",
+            "fee_amount_minor": 6500,
+        },
         csrf_token,
         expected_status=201,
     )
@@ -274,9 +279,9 @@ def check_monthly_draft(client: ApplicationClient, csrf_token: str) -> dict[str,
         or first.get("starts_at") != "2026-12-07T11:00:00Z"
         or first.get("participant_count") != 1
         or first.get("venue_name") is not None
-        or first.get("fee_amount_minor") is not None
+        or first.get("fee_amount_minor") != 6500
     ):
-        raise AssertionError("Packaged planning lost its timezone, enrolment, or unset defaults.")
+        raise AssertionError("Packaged planning lost its timezone, enrolment, or fee snapshot.")
     return plan
 
 
@@ -486,6 +491,58 @@ def check_attendance(
     return {source_path: source, target_path: target}
 
 
+def check_billing(client: ApplicationClient, csrf_token: str) -> dict[str, object]:
+    path = "/api/v1/billing/2026-12/generate"
+    client.request_json(path, "POST", {"include_court_costs": False}, expected_status=403)
+    generated = client.request_json(path, "POST", {"include_court_costs": False}, csrf_token)
+    repeated = client.request_json(path, "POST", {"include_court_costs": False}, csrf_token)
+    if repeated != generated:
+        raise AssertionError("Repeated generation changed the packaged charges.")
+    bills = generated.get("bills")
+    if not isinstance(bills, list) or len(bills) != 2:
+        raise AssertionError("Expected separate regular and free-trial bills.")
+    regular = next(
+        (bill for bill in bills if isinstance(bill, dict) and bill.get("total_minor") == 19500),
+        None,
+    )
+    if regular is None:
+        raise AssertionError("The moved booking was not charged once at its original price.")
+    charges = regular.get("charges")
+    if not isinstance(charges, list) or len(charges) != 3:
+        raise AssertionError("The excluded date or moved replacement created another charge.")
+    bill_id = required_string(regular, "id")
+    partial_input = {
+        "request_key": "package-partial-receipt",
+        "version": regular.get("version"),
+        "amount_minor": 5000,
+        "note": "Fictional package check receipt",
+    }
+    partial_path = f"/api/v1/bills/{bill_id}/receipts"
+    partial = client.request_json(partial_path, "POST", partial_input, csrf_token)
+    if (
+        partial.get("received_minor") != 5000
+        or partial.get("balance_minor") != 14500
+        or client.request_json(partial_path, "POST", partial_input, csrf_token) != partial
+    ):
+        raise AssertionError("A partial receipt or its retry changed the packaged balance.")
+    settlement_input = {
+        "request_key": "package-paid-checkbox",
+        "version": partial.get("version"),
+    }
+    settlement_path = f"/api/v1/bills/{bill_id}/settle"
+    settled = client.request_json(settlement_path, "POST", settlement_input, csrf_token)
+    receipts = settled.get("receipts")
+    if (
+        settled.get("received_minor") != 19500
+        or settled.get("balance_minor") != 0
+        or not isinstance(receipts, list)
+        or len(receipts) != 2
+        or client.request_json(settlement_path, "POST", settlement_input, csrf_token) != settled
+    ):
+        raise AssertionError("Settlement or retry did not preserve exactly two receipts.")
+    return client.request_json("/api/v1/billing?month=2026-12")
+
+
 def verify_package(executable: Path, workspace: Path) -> None:
     data_directory = workspace / "business-data"
     password = secrets.token_urlsafe(24)
@@ -512,6 +569,10 @@ def verify_package(executable: Path, workspace: Path) -> None:
         draft = client.request_json("/api/v1/monthly-plans/2026-12")
         check_lesson(client, "Adult group")
         rosters = check_attendance(client, csrf_token, draft)
+        billing = check_billing(client, csrf_token)
+        for path, roster in rosters.items():
+            if client.request_json(path) != roster:
+                raise AssertionError("Recording a receipt changed attendance or move history.")
         saved_plan = client.request_json("/api/v1/monthly-plans/2026-12")
         resources = client.request_json(resource_path)
         check_lesson(client, "Adult group", expected_lesson_count=5)
@@ -521,6 +582,7 @@ def verify_package(executable: Path, workspace: Path) -> None:
         )
         client.request_json("/api/v1/lessons", expected_status=401)
         client.request_json(next(iter(rosters)), expected_status=401)
+        client.request_json("/api/v1/billing?month=2026-12", expected_status=401)
     finally:
         application.stop()
 
@@ -551,6 +613,8 @@ def verify_package(executable: Path, workspace: Path) -> None:
         for path, roster in rosters.items():
             if client.request_json(path) != roster:
                 raise AssertionError("Restarting changed saved attendance, moves, or trial fees.")
+        if client.request_json("/api/v1/billing?month=2026-12") != billing:
+            raise AssertionError("Restarting changed charges, receipts, or allocated balances.")
         session = client.request_json("/api/v1/auth/session")
         client.request_json(
             "/api/v1/auth/logout",
@@ -582,7 +646,7 @@ def main() -> int:
             raise
     print(
         "Packaged assets, accounts, planning, resources, attendance, moves, trial fees, "
-        "persistence, CSRF, and shutdown verified."
+        "charges, receipts, payment retries, persistence, CSRF, and shutdown verified."
     )
     return 0
 

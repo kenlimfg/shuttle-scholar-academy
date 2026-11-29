@@ -19,6 +19,7 @@ from shuttle_scholar.auth.domain import (
     PermissionDenied,
     SetupAlreadyComplete,
 )
+from shuttle_scholar.billing.api import router as billing_router
 from shuttle_scholar.config import Settings
 from shuttle_scholar.lesson_resources.api import router as lesson_resources_router
 from shuttle_scholar.management.api import router as management_router
@@ -59,6 +60,7 @@ def create_app(static_directory: Path | None = None, settings: Settings | None =
     application.include_router(planning_router, prefix="/api/v1")
     application.include_router(lesson_resources_router, prefix="/api/v1")
     application.include_router(attendance_router, prefix="/api/v1")
+    application.include_router(billing_router, prefix="/api/v1")
 
     @application.exception_handler(PlanningValidationError)
     async def planning_validation_error(

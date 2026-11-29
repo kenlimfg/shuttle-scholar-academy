@@ -24,6 +24,7 @@ from shuttle_scholar.management.domain import (
     StaleCatalogVersion,
 )
 from shuttle_scholar.persistence.models import (
+    ChargeRecord,
     LessonParticipantRecord,
     LessonRecord,
     MonthlyPlanRecord,
@@ -65,6 +66,21 @@ class AttendanceService(OwnerCatalogAccess):
     def add(self, lesson_id: str, request: AddParticipantRequest) -> AttendanceResponse:
         lesson = self._lesson(lesson_id)
         self._check_version(lesson, request.version)
+        if (
+            request.fee_amount_minor is None
+            and lesson.fee_scope == FeeScope.LESSON.value
+            and self.session.scalar(
+                select(ChargeRecord).where(
+                    ChargeRecord.business_id == self.business_id,
+                    ChargeRecord.lesson_id == lesson.id,
+                    ChargeRecord.fee_scope == FeeScope.LESSON.value,
+                )
+            )
+            is not None
+        ):
+            raise CatalogConflict(
+                "This lesson's shared fees are already generated. Enter an explicit booking fee."
+            )
         student = self.reference(StudentRecord, request.student_id)
         participant = self._student_booking(lesson, student.id)
         if participant is None:

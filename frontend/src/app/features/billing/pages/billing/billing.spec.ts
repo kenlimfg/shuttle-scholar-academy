@@ -1,0 +1,452 @@
+import { HttpRequest, provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  TestRequest,
+} from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { BillingFrequency, FeeScope, RateUnit } from '../../../academy/data-access/catalog.models';
+import {
+  Bill,
+  BillingResponse,
+  Charge,
+  PaymentAttempt,
+  PaymentKind,
+  ReceiptRequest,
+} from '../../data-access/billing.models';
+import {
+  InvalidPendingPaymentError,
+  PendingPaymentStore,
+} from '../../data-access/pending-payment-store';
+import { Billing } from './billing';
+
+class MemoryPaymentStore {
+  attempt: PaymentAttempt | null = null;
+  invalid: boolean = false;
+  unavailable: boolean = false;
+
+  read(): PaymentAttempt | null {
+    if (this.invalid) throw new InvalidPendingPaymentError('Invalid');
+    return this.attempt;
+  }
+
+  save(attempt: PaymentAttempt): void {
+    if (this.unavailable) throw new Error('Unavailable');
+    this.attempt = attempt;
+  }
+
+  clear(): void {
+    this.attempt = null;
+  }
+  clearInvalid(): void {
+    this.invalid = false;
+  }
+}
+
+function charge(id: string): Charge {
+  return {
+    id,
+    participant_id: `participant-${id}`,
+    lesson_id: `lesson-${id}`,
+    lesson_title: 'Adults group',
+    starts_at: '2026-12-05T01:00:00Z',
+    amount_minor: 6500,
+    fee_amount_minor: 6500,
+    court_amount_minor: 0,
+    received_minor: 0,
+    balance_minor: 6500,
+  };
+}
+
+function response(): BillingResponse {
+  const monthly: Bill = {
+    id: 'bill-monthly',
+    student_id: 'student-1',
+    student_name: 'Ana',
+    month: '2026-12',
+    billing_frequency: BillingFrequency.Monthly,
+    currency: 'SGD',
+    version: 1,
+    total_minor: 13000,
+    received_minor: 0,
+    balance_minor: 13000,
+    charges: [charge('charge-1'), charge('charge-2')],
+    receipts: [],
+  };
+  const afterLesson: Bill = {
+    ...monthly,
+    id: 'bill-lesson',
+    billing_frequency: BillingFrequency.AfterLesson,
+    total_minor: 6500,
+    balance_minor: 6500,
+    charges: [charge('charge-3')],
+  };
+  return {
+    month: '2026-12',
+    currency: 'SGD',
+    business_timezone: 'Asia/Singapore',
+    bills: [monthly, afterLesson],
+    bookings: [
+      {
+        participant_id: 'participant-1',
+        lesson_id: 'lesson-1',
+        lesson_title: 'Adults group',
+        starts_at: '2026-12-05T01:00:00Z',
+        student_id: 'student-1',
+        student_name: 'Ana',
+        currency: 'SGD',
+        billing_frequency: BillingFrequency.Monthly,
+        version: 1,
+        fee_amount_minor: 6500,
+        fee_unit: RateUnit.Lesson,
+        fee_scope: FeeScope.Student,
+        fee_duration_minutes: 60,
+        amount_minor: 6500,
+        pricing_issue: null,
+        charge_id: null,
+      },
+    ],
+  };
+}
+
+describe('Billing', (): void => {
+  let fixture: ComponentFixture<Billing>;
+  let http: HttpTestingController;
+  let element: HTMLElement;
+  let saved: BillingResponse;
+  let store: MemoryPaymentStore;
+  let pending: boolean;
+
+  beforeEach((): void => {
+    store = new MemoryPaymentStore();
+    TestBed.configureTestingModule({
+      imports: [Billing],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: PendingPaymentStore, useValue: store },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    saved = response();
+    pending = false;
+    createComponent();
+  });
+
+  afterEach((): void => {
+    http.verify();
+    vi.restoreAllMocks();
+  });
+
+  function createComponent(): void {
+    fixture = TestBed.createComponent(Billing);
+    element = fixture.nativeElement as HTMLElement;
+    fixture.componentInstance.pendingChangesChange.subscribe((value: boolean): void => {
+      pending = value;
+    });
+    fixture.detectChanges();
+  }
+
+  function read(): TestRequest {
+    return http.expectOne(
+      (request: HttpRequest<unknown>): boolean => request.url === '/api/v1/billing',
+    );
+  }
+
+  async function load(): Promise<void> {
+    const request: TestRequest = read();
+    saved = { ...saved, month: request.request.params.get('month')! };
+    request.flush(saved);
+    await fixture.whenStable();
+  }
+
+  function card(): HTMLElement {
+    return element.querySelector<HTMLElement>('[data-bill-id="bill-monthly"]')!;
+  }
+
+  function button(name: string, parent: HTMLElement = element): HTMLButtonElement {
+    const result: HTMLButtonElement | undefined = Array.from(
+      parent.querySelectorAll<HTMLButtonElement>('button'),
+    ).find((candidate: HTMLButtonElement): boolean => candidate.textContent?.trim() === name);
+    expect(result, `Expected button: ${name}`).toBeDefined();
+    return result!;
+  }
+
+  async function change(id: string, value: string, event: string = 'input'): Promise<void> {
+    const input: HTMLInputElement = element.querySelector<HTMLInputElement>(`#${id}`)!;
+    input.value = value;
+    input.dispatchEvent(new Event(event));
+    await fixture.whenStable();
+  }
+
+  async function openReceipt(): Promise<void> {
+    button('Advanced', card()).click();
+    await fixture.whenStable();
+    button('Record partial payment', card()).click();
+    await fixture.whenStable();
+  }
+
+  function receivedBill(amount: number, key: string = 'test-key'): Bill {
+    const bill: Bill = saved.bills[0];
+    return {
+      ...bill,
+      version: 2,
+      received_minor: amount,
+      balance_minor: bill.total_minor - amount,
+      charges: bill.charges.map((row: Charge, index: number): Charge => ({
+        ...row,
+        received_minor: index === 0 ? Math.min(amount, 6500) : Math.max(amount - 6500, 0),
+        balance_minor: index === 0 ? Math.max(6500 - amount, 0) : 6500 - Math.max(amount - 6500, 0),
+      })),
+      receipts: [
+        {
+          id: 'receipt-1',
+          request_key: key,
+          amount_minor: amount,
+          note: 'Bank transfer',
+          created_at: '2026-12-05T02:00:00Z',
+          allocations: [
+            { charge_id: 'charge-1', amount_minor: Math.min(amount, 6500) },
+            ...(amount > 6500 ? [{ charge_id: 'charge-2', amount_minor: amount - 6500 }] : []),
+          ],
+        },
+      ],
+    };
+  }
+
+  it('shows monthly and after-lesson bills, with separate currency totals', async (): Promise<void> => {
+    saved = { ...saved, bills: [saved.bills[0], { ...saved.bills[1], currency: 'USD' }] };
+    await load();
+    expect(element.textContent).toContain('Monthly bill');
+    expect(element.textContent).toContain('After-lesson bill');
+    expect(element.textContent).toContain('Outstanding SGD 130.00');
+    expect(element.textContent).toContain('Outstanding USD 65.00');
+    expect(element.textContent).not.toContain('SGD 195.00');
+  });
+
+  it('generates with explicit court-cost opt in and prevents repeated clicks while saving', async (): Promise<void> => {
+    await load();
+    const costs: HTMLInputElement =
+      element.querySelector<HTMLInputElement>('.billing-toolbar input')!;
+    costs.click();
+    await fixture.whenStable();
+    button('Generate charges').click();
+    await fixture.whenStable();
+    expect(button('Generate charges').disabled).toBe(true);
+    expect(pending).toBe(true);
+    const request: TestRequest = http.expectOne(`/api/v1/billing/${saved.month}/generate`);
+    expect(request.request.body as unknown).toEqual({ include_court_costs: true });
+    request.flush(saved);
+    await fixture.whenStable();
+    expect(pending).toBe(false);
+  });
+
+  it('edits a booking preference and explicit fee while keeping drafts after a failed save', async (): Promise<void> => {
+    await load();
+    button('Booking details').click();
+    await fixture.whenStable();
+    button('Edit booking billing').click();
+    await fixture.whenStable();
+    await change('booking-frequency-participant-1', 'after_lesson', 'change');
+    await change('booking-fee-participant-1', '40.50');
+    expect(pending).toBe(true);
+    expect(element.querySelector<HTMLInputElement>('#billing-month')?.disabled).toBe(true);
+    button('Save billing preference').click();
+    const request: TestRequest = http.expectOne('/api/v1/participants/participant-1/billing');
+    expect(request.request.body as unknown).toEqual({
+      version: 1,
+      billing_frequency: 'after_lesson',
+      fee_amount_minor: 4050,
+    });
+    request.flush({}, { status: 503, statusText: 'Unavailable' });
+    await fixture.whenStable();
+    expect(element.querySelector<HTMLInputElement>('#booking-fee-participant-1')?.value).toBe(
+      '40.50',
+    );
+    button('Discard changes').click();
+    await fixture.whenStable();
+    expect(pending).toBe(false);
+  });
+
+  it('settles only the selected bill using randomness available on a LAN HTTP origin', async (): Promise<void> => {
+    await load();
+    const randomUuid: ReturnType<typeof vi.spyOn> = vi
+      .spyOn(crypto, 'randomUUID')
+      .mockImplementation((): never => {
+        throw new Error('Unavailable on HTTP');
+      });
+    const paid: HTMLInputElement = element.querySelector<HTMLInputElement>('#paid-bill-lesson')!;
+    paid.click();
+    await fixture.whenStable();
+    expect(paid.checked).toBe(false);
+    expect(paid.disabled).toBe(true);
+    const request: TestRequest = http.expectOne('/api/v1/bills/bill-lesson/settle');
+    const body: { request_key: string; version: number } = request.request.body as {
+      request_key: string;
+      version: number;
+    };
+    expect(body.version).toBe(1);
+    expect(body.request_key).toMatch(/^[0-9a-f]{32}$/);
+    expect(randomUuid).not.toHaveBeenCalled();
+    request.flush({ ...saved.bills[1], version: 2, received_minor: 6500, balance_minor: 0 });
+    await fixture.whenStable();
+    expect(paid.checked).toBe(true);
+    expect(element.querySelector<HTMLInputElement>('#paid-bill-monthly')?.checked).toBe(false);
+    http.expectNone((candidate: HttpRequest<unknown>): boolean => /attendance/.test(candidate.url));
+    expect(store.attempt).toBeNull();
+  });
+
+  it('validates custom allocations then records a partial receipt with retained amounts', async (): Promise<void> => {
+    await load();
+    await openReceipt();
+    await change('receipt-amount', '100');
+    await change('receipt-note', 'Bank transfer');
+    element.querySelector<HTMLInputElement>('.receipt-form input[type="checkbox"]')!.click();
+    await fixture.whenStable();
+    await change('allocation-charge-1', '65');
+    await change('allocation-charge-2', '30');
+    button('Save receipt').click();
+    await fixture.whenStable();
+    expect(element.textContent).toContain('Allocations must add up');
+    http.expectNone('/api/v1/bills/bill-monthly/receipts');
+    await change('allocation-charge-2', '35');
+    button('Save receipt').click();
+    const request: TestRequest = http.expectOne('/api/v1/bills/bill-monthly/receipts');
+    const body: ReceiptRequest = request.request.body as ReceiptRequest;
+    expect(body.amount_minor).toBe(10000);
+    expect(body.note).toBe('Bank transfer');
+    expect(body.allocations).toEqual([
+      { charge_id: 'charge-1', amount_minor: 6500 },
+      { charge_id: 'charge-2', amount_minor: 3500 },
+    ]);
+    request.flush(receivedBill(10000, body.request_key));
+    await fixture.whenStable();
+    expect(card().textContent).toContain('SGD 30.00');
+    expect(card().textContent).toContain('SGD 35.00 allocated to');
+    expect(pending).toBe(false);
+  });
+
+  it('keeps the exact partial receipt command through uncertain response, expired session and remount', async (): Promise<void> => {
+    await load();
+    await openReceipt();
+    await change('receipt-amount', '40');
+    button('Save receipt').click();
+    const first: TestRequest = http.expectOne('/api/v1/bills/bill-monthly/receipts');
+    const body: ReceiptRequest = first.request.body as ReceiptRequest;
+    first.error(new ProgressEvent('error'));
+    await fixture.whenStable();
+    expect(pending).toBe(true);
+    expect(element.querySelector<HTMLInputElement>('#receipt-amount')?.disabled).toBe(false);
+    expect(element.querySelector<HTMLFieldSetElement>('.receipt-form fieldset')?.disabled).toBe(
+      true,
+    );
+    button('Retry payment').click();
+    const expired: TestRequest = http.expectOne('/api/v1/bills/bill-monthly/receipts');
+    expect(expired.request.body as unknown).toEqual(body);
+    expired.flush({}, { status: 401, statusText: 'Unauthorized' });
+    await fixture.whenStable();
+    expect(store.attempt?.request).toEqual(body);
+    fixture.destroy();
+    createComponent();
+    await load();
+    button('Retry payment').click();
+    const retry: TestRequest = http.expectOne('/api/v1/bills/bill-monthly/receipts');
+    expect(retry.request.body as unknown).toEqual(body);
+    retry.flush(receivedBill(4000, body.request_key));
+    await fixture.whenStable();
+    expect(store.attempt).toBeNull();
+    expect(pending).toBe(false);
+  });
+
+  it('waits for the initial bill read before replaying a recovered payment', async (): Promise<void> => {
+    await load();
+    fixture.destroy();
+    const request: ReceiptRequest = {
+      request_key: 'recovered-partial-payment',
+      version: 1,
+      amount_minor: 4000,
+      note: '',
+    };
+    store.attempt = {
+      kind: PaymentKind.Receipt,
+      billId: 'bill-monthly',
+      month: saved.month,
+      request,
+    };
+    createComponent();
+    const initialRead: TestRequest = read();
+    expect(button('Retry payment').disabled).toBe(true);
+    button('Retry payment').dispatchEvent(new Event('click'));
+    http.expectNone('/api/v1/bills/bill-monthly/receipts');
+    expect(store.attempt?.request).toEqual(request);
+
+    initialRead.flush(saved);
+    await fixture.whenStable();
+    expect(button('Retry payment').disabled).toBe(false);
+    button('Retry payment').click();
+    const retry: TestRequest = http.expectOne('/api/v1/bills/bill-monthly/receipts');
+    expect(retry.request.body as unknown).toEqual(request);
+    retry.flush(receivedBill(4000, request.request_key));
+    await fixture.whenStable();
+    expect(card().textContent).toContain('SGD 90.00');
+    expect(card().textContent).toContain('Received SGD 40.00');
+    expect(store.attempt).toBeNull();
+    expect(pending).toBe(false);
+  });
+
+  it('retains the draft on a proven stale-version rejection and enables explicit reload', async (): Promise<void> => {
+    await load();
+    await openReceipt();
+    await change('receipt-amount', '50');
+    button('Save receipt').click();
+    http
+      .expectOne('/api/v1/bills/bill-monthly/receipts')
+      .flush({ detail: 'Bill changed.' }, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+    expect(store.attempt).toBeNull();
+    expect(element.querySelector<HTMLInputElement>('#receipt-amount')?.value).toBe('50');
+    expect(pending).toBe(true);
+    button('Discard and reload').click();
+    read().flush(saved);
+    await fixture.whenStable();
+    expect(pending).toBe(false);
+  });
+
+  it('prevents sending a payment when its recovery command cannot be saved', async (): Promise<void> => {
+    await load();
+    store.unavailable = true;
+    element.querySelector<HTMLInputElement>('#paid-bill-monthly')!.click();
+    await fixture.whenStable();
+    expect(element.textContent).toContain('No payment was sent.');
+    http.expectNone('/api/v1/bills/bill-monthly/settle');
+  });
+
+  it('lets the owner inspect receipts and clear an invalid recovery entry', async (): Promise<void> => {
+    await load();
+    fixture.destroy();
+    store.invalid = true;
+    createComponent();
+    await load();
+    expect(element.querySelector<HTMLInputElement>('#paid-bill-monthly')?.disabled).toBe(true);
+    button('Advanced', card()).click();
+    await fixture.whenStable();
+    expect(card().textContent).toContain('No payments recorded.');
+    button('Clear invalid recovery entry').click();
+    await fixture.whenStable();
+    expect(element.querySelector<HTMLInputElement>('#paid-bill-monthly')?.disabled).toBe(false);
+  });
+
+  it('loads the selected month and shows its empty billing state', async (): Promise<void> => {
+    const old: TestRequest = read();
+    old.flush(saved);
+    await fixture.whenStable();
+    await change('billing-month', '2027-01', 'change');
+    const next: TestRequest = read();
+    next.flush({ ...saved, month: '2027-01', bills: [], bookings: [] });
+    await fixture.whenStable();
+    expect(element.textContent).toContain('No confirmed bookings to bill');
+    expect(button('Generate charges').disabled).toBe(true);
+  });
+});

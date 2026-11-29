@@ -1,6 +1,6 @@
 # Monthly planning
 
-P05 implements the draft/review/confirm workflow in the [requirements](requirements.md). It uses current regular-class and student defaults; it does not reconstruct historical enrolments. P07 adds a separate [attendance and moves workflow](attendance.md) for confirmed lessons. Billing follows in P08.
+P05 implements the draft/review/confirm workflow in the [requirements](requirements.md). It uses current regular-class and student defaults; it does not reconstruct historical enrolments. P07 adds a separate [attendance and moves workflow](attendance.md) for confirmed lessons. P08 provides [charges and receipts](billing.md) from the original confirmed bookings.
 
 ## Behaviour
 
