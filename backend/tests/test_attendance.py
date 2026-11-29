@@ -13,7 +13,6 @@ from shuttle_scholar.attendance.schemas import AttendanceResponse, MoveResponse
 from shuttle_scholar.attendance.service import AttendanceService
 from shuttle_scholar.auth.api import SessionResponse
 from shuttle_scholar.config import Settings
-from shuttle_scholar.main import create_app
 from shuttle_scholar.persistence.database import Database
 from shuttle_scholar.persistence.models import (
     BusinessRecord,
@@ -24,6 +23,7 @@ from shuttle_scholar.persistence.models import (
     UserRecord,
 )
 from shuttle_scholar.planning.schemas import MonthlyPlanResponse
+from tests.support import restart_client
 from tests.test_management import CatalogClient, record_id
 from tests.test_monthly_planning import Planner
 
@@ -245,8 +245,7 @@ def test_cross_month_chain_reuses_excluded_identity_and_keeps_original_price_dur
     database = cast(Database, application.state.database)
     with database.open_session() as session:
         assert len(list(session.scalars(select(ParticipantMoveRecord)))) == 2
-    with TestClient(create_app(settings=settings), base_url="http://127.0.0.1") as restarted:
-        restarted.cookies.update(attendance.client.cookies)
+    with restart_client(attendance.client, settings) as restarted:
         assert (
             attendance.roster(
                 restarted.get(f"/api/v1/lessons/{second.target.lesson.id}/attendance")

@@ -11,7 +11,6 @@ from sqlalchemy.exc import IntegrityError
 from shuttle_scholar.auth.api import SessionResponse
 from shuttle_scholar.billing.schemas import BillResponse
 from shuttle_scholar.config import Settings
-from shuttle_scholar.main import create_app
 from shuttle_scholar.persistence.database import Database
 from shuttle_scholar.persistence.models import (
     BusinessRecord,
@@ -24,6 +23,7 @@ from shuttle_scholar.reconciliation.schemas import (
     ReconciliationCandidate,
     ReconciliationResponse,
 )
+from tests.support import restart_client
 from tests.test_billing import Biller
 
 
@@ -419,10 +419,7 @@ def test_reconciliation_audit_and_credit_survive_restart(
         )
     )
     before = reconciler.read()
-    with TestClient(
-        create_app(settings=settings), base_url="http://127.0.0.1", client=("127.0.0.1", 1)
-    ) as restarted:
-        restarted.cookies.update(reconciler.client.cookies)
+    with restart_client(reconciler.client, settings) as restarted:
         response = restarted.get("/api/v1/reconciliation?month=2026-12")
         assert ReconciliationResponse.model_validate(response.json()) == before
 

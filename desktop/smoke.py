@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import os
 import secrets
@@ -198,6 +199,50 @@ class FrozenApplication:
         # Exercise bundled timezone data even when the host provides its own database.
         environment["PYTHONTZPATH"] = ""
         return environment
+
+
+def run_recovery_command(
+    executable: Path,
+    run_directory: Path,
+    data_directory: Path,
+    archive: Path,
+    restore: bool = False,
+    expected_success: bool = True,
+) -> dict[str, object]:
+    run_directory.mkdir(parents=True)
+    result_file = run_directory / "recovery-result.json"
+    completed = subprocess.run(
+        [
+            str(executable),
+            "--restore" if restore else "--backup",
+            str(archive),
+            *(["--confirm-restore"] if restore else []),
+            "--data-mode",
+            "sample",
+            "--data-dir",
+            str(data_directory),
+            "--result-file",
+            str(result_file),
+        ],
+        cwd=run_directory,
+        env=FrozenApplication._isolated_environment(),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+        timeout=45,
+        check=False,
+    )
+    if not result_file.is_file():
+        raise AssertionError(f"Packaged recovery did not report a result ({completed.returncode}).")
+    result = decode_object(result_file.read_bytes())
+    if result.get("success") is not expected_success or completed.returncode != (
+        0 if expected_success else 1
+    ):
+        raise AssertionError(f"Packaged recovery failed: {result} (exit {completed.returncode}).")
+    if result.get("operation") != ("restore" if restore else "backup"):
+        raise AssertionError("Packaged recovery performed a different operation.")
+    return result
 
 
 def check_frontend(client: ApplicationClient) -> None:
@@ -690,9 +735,27 @@ def verify_package(executable: Path, workspace: Path) -> None:
         client.request_json("/api/v1/reconciliation?month=2026-12", expected_status=401)
         client.request_json("/api/v1/reports?month=2026-12", expected_status=401)
         client.request_json("/api/v1/calendar?month=2026-12", expected_status=401)
+        client.request_json(
+            "/api/v1/auth/login", "POST", {"email": account["email"], "password": password}
+        )
+        archived_client = client
+        archived_session = client.request_json("/api/v1/auth/session")
+        locked_archive = workspace / "must-not-exist.ssbackup"
+        run_recovery_command(
+            executable,
+            workspace / "backup-while-running",
+            data_directory,
+            locked_archive,
+            expected_success=False,
+        )
+        if locked_archive.exists():
+            raise AssertionError("A running application allowed an offline backup.")
     finally:
         application.stop()
 
+    archive = workspace / "saved-business.ssbackup"
+    run_recovery_command(executable, workspace / "backup", data_directory, archive)
+    archive_digest = hashlib.sha256(archive.read_bytes()).digest()
     database_path = data_directory / "shuttle-scholar-sample.sqlite3"
     with closing(sqlite3.connect(database_path)) as database:
         cursor = database.execute(
@@ -737,6 +800,43 @@ def verify_package(executable: Path, workspace: Path) -> None:
     finally:
         restarted.stop()
 
+    restore_result = run_recovery_command(
+        executable, workspace / "restore", data_directory, archive, restore=True
+    )
+    safety_backup = Path(required_string(restore_result, "safety_backup"))
+    if not safety_backup.is_file() or safety_backup == archive:
+        raise AssertionError("Restore did not retain a separate pre-restore safety backup.")
+    if hashlib.sha256(archive.read_bytes()).digest() != archive_digest:
+        raise AssertionError("Restore modified the source backup.")
+    restored = FrozenApplication(executable, workspace / "restored-launch", data_directory)
+    try:
+        restored_url = restored.start()
+        archived_client.base_url = restored_url
+        archived_client.request_json("/api/v1/auth/session", expected_status=401)
+        client = ApplicationClient(restored_url)
+        if client.request_json("/api/v1/auth/status").get("setup_required") is not False:
+            raise AssertionError("Restore lost the account or required setup again.")
+        client.request_json(
+            "/api/v1/auth/login", "POST", {"email": account["email"], "password": password}
+        )
+        if client.request_json("/api/v1/auth/session").get("user") != archived_session.get("user"):
+            raise AssertionError("Restore changed the saved owner account.")
+        check_lesson(client, "Adult group", expected_lesson_count=5)
+        check_calendar(client, "Adult group", report)
+        snapshots = {
+            "/api/v1/monthly-plans/2026-12": saved_plan,
+            resource_path: resources,
+            **rosters,
+            "/api/v1/billing?month=2026-12": billing,
+            "/api/v1/reconciliation?month=2026-12": reconciliation,
+            "/api/v1/reports?month=2026-12": report,
+        }
+        for path, expected in snapshots.items():
+            if client.request_json(path) != expected:
+                raise AssertionError(f"Restore changed saved business records at {path}.")
+    finally:
+        restored.stop()
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify the frozen desktop application.")
@@ -759,7 +859,7 @@ def main() -> int:
     print(
         "Packaged assets, accounts, planning, resources, attendance, moves, trial fees, "
         "charges, receipts, payment retries, missed lessons, expenses, figures, "
-        "persistence, CSRF, and shutdown verified."
+        "persistence, backup, restore, session invalidation, CSRF, and shutdown verified."
     )
     return 0
 

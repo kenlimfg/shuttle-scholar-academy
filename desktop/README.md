@@ -18,7 +18,9 @@ Run Python commands with the project's activated virtual environment. Packaging 
 
 The [native packaging workflow](../.github/workflows/desktop.yml) runs for pull requests that change application or packaging inputs and can also be triggered manually. It defines Windows x64, macOS ARM64, and macOS x64 builds. Downloadable archives are available only after each platform's build and smoke check pass. See the [verification record](../docs/verification-p02-p03.md) for completed checks and remaining manual acceptance.
 
-The launcher provides Start, Open application, Stop, and status. Phone access is off by default. To enable it, stop the server, select **Allow phones on this trusted network**, and start again. Set up the initial account using Open application on the computer; phones can then sign in using a displayed LAN address. The computer must stay awake and running. Displaying an address does not verify firewall or Wi-Fi reachability. Stop and start again after changing networks to refresh the phone address.
+The launcher provides Start, Open application, Stop, status, the data directory, **Save backup**, and **Restore backup**. Stop the application before backup or restore. Save a new `.ssbackup` file outside the data directory and bundle, and retain a protected off-host copy. Restore requires confirmation, validates the selected data mode, preserves a recovery copy, and signs out restored sessions. See the [backup, restore, and upgrade procedure](../docs/backup-and-recovery.md), including command-line recovery controls.
+
+Phone access is off by default. To enable it, stop the server, select **Allow phones on this trusted network**, and start again. Set up the initial account using Open application on the computer; phones can then sign in using a displayed LAN address. The computer must stay awake and running. Displaying an address does not verify firewall or Wi-Fi reachability. Stop and start again after changing networks to refresh the phone address.
 
 The local pilot uses HTTP and sample data. The launcher does not change the firewall or install startup integration. Closing the launcher stops its server.
 
@@ -39,6 +41,8 @@ ShuttleScholar --headless --port 0 --data-dir <external-directory> --status-file
 ```
 
 The status file reports readiness and the selected address. Create the specified stop file to request graceful shutdown. Use new control-file paths for each run. No desktop window opens in this mode.
+
+The P12 smoke also refuses backup while the server runs, exports the stopped dataset, changes records, restores the export through the frozen executable, and verifies saved workflows plus session revocation. Native CI runs the backup/restore and failed-migration tests on each platform. See [P12 verification](../docs/verification-p12.md) for recorded results.
 
 These checks do not establish manual macOS GUI operation, physical-phone access, signing/notarization, or installer/uninstaller behavior. Record those separately when performed. When archiving macOS bundles, preserve their symbolic links.
 

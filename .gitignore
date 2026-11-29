@@ -24,6 +24,7 @@ htmlcov/
 *.sqlite3-*
 *.db
 *.db-*
+*.ssbackup
 *.log
 backups/
 .DS_Store

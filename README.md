@@ -109,6 +109,10 @@ Open **Missed lessons** after recording an absence and generating its charge. Ap
 
 Open **Figures** to inspect confirmed lessons, daily estimates, and monthly totals by currency. Income, cash received, outstanding fees, and unused credits stay separate. Add expenses to a lesson or the month; general monthly costs are not spread across lessons or days. Unknown prices make profit incomplete, and proposed resources remain separate from booked costs. See the [figures and expense details](docs/lesson-figures.md).
 
+## Backup and recovery
+
+Stop the application in the desktop launcher, then use **Save backup** to export the selected sample/live dataset to a new `.ssbackup` file outside the data directory and application bundle. Keep a copy on protected off-host storage. **Restore backup** validates the archive and stages any upgrade before replacing records, retains a recovery copy of existing data, and requires everyone to sign in again. Schema upgrades automatically save a local recovery archive before changing existing records. See the [backup, restore, and upgrade procedure](docs/backup-and-recovery.md).
+
 ## Planning and next work
 
 - [Requirements](docs/requirements.md): users, workflows, and scope.
@@ -116,4 +120,4 @@ Open **Figures** to inspect confirmed lessons, daily estimates, and monthly tota
 - [Implementation plan](docs/implementation-plan.md): milestones and acceptance checks.
 - [Coach review](docs/coach-review.md): business assumptions requiring validation.
 
-P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. See [launcher instructions](desktop/README.md) and [P11 verification](docs/verification-p11.md) for the calendar checks and their limits. Next is **P12: backup, restore, and upgrade**.
+P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. See [launcher instructions](desktop/README.md), [P11 verification](docs/verification-p11.md), and [P12 recovery verification](docs/verification-p12.md) for completed checks and their limits. Next is **P13: platform lifecycle**.
