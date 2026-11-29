@@ -6,7 +6,7 @@ P07 adds an owner workspace for the individual bookings in confirmed monthly les
 
 Choose an existing student and add an **Ad hoc** or **Trial** booking for one lesson. Create new student/contact records in **Students** first. An unused excluded date can be reinstated this way without changing its original planning selection. These additions do not change the student's regular-class memberships. Ad hoc bookings use the lesson's saved fee unless an explicit per-student, per-lesson amount is entered. Trials require an explicit amount; zero means a free trial. The booking retains its fee and billing-preference snapshots for later billing.
 
-Record **Present**, **Absent**, or **Not recorded**, with an optional note. Corrections update the attendance record while retaining the booking's identity. An absence keeps the booking and its source; it does not remove a reserved place, approve a credit, or settle a payment. No charges, receipts, or credit balances are created by this workspace. Billing and missed-lesson reconciliation belong to P08 and P09.
+Record **Present**, **Absent**, or **Not recorded**, with an optional note. Corrections update the attendance record while retaining the booking's identity. An absence keeps the booking and its source; it does not remove a reserved place, approve a credit, or settle a payment. No charges, receipts, or credit balances are created by this workspace. P08 provides a separate [billing workspace](billing.md); missed-lesson reconciliation belongs to P09.
 
 ## Moving a booking
 

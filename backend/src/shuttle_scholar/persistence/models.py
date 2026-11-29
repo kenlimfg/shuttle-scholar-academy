@@ -393,3 +393,105 @@ class ParticipantMoveRecord(Base):
     target_participant_id: Mapped[str] = mapped_column(String(36))
     root_participant_id: Mapped[str] = mapped_column(String(36))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))
+
+
+class BillRecord(Base):
+    __tablename__ = "bills"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["student_id", "business_id"], ["students.id", "students.business_id"]
+        ),
+        UniqueConstraint("business_id", "group_key", name="bill_group"),
+        CheckConstraint("billing_frequency IN ('monthly', 'after_lesson')", name="bill_frequency"),
+        CheckConstraint("version > 0", name="bill_version"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    business_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    group_key: Mapped[str] = mapped_column(String(120))
+    student_id: Mapped[str] = mapped_column(String(36))
+    student_name: Mapped[str] = mapped_column(String(120))
+    month: Mapped[str] = mapped_column(String(7))
+    billing_frequency: Mapped[str] = mapped_column(String(20))
+    currency: Mapped[str] = mapped_column(String(3))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+
+    __mapper_args__ = {"version_id_col": version}
+
+
+class ChargeRecord(Base):
+    __tablename__ = "charges"
+    __table_args__ = (
+        ForeignKeyConstraint(["bill_id", "business_id"], ["bills.id", "bills.business_id"]),
+        ForeignKeyConstraint(
+            ["participant_id", "business_id"],
+            ["lesson_participants.id", "lesson_participants.business_id"],
+        ),
+        ForeignKeyConstraint(["lesson_id", "business_id"], ["lessons.id", "lessons.business_id"]),
+        UniqueConstraint("business_id", "participant_id", name="charge_original_booking"),
+        CheckConstraint(
+            "amount_minor >= 0 AND fee_amount_minor >= 0 AND court_amount_minor >= 0 "
+            "AND amount_minor = fee_amount_minor + court_amount_minor",
+            name="charge_amounts",
+        ),
+        CheckConstraint("split_count > 0", name="charge_split_count"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    business_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    bill_id: Mapped[str] = mapped_column(String(36))
+    participant_id: Mapped[str] = mapped_column(String(36))
+    lesson_id: Mapped[str] = mapped_column(String(64))
+    lesson_title: Mapped[str] = mapped_column(String(120))
+    starts_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    amount_minor: Mapped[int] = mapped_column(BigInteger)
+    fee_amount_minor: Mapped[int] = mapped_column(BigInteger)
+    court_amount_minor: Mapped[int] = mapped_column(BigInteger)
+    fee_scope: Mapped[str] = mapped_column(String(10))
+    split_count: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))
+
+
+class ReceiptRecord(Base):
+    __tablename__ = "receipts"
+    __table_args__ = (
+        ForeignKeyConstraint(["bill_id", "business_id"], ["bills.id", "bills.business_id"]),
+        UniqueConstraint("business_id", "request_key", name="receipt_request"),
+        CheckConstraint("amount_minor > 0", name="receipt_positive_amount"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    business_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    bill_id: Mapped[str] = mapped_column(String(36))
+    request_key: Mapped[str] = mapped_column(String(100))
+    amount_minor: Mapped[int] = mapped_column(BigInteger)
+    note: Mapped[str] = mapped_column(String(2000))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))
+
+
+class ReceiptAllocationRecord(Base):
+    __tablename__ = "receipt_allocations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["receipt_id", "business_id"], ["receipts.id", "receipts.business_id"]
+        ),
+        ForeignKeyConstraint(["charge_id", "business_id"], ["charges.id", "charges.business_id"]),
+        CheckConstraint("amount_minor > 0", name="allocation_positive_amount"),
+    )
+
+    business_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    receipt_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    charge_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    amount_minor: Mapped[int] = mapped_column(BigInteger)
+
+
+class BillingRequestRecord(Base):
+    __tablename__ = "billing_requests"
+    __table_args__ = (
+        ForeignKeyConstraint(["bill_id", "business_id"], ["bills.id", "bills.business_id"]),
+    )
+
+    business_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    request_key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    bill_id: Mapped[str] = mapped_column(String(36))
+    fingerprint: Mapped[str] = mapped_column(String(64))

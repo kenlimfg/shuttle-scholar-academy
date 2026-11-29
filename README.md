@@ -2,7 +2,7 @@
 
 A badminton coaching management application built with Angular 22 and FastAPI.
 
-The application serves Angular through FastAPI with SQLite storage and local accounts. Owners can manage students and coaching resources, prepare and confirm monthly lesson drafts, arrange courts and coaches, add trials or ad hoc participants, record attendance, and move individual bookings between confirmed lessons. Billing follows in P08.
+The application serves Angular through FastAPI with SQLite storage and local accounts. Owners can manage students and coaching resources, prepare and confirm monthly lesson drafts, arrange courts and coaches, add trials or ad hoc participants, record attendance, move individual bookings, and record monthly or per-lesson charges and receipts.
 
 ## Development setup
 
@@ -67,11 +67,11 @@ npm run verify
 
 This runs formatting and type checks, backend and frontend tests, the production build, and desktop/mobile browser tests. Browser tests start their own backend on port 18765 with an isolated dataset under `.cache/e2e`, separate from the desktop launcher's default port 8765. Cross-platform installers remain future work.
 
-See [P01 verification](docs/verification-p01.md), [P02/P03 verification](docs/verification-p02-p03.md), [P04 verification](docs/verification-p04.md), [P05 verification](docs/verification-p05.md), [P06 verification](docs/verification-p06.md), and [P07 verification](docs/verification-p07.md) for completed checks and their limits.
+See [P01 verification](docs/verification-p01.md), [P02/P03 verification](docs/verification-p02-p03.md), [P04 verification](docs/verification-p04.md), [P05 verification](docs/verification-p05.md), [P06 verification](docs/verification-p06.md), [P07 verification](docs/verification-p07.md), and [P08 verification](docs/verification-p08.md) for completed checks and their limits.
 
 ## Students and resources
 
-Sign in as an owner and open **Resources** to define class types, venues, courts, and coaches. Rates can be left unset; an explicit zero means no charge. Class fees distinguish per-student and whole-lesson amounts, charged per lesson or hour. These settings do not create bills yet.
+Sign in as an owner and open **Resources** to define class types, venues, courts, and coaches. Rates can be left unset; an explicit zero means no charge. Class fees distinguish per-student and whole-lesson amounts, charged per lesson or hour. Generate bills separately after confirming the monthly plan.
 
 Use **Regular classes** for weekly times and **Students** for contact details, billing preference, and usual classes. These supply defaults for monthly planning. Archive records instead of deleting them; **Show inactive** exposes archived records for editing and restoration. Active catalog dependants must be moved or archived before their resource can be archived. Saved lesson assignments retain an inactive-resource warning. If another operator saves first, your draft remains visible until you choose **Reload latest**.
 
@@ -93,6 +93,12 @@ Open **Attendance**, select a month and confirmed lesson, then mark each student
 
 Use **Move student** to choose another confirmed lesson, including a date in another month. The original booking and its missed-lesson status remain linked to the replacement. An unused excluded date can receive a move without losing the original planning exclusion. Review class suitability and resource capacity before moving. See the [attendance details](docs/attendance.md).
 
+## Charges and receipts
+
+Open **Billing**, choose a confirmed month, review the saved fees and billing preferences, and generate charges. Each monthly student has a combined bill; after-lesson students have a separate bill for each booking. Override an individual booking before charging when needed. Moving a booking retains one charge in its original month.
+
+Use **Paid** to settle the relevant outstanding balance. **Advanced** shows individual charges and allocations and lets you record a partial receipt. Attendance remains separate from payment, and retries cannot record the same receipt twice. See the [billing details](docs/billing.md) for shared lesson fees, optional court costs, and correction boundaries.
+
 ## Planning and next work
 
 - [Requirements](docs/requirements.md): users, workflows, and scope.
@@ -100,4 +106,4 @@ Use **Move student** to choose another confirmed lesson, including a date in ano
 - [Implementation plan](docs/implementation-plan.md): milestones and acceptance checks.
 - [Coach review](docs/coach-review.md): business assumptions requiring validation.
 
-P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. See [launcher instructions](desktop/README.md). Next is **P08: charges and receipts**.
+P03 native builds and automated package checks pass on Windows x64 and both Mac architectures. The user confirmed Windows launcher and phone access; manual Mac acceptance remains open. See [launcher instructions](desktop/README.md). Next is **P09: missed-lesson reconciliation**.

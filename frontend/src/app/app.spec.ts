@@ -31,6 +31,7 @@ import {
 } from './features/planning/data-access/monthly-plan.models';
 import { LessonResources as LessonResourcesResponse } from './features/planning/data-access/lesson-resource.models';
 import { AttendanceRoster } from './features/attendance/data-access/attendance.models';
+import { BillingResponse } from './features/billing/data-access/billing.models';
 
 const ownerSession: AuthSession = {
   user: {
@@ -169,6 +170,7 @@ describe('Monthly planning workspace navigation', (): void => {
       'Monthly planning',
       'Lesson resources',
       'Attendance',
+      'Billing',
       'Manage accounts',
       'Sign out',
     ];
@@ -321,6 +323,7 @@ describe('Monthly planning workspace navigation', (): void => {
       'Monthly planning',
       'Lesson resources',
       'Attendance',
+      'Billing',
       'Manage accounts',
       'Sign out',
     ];
@@ -389,6 +392,7 @@ describe('Monthly planning workspace navigation', (): void => {
       'Monthly planning',
       'Lesson resources',
       'Attendance',
+      'Billing',
       'Manage accounts',
       'Sign out',
     ];
@@ -426,5 +430,73 @@ describe('Monthly planning workspace navigation', (): void => {
     button('Schedule').click();
     await fixture.whenStable();
     expect(element.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('loads billing on demand and guards navigation while a booking billing change is pending', async (): Promise<void> => {
+    button('Billing').click();
+    fixture.detectChanges();
+    const blocks: DeferBlockFixture[] = await fixture.getDeferBlocks();
+    await blocks[0].render(DeferBlockState.Complete);
+    const billing: BillingResponse = {
+      month: currentPlan.month,
+      currency: 'SGD',
+      business_timezone: 'Asia/Singapore',
+      bills: [],
+      bookings: [
+        {
+          participant_id: 'participant-1',
+          lesson_id: 'lesson-1',
+          lesson_title: 'Group lesson',
+          starts_at: currentPlan.lessons[0].starts_at,
+          student_id: 'student-1',
+          student_name: 'Ana',
+          currency: 'SGD',
+          billing_frequency: BillingFrequency.Monthly,
+          version: 1,
+          fee_amount_minor: 6500,
+          fee_scope: FeeScope.Student,
+          fee_unit: RateUnit.Lesson,
+          fee_duration_minutes: 60,
+          amount_minor: 6500,
+          pricing_issue: null,
+          charge_id: null,
+        },
+      ],
+    };
+    http
+      .expectOne((request: HttpRequest<unknown>): boolean => request.url === '/api/v1/billing')
+      .flush(billing);
+    await fixture.whenStable();
+    expect(element.querySelector('h1')?.textContent).toBe('Billing');
+    button('Booking details').click();
+    await fixture.whenStable();
+    button('Edit booking billing').click();
+    await fixture.whenStable();
+    expect(button('Attendance').disabled).toBe(true);
+    expect(button('Sign out').disabled).toBe(true);
+    button('Schedule').dispatchEvent(new Event('click'));
+    await fixture.whenStable();
+    expect(element.querySelector('h1')?.textContent).toBe('Billing');
+    expect(navigationNotice()).not.toBeNull();
+    button('Discard changes').click();
+    await fixture.whenStable();
+    expect(button('Attendance').disabled).toBe(false);
+    expect(navigationNotice()).toBeNull();
+  });
+
+  it('keeps the billing workspace unavailable to coaches', async (): Promise<void> => {
+    button('Sign out').click();
+    http.expectOne('/api/v1/auth/logout').flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+    const auth: AuthService = TestBed.inject(AuthService);
+    auth.signIn({ email: 'coach@example.test', password: 'test-only-password' }).subscribe();
+    http.expectOne('/api/v1/auth/login').flush({
+      ...ownerSession,
+      user: { ...ownerSession.user, id: 'coach-1', role: UserRole.Coach },
+    });
+    await fixture.whenStable();
+    expect(element.querySelector('nav[aria-label="Workspace"]')).toBeNull();
+    expect(element.querySelector('app-billing')).toBeNull();
+    http.expectNone((request: HttpRequest<unknown>): boolean => request.url === '/api/v1/billing');
   });
 });
