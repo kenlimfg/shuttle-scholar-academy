@@ -4,19 +4,55 @@ This native bundle contains the Python runtime, backend, database migrations, an
 
 ## Development and packaging
 
-Use the project environment and build the frontend first:
+Run these commands from the repository root with Node **24.15.0** and Python **3.14.6** installed. Python must include Tcl/Tk. Build on the target operating system and architecture: Windows x64, Apple Silicon macOS ARM64, or Intel macOS x64. A Windows build cannot produce the macOS application.
 
-```text
-npm run build
-python -m pip install -c backend/requirements.lock -e "backend[dev,packaging]"
-python -m desktop.launcher
-python -m pytest desktop/tests
-python -m desktop.build
+If this Windows checkout has the optional portable Node runtime, select it before running npm:
+
+```powershell
+$env:PATH = "$PWD\.tools\node-v24.15.0-win-x64;$env:PATH"
 ```
 
-Run Python commands with the project's activated virtual environment. Packaging requires the project's PyInstaller dependency and a Python installation with Tcl/Tk. Build on the target operating system and architecture. Output is under `desktop/dist`: a `ShuttleScholar` directory on Windows and a `ShuttleScholar.app` bundle on macOS. Keep the entire output application together.
+Windows PowerShell (skip virtual-environment creation if `.venv` already exists):
 
-The [native packaging workflow](../.github/workflows/desktop.yml) runs for pull requests that change application or packaging inputs and can also be triggered manually. It defines Windows x64, macOS ARM64, and macOS x64 builds. Downloadable archives are available only after each platform's build and smoke check pass. See the [verification record](../docs/verification-p02-p03.md) for completed checks and remaining manual acceptance.
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -c backend/requirements.lock -e "backend[dev,packaging]"
+npm ci
+npm run build
+.\.venv\Scripts\python.exe -m desktop.build
+.\.venv\Scripts\python.exe -m desktop.smoke desktop/dist/ShuttleScholar/ShuttleScholar.exe
+```
+
+macOS Terminal (skip virtual-environment creation if `.venv` already exists):
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -c backend/requirements.lock -e "backend[dev,packaging]"
+npm ci
+npm run build
+.venv/bin/python -m desktop.build
+.venv/bin/python -m desktop.smoke desktop/dist/ShuttleScholar.app
+```
+
+Output is under `desktop/dist`: a `ShuttleScholar` directory on Windows and a `ShuttleScholar.app` bundle on macOS. Keep the entire output application together; copying only the Windows executable is not sufficient. The build also writes `build-info.json` with platform and architecture details. On macOS, use a Python interpreter matching the intended processor architecture.
+
+To transfer the bundle to a test computer, archive it from the repository root:
+
+```powershell
+# Windows PowerShell
+tar -czf desktop/dist/shuttle-scholar-windows-x64.tar.gz -C desktop/dist ShuttleScholar build-info.json
+```
+
+```sh
+# macOS Terminal: use macos-x64 in the filename for an Intel build.
+tar -czf desktop/dist/shuttle-scholar-macos-arm64.tar.gz -C desktop/dist ShuttleScholar.app build-info.json
+```
+
+Extract the archive outside the source checkout before manual acceptance. The macOS archive preserves the bundle's symbolic links.
+
+Alternatively, open [GitHub Actions → Native desktop packages](https://github.com/kenlimfg/shuttle-scholar-academy/actions/workflows/desktop.yml), select **Run workflow**, and choose a branch containing the changes you want to test. The [workflow](../.github/workflows/desktop.yml) builds Windows x64, macOS ARM64, and macOS x64. Download the matching `shuttle-scholar-windows-x64`, `shuttle-scholar-macos-arm64`, or `shuttle-scholar-macos-x64` artifact from the completed run, then extract the enclosed `.tar.gz`. Artifacts are retained for seven days and are available only after that platform's build, smoke, and lifecycle checks pass. Local uncommitted changes are not included in these builds. The workflow also runs for pull requests that change application or packaging inputs. See the [verification record](../docs/verification-p02-p03.md) for completed checks and remaining manual acceptance.
+
+For source development or desktop tests, run `python -m desktop.launcher` or `python -m pytest desktop/tests` with the project's virtual environment activated. The frontend must be built before launching.
 
 The launcher provides Start, Open application, Stop, status, the data directory, **Save backup**, **Restore backup**, and **Manage installation**. Stop the application before backup or restore. Save a new `.ssbackup` file outside the data directory and bundle, and retain a protected off-host copy. Restore requires confirmation, validates the selected data mode, preserves a recovery copy, and signs out restored sessions. See the [backup, restore, and upgrade procedure](../docs/backup-and-recovery.md), including command-line recovery controls.
 

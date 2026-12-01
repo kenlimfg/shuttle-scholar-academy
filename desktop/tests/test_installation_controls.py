@@ -240,7 +240,7 @@ def test_gui_install_requires_confirmation_and_uses_dedicated_child(
     assert confirmation.call_args.kwargs["default"] == "no"
     if confirmed:
         begin.assert_called_once_with(
-            tmp_path / "ShuttleScholarInstallation", window._data_directory
+            tmp_path / "ShuttleScholarApplication", window._data_directory
         )
     else:
         begin.assert_not_called()
