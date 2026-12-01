@@ -10,7 +10,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from shuttle_scholar.persistence.recovery import RecoveryService
 
-from desktop.installation import protected_application_directory
+from desktop.installation import installed_data_directory, protected_application_directory
 from desktop.server import DesktopServer, ServerState
 
 
@@ -23,6 +23,13 @@ class LauncherWindow:
     ) -> None:
         self._controller = controller
         self._installed_directory = installed_directory
+        self._installation_root = (
+            installed_directory.parent
+            if installed_directory is not None
+            and installed_data_directory(installed_directory) is not None
+            else None
+        )
+        self._installation_button: ttk.Button | None = None
         self._closing = False
         self._recovering = False
         self._recovery_message = ""
@@ -105,10 +112,6 @@ class LauncherWindow:
             recovery_controls, text="Restore backup", command=self._restore
         )
         self._restore_button.pack(side="left")
-        self._installation_button = ttk.Button(
-            recovery_controls, text="Manage installation", command=self._manage_installation
-        )
-        self._installation_button.pack(side="left", padx=(8, 0))
         ttk.Label(
             content,
             text=(
@@ -118,6 +121,36 @@ class LauncherWindow:
             ),
             wraplength=470,
         ).grid(row=13, column=0, sticky="w", pady=(8, 0))
+        self._build_installation_controls(content)
+
+    def _build_installation_controls(self, parent: ttk.Frame) -> None:
+        content = ttk.Frame(parent)
+        content.grid(row=14, column=0, sticky="ew", pady=(16, 0))
+        if self._installation_root is not None:
+            ttk.Label(content, text="Installed", font=("TkDefaultFont", 10, "bold")).pack(
+                anchor="w"
+            )
+            ttk.Label(content, text=f"Location: {self._installation_root}", wraplength=470).pack(
+                anchor="w", pady=(4, 0)
+            )
+            ttk.Label(
+                content,
+                text=(
+                    "To upgrade or uninstall, close this launcher and open a separate extracted "
+                    "bundle. Choose Manage installation there, then select the location above."
+                ),
+                wraplength=470,
+            ).pack(anchor="w", pady=(4, 0))
+        elif self._installed_directory is not None:
+            ttk.Label(content, text="Extracted copy", font=("TkDefaultFont", 10, "bold")).pack(
+                anchor="w"
+            )
+            self._installation_button = ttk.Button(
+                content, text="Manage installation", command=self._manage_installation
+            )
+            self._installation_button.pack(anchor="w", pady=(4, 0))
+        else:
+            ttk.Label(content, text="Development launcher").pack(anchor="w")
 
     def _start(self) -> None:
         if self._recovering or self._closing:
@@ -128,7 +161,7 @@ class LauncherWindow:
             messagebox.showerror("Unable to start", str(error), parent=self._window)
 
     def _manage_installation(self) -> None:
-        if not self._can_recover():
+        if not self._can_recover() or self._installation_root is not None:
             return
         if self._installed_directory is None:
             messagebox.showinfo(
@@ -300,7 +333,8 @@ class LauncherWindow:
         self._start_button.configure(state="disabled" if blocked else "normal")
         self._backup_button.configure(state="disabled" if blocked else "normal")
         self._restore_button.configure(state="disabled" if blocked else "normal")
-        self._installation_button.configure(state="disabled" if blocked else "normal")
+        if self._installation_button is not None:
+            self._installation_button.configure(state="disabled" if blocked else "normal")
         self._open_button.configure(
             state="normal"
             if status.state == ServerState.RUNNING and not self._closing
