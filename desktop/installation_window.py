@@ -54,11 +54,11 @@ class InstallationWindow:
         if self._busy:
             return
         parent = filedialog.askdirectory(
-            parent=self._window, title="Choose a parent folder for ShuttleScholarInstallation"
+            parent=self._window, title="Choose a parent folder for ShuttleScholarApplication"
         )
         if not parent:
             return
-        target = Path(parent) / "ShuttleScholarInstallation"
+        target = Path(parent) / "ShuttleScholarApplication"
         if messagebox.askyesno(
             "Install Shuttle Scholar?",
             f"Install in:\n{target}\n\nKeep saved data in:\n{self._data_directory}",
@@ -69,7 +69,7 @@ class InstallationWindow:
 
     def _existing_installation(self) -> tuple[Path, Path] | None:
         selected = filedialog.askdirectory(
-            parent=self._window, title="Choose the installed ShuttleScholarInstallation folder"
+            parent=self._window, title="Choose the installed Shuttle Scholar application folder"
         )
         if not selected:
             return None
