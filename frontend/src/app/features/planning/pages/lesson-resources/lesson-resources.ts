@@ -60,7 +60,8 @@ export class LessonResources {
   readonly pendingChangesChange: OutputEmitterRef<boolean> = output<boolean>();
   private readonly api: LessonResourceApi = inject(LessonResourceApi);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
-  private readonly entryLesson: LessonContext | null = inject(WorkspaceNavigation).lessonFor(
+  private readonly navigation: WorkspaceNavigation = inject(WorkspaceNavigation);
+  private readonly entryLesson: LessonContext | null = this.navigation.lessonFor(
     WorkspaceView.LessonResources,
   );
   private requestedLessonId: string | null = this.entryLesson?.lessonId ?? null;
@@ -71,7 +72,7 @@ export class LessonResources {
   protected readonly resourceKind: typeof ResourceKind = ResourceKind;
   protected readonly kinds: readonly ResourceKind[] = [ResourceKind.Court, ResourceKind.Coach];
   protected readonly month: WritableSignal<string> = signal(
-    this.entryLesson?.month ?? this.currentMonth(),
+    this.entryLesson?.month ?? this.navigation.planningMonth() ?? this.currentMonth(),
   );
   protected readonly lessons: WritableSignal<readonly ResourceLesson[]> = signal([]);
   protected readonly selectedLesson: WritableSignal<string> = signal('');
@@ -152,6 +153,7 @@ export class LessonResources {
       this.error.set('Choose a valid month.');
       return;
     }
+    this.navigation.planningMonth.set(this.month());
     this.status.set(ResourceLoadStatus.Loading);
     this.readSubscription = this.api
       .list(this.month())

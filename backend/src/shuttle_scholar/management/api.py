@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from shuttle_scholar.auth.dependencies import CurrentIdentity, DatabaseSession
+from shuttle_scholar.management.participation_types import ParticipationTypeService
 from shuttle_scholar.management.recurring import RecurringSlotService
 from shuttle_scholar.management.resources import ResourceService
 from shuttle_scholar.management.schemas import (
@@ -16,6 +17,9 @@ from shuttle_scholar.management.schemas import (
     CourtFields,
     CourtResponse,
     CourtUpdate,
+    ParticipationTypeFields,
+    ParticipationTypeResponse,
+    ParticipationTypeUpdate,
     RecurringSlotFields,
     RecurringSlotResponse,
     RecurringSlotUpdate,
@@ -27,6 +31,7 @@ from shuttle_scholar.management.schemas import (
     VenueUpdate,
 )
 from shuttle_scholar.management.students import StudentService
+from shuttle_scholar.persistence.models import ParticipationTypeRecord
 
 router = APIRouter(tags=["management"])
 
@@ -46,6 +51,50 @@ def get_slots(session: DatabaseSession, identity: CurrentIdentity) -> RecurringS
 Resources = Annotated[ResourceService, Depends(get_resources)]
 Students = Annotated[StudentService, Depends(get_students)]
 Slots = Annotated[RecurringSlotService, Depends(get_slots)]
+
+
+def get_participation_types(
+    session: DatabaseSession, identity: CurrentIdentity
+) -> ParticipationTypeService:
+    return ParticipationTypeService(session, identity)
+
+
+ParticipationTypes = Annotated[ParticipationTypeService, Depends(get_participation_types)]
+
+
+@router.get("/participation-types")
+def list_participation_types(
+    service: ParticipationTypes, include_inactive: bool = False
+) -> CollectionResponse[ParticipationTypeResponse]:
+    return CollectionResponse(
+        items=[
+            ParticipationTypeResponse.model_validate(record)
+            for record in service.records(ParticipationTypeRecord, include_inactive)
+        ]
+    )
+
+
+@router.get("/participation-types/{record_id}")
+def get_participation_type(
+    record_id: str, service: ParticipationTypes
+) -> ParticipationTypeResponse:
+    return ParticipationTypeResponse.model_validate(
+        service.record(ParticipationTypeRecord, record_id)
+    )
+
+
+@router.post("/participation-types", status_code=201)
+def create_participation_type(
+    body: ParticipationTypeFields, service: ParticipationTypes
+) -> ParticipationTypeResponse:
+    return ParticipationTypeResponse.model_validate(service.create(body))
+
+
+@router.put("/participation-types/{record_id}")
+def update_participation_type(
+    record_id: str, body: ParticipationTypeUpdate, service: ParticipationTypes
+) -> ParticipationTypeResponse:
+    return ParticipationTypeResponse.model_validate(service.update(record_id, body))
 
 
 @router.get("/students")

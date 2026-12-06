@@ -6,7 +6,7 @@ import {
 } from '@angular/common/http/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { WorkspaceNavigation, WorkspaceView } from '../../../../workspace-navigation';
 import { AuthSession, DataMode, UserRole } from '../../../accounts/data-access/auth.models';
@@ -78,6 +78,23 @@ describe('Lesson schedule', (): void => {
   let session: WritableSignal<AuthSession | null>;
   let navigation: WorkspaceNavigation;
 
+  beforeAll((): void => {
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal: {
+        configurable: true,
+        value: function showModal(this: HTMLDialogElement): void {
+          this.open = true;
+        },
+      },
+      close: {
+        configurable: true,
+        value: function close(this: HTMLDialogElement): void {
+          this.open = false;
+        },
+      },
+    });
+  });
+
   beforeEach((): void => {
     session = signal(ownerSession);
     TestBed.configureTestingModule({
@@ -124,6 +141,17 @@ describe('Lesson schedule', (): void => {
     await fixture.whenStable();
   }
 
+  async function openDay(date: string = '2026-12-05'): Promise<HTMLDialogElement> {
+    const opener: HTMLButtonElement | null = element.querySelector(`[data-date="${date}"]`);
+    if (!opener) throw new Error(`Missing day button: ${date}`);
+    opener.focus();
+    opener.click();
+    await fixture.whenStable();
+    const dialog: HTMLDialogElement | null = element.querySelector('dialog[open]');
+    if (!dialog) throw new Error(`Day dialog did not open: ${date}`);
+    return dialog;
+  }
+
   it('uses the server current business month and announces loading', async (): Promise<void> => {
     expect(element.querySelector('[role="status"]')?.textContent).toContain('Loading lessons');
     expect(element.querySelector('article')).toBeNull();
@@ -136,14 +164,17 @@ describe('Lesson schedule', (): void => {
 
   it('renders lesson times, venue, headcount and separate income, cost and profit estimates', async (): Promise<void> => {
     await load();
-    const card: HTMLElement | null = element.querySelector('article');
+    expect(element.querySelector('article')).toBeNull();
+    const dialog: HTMLDialogElement = await openDay();
+    const card: HTMLElement | null = dialog.querySelector('article');
     expect(card?.getAttribute('aria-labelledby')).toBe('lesson-title-sample-lesson-001');
     expect(card?.textContent).toContain('Sample Sports Hall');
     expect(card?.textContent).toContain('6 players');
-    expect(renderedText()).toMatch(/Saturday,? 5 December 2026/);
-    expect(renderedText()).toMatch(/9:00\s*am/);
-    expect(renderedText()).toMatch(/10:00\s*am/);
-    expect(renderedText()).toContain('Singapore Standard Time');
+    expect(dialog.querySelector('h2')?.textContent).toMatch(/Saturday,? 5 December 2026/);
+    expect(dialog.textContent?.match(/Saturday,? 5 December 2026/g)).toHaveLength(1);
+    expect(card?.textContent).toMatch(/9:00\s*am/);
+    expect(card?.textContent).toMatch(/10:00\s*am/);
+    expect(card?.textContent).toContain('Singapore Standard Time');
     expect(card?.textContent).toContain('SGD 180.00');
     expect(card?.textContent).toContain('SGD 60.00');
     expect(card?.textContent).toContain('SGD 120.00');
@@ -160,11 +191,14 @@ describe('Lesson schedule', (): void => {
           local_date: '2026-12-04',
         },
       ],
+      days: [{ ...sampleResponse.days[0], date: '2026-12-04' }],
     });
-    expect(element.querySelector('article')?.textContent).toMatch(/Friday,? 4 December 2026/);
-    expect(element.querySelector('article')?.textContent).toMatch(/5:00\s*pm/);
-    expect(element.querySelector('article')?.textContent).toMatch(/6:00\s*pm/);
-    expect(element.querySelector('article')?.textContent).toContain('Pacific Standard Time');
+    const dialog: HTMLDialogElement = await openDay('2026-12-04');
+    const card: HTMLElement | null = dialog.querySelector('article');
+    expect(dialog.querySelector('h2')?.textContent).toMatch(/Friday,? 4 December 2026/);
+    expect(card?.textContent).toMatch(/5:00\s*pm/);
+    expect(card?.textContent).toMatch(/6:00\s*pm/);
+    expect(card?.textContent).toContain('Pacific Standard Time');
   });
 
   it('keeps an unassigned venue visible without inventing a location', async (): Promise<void> => {
@@ -172,7 +206,8 @@ describe('Lesson schedule', (): void => {
       ...sampleResponse,
       lessons: [{ ...sampleResponse.lessons[0], venue_name: null }],
     });
-    expect(element.querySelector('.venue')?.textContent).toContain('Venue not set');
+    const dialog: HTMLDialogElement = await openDay();
+    expect(dialog.querySelector('article')?.textContent).toContain('Venue not set');
     expect(renderedText()).not.toContain('Sample Sports Hall');
   });
 
@@ -183,13 +218,13 @@ describe('Lesson schedule', (): void => {
     expect(renderedText()).toContain('0 lessons this month');
   });
 
-  it('selects a day, exposes its figures and can restore all lessons', async (): Promise<void> => {
+  it('shows figures for the selected day and returns focus to the calendar on close', async (): Promise<void> => {
     await load();
-    element.querySelector<HTMLButtonElement>('[data-date="2026-12-05"]')?.click();
-    await fixture.whenStable();
-    const summary: HTMLElement | null = element.querySelector(
-      '[aria-label="Selected day figures"]',
-    );
+    const dialog: HTMLDialogElement = await openDay();
+    const summary: HTMLElement | null = dialog.querySelector('section[aria-labelledby]');
+    const summaryHeading: HTMLElement | null | undefined = summary?.querySelector('h3');
+    expect(summaryHeading?.textContent?.trim()).toBe('Financial metrics');
+    expect(summary?.getAttribute('aria-labelledby')).toBe(summaryHeading?.id);
     expect(summary?.textContent).toContain('1 lesson · 6 players');
     expect(summary?.textContent).toContain('SGD 120.00');
     expect(summary?.textContent).toContain('Cash received SGD 50.00');
@@ -198,13 +233,16 @@ describe('Lesson schedule', (): void => {
     expect(element.querySelector('[data-date="2026-12-05"]')?.getAttribute('aria-pressed')).toBe(
       'true',
     );
-    element.querySelector<HTMLButtonElement>('[data-date="2026-12-06"]')?.click();
+    const close: HTMLButtonElement = button('Close', dialog);
+    close.focus();
+    close.click();
     await fixture.whenStable();
+    expect(element.querySelector('dialog')).toBeNull();
     expect(element.querySelector('article')).toBeNull();
-    expect(renderedText()).toContain('No lessons on this day');
-    button('Show all lessons').click();
-    await fixture.whenStable();
-    expect(element.querySelectorAll('article')).toHaveLength(1);
+    expect(document.activeElement).toBe(element.querySelector('[data-date="2026-12-05"]'));
+    const emptyDay: HTMLDialogElement = await openDay('2026-12-06');
+    expect(emptyDay.querySelector('article')).toBeNull();
+    expect(emptyDay.textContent).toContain('No lessons on this day');
   });
 
   it('preserves separate currencies and incomplete figures without treating unknown costs as zero', async (): Promise<void> => {
@@ -224,7 +262,8 @@ describe('Lesson schedule', (): void => {
         },
       ],
     });
-    const card: HTMLElement | null = element.querySelector('article');
+    const dialog: HTMLDialogElement = await openDay();
+    const card: HTMLElement | null = dialog.querySelector('article');
     expect(card?.textContent).toContain('Known costs');
     expect(card?.textContent).toContain('Estimated profit Incomplete');
     expect(card?.textContent).toContain('1 confirmed costs and 1 booking prices are unknown');
@@ -238,44 +277,71 @@ describe('Lesson schedule', (): void => {
       lessons: [{ ...sampleResponse.lessons[0], figures: null, workflow_month: null }],
       days: [{ ...sampleResponse.days[0], figures: null }],
     });
-    expect(element.querySelector('article')?.textContent).toContain(
-      'Figures unavailable for this lesson',
-    );
-    expect(renderedText()).not.toContain('SGD 0.00');
-    element.querySelector<HTMLButtonElement>('[data-date="2026-12-05"]')?.click();
-    await fixture.whenStable();
-    expect(element.querySelector('[aria-label="Selected day figures"]')?.textContent).toContain(
-      'Figures unavailable for this day',
-    );
-    button('View lesson').click();
-    await fixture.whenStable();
-    expect(element.querySelector('[aria-label="Selected lesson"]')?.textContent).toContain(
-      'no monthly workflow',
-    );
-    expect(element.querySelector('[aria-label="Selected lesson"] button')).toBeNull();
+    const dialog: HTMLDialogElement = await openDay();
+    const card: HTMLElement | null = dialog.querySelector('article');
+    expect(dialog.textContent).not.toContain('SGD 0.00');
+    expect(dialog.textContent).toContain('Figures unavailable for this day');
+    expect(card?.textContent).toContain('Figures unavailable for this lesson');
+    expect(card?.textContent).toContain('no monthly workflow');
+    expect(card?.querySelector('button')).toBeNull();
   });
 
-  it('focuses lesson details and carries the saved workflow month into owner actions', async (): Promise<void> => {
+  it('opens owner actions directly for the chosen card and its saved workflow month', async (): Promise<void> => {
     await load({
       ...sampleResponse,
-      lessons: [{ ...sampleResponse.lessons[0], workflow_month: '2026-11' }],
+      lesson_count: 2,
+      lessons: [
+        sampleResponse.lessons[0],
+        {
+          ...sampleResponse.lessons[0],
+          id: 'second-lesson',
+          title: 'Evening group',
+          workflow_month: '2026-11',
+        },
+      ],
+      days: [{ ...sampleResponse.days[0], lesson_count: 2, participant_count: 12 }],
     });
-    button('View lesson').click();
-    await fixture.whenStable();
-    const details: HTMLElement | null = element.querySelector('[aria-label="Selected lesson"]');
-    expect(details).not.toBeNull();
-    expect(document.activeElement).toBe(details);
-    button('Attendance and moves', details!).click();
+    const dialog: HTMLDialogElement = await openDay();
+    const card: HTMLElement | null = dialog.querySelector(
+      'article[data-lesson-id="second-lesson"]',
+    );
+    if (!card) throw new Error('Second lesson card not found');
+    expect(
+      Array.from(
+        card.querySelectorAll('button'),
+        (action: HTMLButtonElement): string => action.textContent?.trim() ?? '',
+      ),
+    ).toEqual(['Add student to this lesson', 'Attendance', 'Billing', 'Lesson resources']);
+    button('Attendance', card).click();
     expect(navigation.request()).toEqual({
       view: WorkspaceView.Attendance,
-      lesson: { month: '2026-11', lessonId: 'sample-lesson-001' },
+      lesson: { month: '2026-11', lessonId: 'second-lesson' },
     });
-    button('Billing', details!).click();
-    expect(navigation.request()?.view).toBe(WorkspaceView.Billing);
-    button('Lesson resources', details!).click();
-    expect(navigation.request()?.view).toBe(WorkspaceView.LessonResources);
-    button('Add student').click();
-    expect(navigation.request()).toEqual({ view: WorkspaceView.Students, lesson: null });
+    button('Billing', card).click();
+    expect(navigation.request()).toEqual({
+      view: WorkspaceView.Billing,
+      lesson: { month: '2026-11', lessonId: 'second-lesson' },
+    });
+    button('Lesson resources', card).click();
+    expect(navigation.request()).toEqual({
+      view: WorkspaceView.LessonResources,
+      lesson: { month: '2026-11', lessonId: 'second-lesson' },
+    });
+  });
+
+  it('opens the in-schedule addition flow without navigating to Students', async (): Promise<void> => {
+    await load();
+    const opener: HTMLButtonElement = button('Add student');
+    opener.focus();
+    opener.click();
+    await fixture.whenStable();
+    expect(element.querySelector('dialog h2')?.textContent?.trim()).toBe('Add student to a lesson');
+    expect(element.querySelector('#quick-lesson')).not.toBeNull();
+    expect(navigation.request()).toBeNull();
+    element.querySelector('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }));
+    await fixture.whenStable();
+    expect(element.querySelector('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
   });
 
   it('lets coaches inspect details without owner actions or financial placeholders', async (): Promise<void> => {
@@ -285,12 +351,13 @@ describe('Lesson schedule', (): void => {
       lessons: [{ ...sampleResponse.lessons[0], figures: null }],
       days: [{ ...sampleResponse.days[0], figures: null }],
     });
-    button('View lesson').click();
-    await fixture.whenStable();
+    const dialog: HTMLDialogElement = await openDay();
     expect(renderedText()).not.toContain('Add student');
     expect(renderedText()).not.toContain('Figures unavailable');
-    expect(element.querySelector('[aria-label="Selected lesson"] button')).toBeNull();
-    expect(renderedText()).toContain('Sample Sports Hall');
+    expect(dialog.textContent).not.toContain('Financial metrics');
+    expect(dialog.textContent).toContain('1 lesson · 6 players');
+    expect(dialog.querySelector('article button')).toBeNull();
+    expect(dialog.querySelector('article')?.textContent).toContain('Sample Sports Hall');
   });
 
   it('moves across December and January and refreshes the selected month', async (): Promise<void> => {

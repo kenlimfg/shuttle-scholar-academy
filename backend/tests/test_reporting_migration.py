@@ -38,7 +38,39 @@ def test_p09_upgrade_preserves_paid_absence_and_all_prior_records(
             plan = biller.attendance.confirm(biller.planner.generate("2026-12"))
             for bill in biller.detail(biller.generate()).bills:
                 biller.bill(biller.pay(bill, bill.id))
-            reporter.approve_absence(plan.lessons[0].id)
+            # Build the legacy fixture directly: today's attendance API requires newer tables.
+            legacy_database = Database(settings.database_path)
+            try:
+                with legacy_database.engine.execution_options(write=True).begin() as connection:
+                    participant_id = connection.scalar(
+                        text(
+                            "SELECT id FROM lesson_participants WHERE lesson_id = :lesson LIMIT 1"
+                        ),
+                        {"lesson": plan.lessons[0].id},
+                    )
+                    connection.execute(
+                        text(
+                            "UPDATE lesson_participants SET attendance_status = 'absent' "
+                            "WHERE id = :participant"
+                        ),
+                        {"participant": participant_id},
+                    )
+                    connection.execute(
+                        text(
+                            "INSERT INTO lesson_entitlements "
+                            "(id, business_id, charge_id, participant_id, student_id, status, "
+                            "amount_minor, waived_minor, currency, version) "
+                            "SELECT 'legacy-entitlement', charges.business_id, charges.id, "
+                            "charges.participant_id, bills.student_id, 'available', "
+                            "charges.amount_minor, 0, bills.currency, 1 "
+                            "FROM charges JOIN bills ON bills.id = charges.bill_id "
+                            "AND bills.business_id = charges.business_id "
+                            "WHERE charges.participant_id = :participant"
+                        ),
+                        {"participant": participant_id},
+                    )
+            finally:
+                legacy_database.close()
     database = Database(settings.database_path)
     try:
         tables = [
@@ -59,7 +91,7 @@ def test_p09_upgrade_preserves_paid_absence_and_all_prior_records(
             assert session.scalar(text("PRAGMA foreign_key_check")) is None
             assert (
                 session.scalar(text("SELECT version_num FROM alembic_version"))
-                == "0008_lesson_figures"
+                == "0009_participation_types"
             )
     finally:
         database.close()

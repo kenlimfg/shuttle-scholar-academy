@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   BillingFrequency,
   FeeScope,
+  ParticipationTypeRecord,
   RateUnit,
   StudentRecord,
 } from '../../../academy/data-access/catalog.models';
@@ -36,6 +37,8 @@ function participant(): AttendanceParticipant {
     student_name: 'Ana',
     billing_frequency: BillingFrequency.Monthly,
     kind: ParticipationKind.Regular,
+    participation_type_id: 'regular',
+    participation_type_name: 'Regular',
     attendance_status: AttendanceStatus.Unmarked,
     attendance_note: '',
     booking_status: BookingStatus.Booked,
@@ -96,6 +99,22 @@ function student(): StudentRecord {
   };
 }
 
+function participationTypes(): readonly ParticipationTypeRecord[] {
+  const defaults: readonly ParticipationTypeRecord[] = [
+    [ParticipationKind.AdHoc, 'Ad hoc'],
+    [ParticipationKind.Trial, 'Trial'],
+  ].map(([kind, name]): ParticipationTypeRecord => ({
+    id: kind,
+    kind: kind === ParticipationKind.Trial ? ParticipationKind.Trial : ParticipationKind.AdHoc,
+    name,
+    is_active: true,
+    version: 1,
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+  }));
+  return [{ ...defaults[1], id: 'academy-guest', name: 'Academy guest' }, ...defaults];
+}
+
 function resourceResponse(lesson: ResourceLesson): LessonResources {
   return {
     lesson,
@@ -126,7 +145,7 @@ function resourceResponse(lesson: ResourceLesson): LessonResources {
   };
 }
 
-describe('Attendance and moves', (): void => {
+describe('Attendance', (): void => {
   let fixture: ComponentFixture<LessonAttendance>;
   let http: HttpTestingController;
   let element: HTMLElement;
@@ -160,6 +179,9 @@ describe('Attendance and moves', (): void => {
   function flushRoster(roster: AttendanceRoster = saved): void {
     http.expectOne('/api/v1/lessons/lesson-1/attendance').flush(roster);
     http.expectOne('/api/v1/students?include_inactive=false').flush({ items: [student()] });
+    http
+      .expectOne('/api/v1/participation-types?include_inactive=false')
+      .flush({ items: participationTypes() });
     http.expectOne('/api/v1/lessons/lesson-1/resources').flush(resourceResponse(roster.lesson));
   }
 
@@ -262,6 +284,7 @@ describe('Attendance and moves', (): void => {
       version: 1,
       student_id: 'student-2',
       kind: 'trial',
+      participation_type_id: 'trial',
       fee_amount_minor: 0,
     });
     request.flush({}, { status: 503, statusText: 'Unavailable' });
@@ -272,6 +295,29 @@ describe('Attendance and moves', (): void => {
     button('Discard changes').click();
     await fixture.whenStable();
     expect(pending).toBe(false);
+  });
+
+  it('selects the ad hoc default and sends custom type identity with its fee rule', async (): Promise<void> => {
+    await load();
+    button('Add participant').click();
+    await fixture.whenStable();
+    expect(element.querySelector<HTMLSelectElement>('#addition-kind')?.value).toBe('ad_hoc');
+    await change('addition-student', 'student-2');
+    await change('addition-kind', 'academy-guest');
+    expect(button('Save participant').disabled).toBe(true);
+    await change('addition-fee', '15', 'input');
+    button('Save participant').click();
+    const request: TestRequest = http.expectOne('/api/v1/lessons/lesson-1/participants');
+    expect(request.request.body as unknown).toEqual({
+      version: 1,
+      student_id: 'student-2',
+      kind: 'trial',
+      participation_type_id: 'academy-guest',
+      fee_amount_minor: 1500,
+    });
+    request.flush({}, { status: 503, statusText: 'Unavailable' });
+    await fixture.whenStable();
+    expect(element.querySelector<HTMLSelectElement>('#addition-kind')?.value).toBe('academy-guest');
   });
 
   it('defaults ad hoc fees to the lesson rate and refreshes saved capacity after an addition', async (): Promise<void> => {
@@ -285,6 +331,7 @@ describe('Attendance and moves', (): void => {
       version: 1,
       student_id: 'student-2',
       kind: 'ad_hoc',
+      participation_type_id: 'ad_hoc',
       fee_amount_minor: null,
     });
     const updated: AttendanceRoster = {
@@ -419,6 +466,8 @@ describe('Attendance and moves', (): void => {
           starts_at: saved.lesson.starts_at,
           student_name: 'Ana',
           kind: ParticipationKind.Regular,
+          participation_type_id: 'regular',
+          participation_type_name: 'Regular',
           booking_status: BookingStatus.Moved,
           attendance_status: AttendanceStatus.Unmarked,
           root_participant_id: 'participant-1',
@@ -431,6 +480,8 @@ describe('Attendance and moves', (): void => {
           starts_at: targetLesson.starts_at,
           student_name: 'Ana',
           kind: ParticipationKind.Regular,
+          participation_type_id: 'regular',
+          participation_type_name: 'Regular',
           booking_status: BookingStatus.Booked,
           attendance_status: AttendanceStatus.Unmarked,
           root_participant_id: 'participant-1',
@@ -444,6 +495,9 @@ describe('Attendance and moves', (): void => {
     expect(element.textContent).toContain('Moved to another lesson');
     expect(element.textContent).toContain('original lesson');
     expect(element.textContent).toContain('January group');
+    const history: NodeListOf<HTMLLIElement> = element.querySelectorAll('.history li');
+    expect(history).toHaveLength(2);
+    for (const entry of history) expect(entry.textContent).toContain('Regular');
     expect(
       element.querySelector<HTMLOptionElement>('#attendance-participant-1 option[value="present"]')
         ?.disabled,
@@ -585,6 +639,7 @@ describe('Attendance and moves', (): void => {
       version: 1,
       student_id: 'student-2',
       kind: 'ad_hoc',
+      participation_type_id: 'ad_hoc',
       fee_amount_minor: null,
     });
     request.flush({}, { status: 503, statusText: 'Unavailable' });

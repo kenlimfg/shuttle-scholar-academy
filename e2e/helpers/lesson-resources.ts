@@ -214,15 +214,27 @@ export async function openLessonResources(
   month: string,
   lessonId: string,
 ): Promise<void> {
+  await page
+    .getByRole('navigation', { name: 'Workspace', exact: true })
+    .getByRole('button', { name: 'Monthly planning', exact: true })
+    .click();
   await page.getByRole('button', { name: 'Lesson resources', exact: true }).click();
-  const listingPromise: Promise<Response> = page.waitForResponse((response: Response): boolean => {
-    const url: URL = new URL(response.url());
-    return url.pathname === '/api/v1/lesson-resources' && url.searchParams.get('month') === month;
-  });
-  await page.getByLabel('Resource month', { exact: true }).fill(month);
-  await page.getByLabel('Resource month', { exact: true }).press('Tab');
-  expect((await listingPromise).status()).toBe(200);
+  await expect(page.getByLabel('Resource month', { exact: true })).toBeEnabled();
+  if ((await page.getByLabel('Resource month', { exact: true }).inputValue()) !== month) {
+    const listingPromise: Promise<Response> = page.waitForResponse(
+      (response: Response): boolean => {
+        const url: URL = new URL(response.url());
+        return (
+          url.pathname === '/api/v1/lesson-resources' && url.searchParams.get('month') === month
+        );
+      },
+    );
+    await page.getByLabel('Resource month', { exact: true }).fill(month);
+    await page.getByLabel('Resource month', { exact: true }).press('Tab');
+    expect((await listingPromise).status()).toBe(200);
+  }
   await expect(page.getByLabel('Lesson', { exact: true })).toBeEnabled();
+  if ((await page.getByLabel('Lesson', { exact: true }).inputValue()) === lessonId) return;
   const detailPromise: Promise<Response> = page.waitForResponse(
     (response: Response): boolean =>
       new URL(response.url()).pathname === `/api/v1/lessons/${lessonId}/resources` &&

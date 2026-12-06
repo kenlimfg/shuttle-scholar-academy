@@ -24,6 +24,8 @@ export interface AttendanceParticipant {
   readonly student_name: string;
   readonly billing_frequency: BillingFrequency;
   readonly kind: ParticipationKind;
+  readonly participation_type_id: string;
+  readonly participation_type_name: string;
   readonly attendance_status: AttendanceStatus;
   readonly attendance_note: string;
   readonly booking_status: BookingStatus;
@@ -49,6 +51,8 @@ export interface AttendanceHistory {
   readonly starts_at: string;
   readonly student_name: string;
   readonly kind: ParticipationKind;
+  readonly participation_type_id: string;
+  readonly participation_type_name: string;
   readonly booking_status: BookingStatus;
   readonly attendance_status: AttendanceStatus;
   readonly root_participant_id: string;
@@ -66,6 +70,7 @@ export interface AdditionInput {
   readonly version: number;
   readonly student_id: string;
   readonly kind: ParticipationKind.AdHoc | ParticipationKind.Trial;
+  readonly participation_type_id?: string;
   readonly fee_amount_minor: number | null;
 }
 

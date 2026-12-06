@@ -24,6 +24,7 @@ import { CatalogApi } from '../../../academy/data-access/catalog-api';
 import {
   CatalogList,
   FeeScope,
+  ParticipationTypeRecord,
   RateUnit,
   StudentRecord,
 } from '../../../academy/data-access/catalog.models';
@@ -62,6 +63,7 @@ interface AttendanceDraft {
 interface AdditionDraft {
   readonly studentId: string;
   readonly kind: ParticipationKind.AdHoc | ParticipationKind.Trial;
+  readonly participationTypeId: string;
   readonly fee: string;
 }
 
@@ -74,6 +76,7 @@ interface MoveDraft {
 interface RosterLoad {
   readonly roster: AttendanceRoster;
   readonly students: CatalogList<StudentRecord>;
+  readonly participationTypes: CatalogList<ParticipationTypeRecord>;
 }
 
 @Component({
@@ -107,6 +110,8 @@ export class LessonAttendance {
   protected readonly selectedLesson: WritableSignal<string> = signal('');
   protected readonly roster: WritableSignal<AttendanceRoster | null> = signal(null);
   protected readonly students: WritableSignal<readonly StudentRecord[]> = signal([]);
+  protected readonly participationTypes: WritableSignal<readonly ParticipationTypeRecord[]> =
+    signal([]);
   protected readonly status: WritableSignal<AttendanceLoadStatus> = signal(
     AttendanceLoadStatus.Loading,
   );
@@ -149,6 +154,12 @@ export class LessonAttendance {
     const draft: AdditionDraft | null = this.additionDraft();
     if (!draft) return null;
     if (!draft.studentId) return 'Choose a student.';
+    if (
+      !this.participationTypes().some(
+        (type: ParticipationTypeRecord): boolean => type.id === draft.participationTypeId,
+      )
+    )
+      return 'Choose an active participation type.';
     try {
       const fee: number | null = parseAmountMinor(draft.fee);
       if (draft.kind === ParticipationKind.Trial && fee === null)
@@ -241,11 +252,18 @@ export class LessonAttendance {
     this.readSubscription = forkJoin({
       roster: this.api.get(this.selectedLesson()),
       students: this.catalog.students.list(false),
+      participationTypes: this.catalog.participationTypes.list(false),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (response: RosterLoad): void => {
           this.students.set(response.students.items);
+          this.participationTypes.set(
+            response.participationTypes.items.filter(
+              (type: ParticipationTypeRecord): boolean =>
+                type.is_active && type.kind !== ParticipationKind.Regular,
+            ),
+          );
           this.accept(response.roster);
           this.loadResources();
         },
@@ -331,7 +349,17 @@ export class LessonAttendance {
 
   protected startAddition(): void {
     if (!this.canStart()) return;
-    this.additionDraft.set({ studentId: '', kind: ParticipationKind.AdHoc, fee: '' });
+    const type: ParticipationTypeRecord | undefined =
+      this.participationTypes().find(
+        (record: ParticipationTypeRecord): boolean => record.id === ParticipationKind.AdHoc,
+      ) ?? this.participationTypes()[0];
+    this.additionDraft.set({
+      studentId: '',
+      kind:
+        type?.kind === ParticipationKind.Trial ? ParticipationKind.Trial : ParticipationKind.AdHoc,
+      participationTypeId: type?.id ?? '',
+      fee: '',
+    });
     this.clearMessages();
   }
 
@@ -344,10 +372,15 @@ export class LessonAttendance {
 
   protected changeKind(event: Event): void {
     if (this.busy() || this.stale()) return;
-    const kind: string = (event.target as HTMLSelectElement).value;
-    if (kind !== ParticipationKind.AdHoc && kind !== ParticipationKind.Trial) return;
+    const typeId: string = (event.target as HTMLSelectElement).value;
+    const type: ParticipationTypeRecord | undefined = this.participationTypes().find(
+      (record: ParticipationTypeRecord): boolean => record.id === typeId,
+    );
+    if (!type || (type.kind !== ParticipationKind.AdHoc && type.kind !== ParticipationKind.Trial))
+      return;
+    const kind: ParticipationKind.AdHoc | ParticipationKind.Trial = type.kind;
     this.additionDraft.update((draft: AdditionDraft | null): AdditionDraft | null =>
-      draft ? { ...draft, kind } : null,
+      draft ? { ...draft, kind, participationTypeId: type.id } : null,
     );
   }
 
@@ -367,6 +400,7 @@ export class LessonAttendance {
         version: roster.version,
         student_id: draft.studentId,
         kind: draft.kind,
+        participation_type_id: draft.participationTypeId,
         fee_amount_minor: parseAmountMinor(draft.fee),
       }),
       'Participant added for this date. Weekly enrolment and payment have not changed.',
@@ -536,11 +570,6 @@ export class LessonAttendance {
   protected attendanceLabel(status: AttendanceStatus): string {
     if (status === AttendanceStatus.Unmarked) return 'Not recorded';
     return status === AttendanceStatus.Present ? 'Present' : 'Absent';
-  }
-
-  protected kindLabel(kind: ParticipationKind): string {
-    if (kind === ParticipationKind.AdHoc) return 'Ad hoc';
-    return kind === ParticipationKind.Trial ? 'Trial' : 'Regular';
   }
 
   protected feeLabel(participant: AttendanceParticipant): string {

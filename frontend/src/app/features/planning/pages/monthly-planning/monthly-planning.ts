@@ -16,6 +16,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { finalize, Observable, Subscription } from 'rxjs';
 
+import { WorkspaceNavigation, WorkspaceView } from '../../../../workspace-navigation';
 import { FeeScope, RateUnit } from '../../../academy/data-access/catalog.models';
 import { amountInput } from '../../../academy/ui/field-values';
 import { MonthlyPlanApi } from '../../data-access/monthly-plan-api';
@@ -74,10 +75,13 @@ export class MonthlyPlanning {
   readonly pendingSelectionsChange: OutputEmitterRef<boolean> = output<boolean>();
   private readonly api: MonthlyPlanApi = inject(MonthlyPlanApi);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+  private readonly navigation: WorkspaceNavigation = inject(WorkspaceNavigation);
   private readSubscription: Subscription | null = null;
   protected readonly loadStatus: typeof PlanningLoadStatus = PlanningLoadStatus;
   protected readonly planStatus: typeof MonthlyPlanStatus = MonthlyPlanStatus;
-  protected readonly selectedMonth: WritableSignal<string> = signal(this.currentMonth());
+  protected readonly selectedMonth: WritableSignal<string> = signal(
+    this.navigation.planningMonth() ?? this.currentMonth(),
+  );
   protected readonly status: WritableSignal<PlanningLoadStatus> = signal(
     PlanningLoadStatus.Loading,
   );
@@ -154,7 +158,7 @@ export class MonthlyPlanning {
   });
 
   constructor() {
-    effect((): void => this.pendingSelectionsChange.emit(this.hasChanges()));
+    effect((): void => this.pendingSelectionsChange.emit(this.hasChanges() || this.saving()));
     this.loadMonth();
   }
 
@@ -183,6 +187,7 @@ export class MonthlyPlanning {
       this.error.set('Choose a valid month.');
       return;
     }
+    this.navigation.planningMonth.set(this.selectedMonth());
     this.status.set(PlanningLoadStatus.Loading);
     this.readSubscription = this.api
       .get(this.selectedMonth())
@@ -204,7 +209,7 @@ export class MonthlyPlanning {
     if (this.busy() || this.status() !== PlanningLoadStatus.Unprepared) return;
     this.mutate(
       this.api.generate(this.selectedMonth(), null),
-      'Draft prepared. Review the lesson dates and students before confirming.',
+      'Draft prepared. Next: review Lesson dates below, save any student selection changes, then arrange courts and coaches before confirming the month.',
     );
   }
 
@@ -213,7 +218,7 @@ export class MonthlyPlanning {
     if (!plan || this.hasChanges()) return;
     this.mutate(
       this.api.generate(plan.month, plan.version),
-      'Draft rebuilt from current defaults. Saved exclusions have been kept.',
+      'Draft rebuilt from current defaults. Saved exclusions have been kept. Next: review Lesson dates below, save any selection changes, then arrange courts and coaches before confirming the month.',
     );
   }
 
@@ -251,7 +256,7 @@ export class MonthlyPlanning {
     const selections: readonly StudentSelection[] = Array.from(this.changes().values());
     this.mutate(
       this.api.saveSelections(plan.month, plan.version, selections),
-      'Student date selections saved.',
+      'Student date selections saved. Next: arrange courts and coaches in Lesson resources, then return here to confirm the month.',
     );
   }
 
@@ -292,6 +297,21 @@ export class MonthlyPlanning {
       this.api.confirm(plan.month, plan.version),
       'Month confirmed. These snapshots are now frozen; no charges were created.',
     );
+  }
+
+  protected arrangeResources(lesson: PlannedLesson): void {
+    if (
+      this.busy() ||
+      this.stale() ||
+      this.hasChanges() ||
+      !lesson.source_active ||
+      lesson.is_closed
+    )
+      return;
+    this.navigation.navigate(WorkspaceView.LessonResources, {
+      month: this.selectedMonth(),
+      lessonId: lesson.id,
+    });
   }
 
   protected participantState(lesson: PlannedLesson, participant: PlannedParticipant): string {

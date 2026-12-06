@@ -1,0 +1,93 @@
+:host {
+  display: block;
+  margin-top: 1.5rem;
+}
+section {
+  border-top: 1px solid var(--border);
+  padding-top: 1.5rem;
+}
+h3 {
+  color: var(--green);
+}
+p {
+  line-height: 1.55;
+}
+.participant-list {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+.participant-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.participant-list span,
+.field-help {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+fieldset {
+  margin: 1rem 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+legend {
+  margin-bottom: 0.6rem;
+  font-weight: 650;
+}
+label {
+  margin-top: 0.6rem;
+  font-weight: 650;
+}
+input,
+select,
+button {
+  min-height: 2.75rem;
+  border: 1px solid #bacbb7;
+  border-radius: 0.6rem;
+  padding: 0.6rem;
+  background: white;
+  color: var(--green);
+  font: inherit;
+}
+input,
+select {
+  width: 100%;
+  min-width: 0;
+}
+button {
+  cursor: pointer;
+  font-weight: 600;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.student-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+button[aria-pressed='true'] {
+  background: #edf3e7;
+  border-color: var(--green);
+}
+.primary-button {
+  background: var(--green);
+  color: white;
+  margin-right: 0.5rem;
+}
+.notice {
+  padding: 1rem;
+  background: #edf3e7;
+  border-radius: 0.6rem;
+}
+.warning,
+[role='alert'] {
+  color: #7a4916;
+}

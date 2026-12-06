@@ -114,7 +114,6 @@ test('reviews dated enrolments, preserves exclusions through closures and rebuil
   await excludedCheckbox.uncheck();
   const navigationLabels: readonly string[] = [
     'Schedule',
-    'Students',
     'Resources',
     'Regular classes',
     'Monthly planning',
@@ -274,9 +273,10 @@ test('reviews dated enrolments, preserves exclusions through closures and rebuil
     ownPublished.find((lesson: PublishedLesson): boolean => lesson.id === finalLesson.id)
       ?.participant_count,
   ).toBe(1);
-  const publishedArticle: Locator = page.locator(
-    `article[aria-labelledby="lesson-title-${finalLesson.id}"]`,
-  );
+  await page.locator(`button[data-date="${finalLesson.local_date}"]`).click();
+  const publishedArticle: Locator = page
+    .getByRole('dialog')
+    .locator(`article[data-lesson-id="${finalLesson.id}"]`);
   await expect(publishedArticle).toContainText(fixture.slotName);
   await expect(publishedArticle).toContainText('1 player');
   expect(

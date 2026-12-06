@@ -120,6 +120,9 @@ h4 {
 .suggestion-list {
   margin-top: 0.85rem;
 }
+.suggestion-card > button {
+  margin-top: 0.85rem;
+}
 .resource-warning {
   margin-top: 1rem;
   padding: 0.8rem;

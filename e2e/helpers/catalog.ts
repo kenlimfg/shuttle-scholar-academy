@@ -45,7 +45,7 @@ interface CatalogNavigation {
 }
 
 const catalogNavigation: Record<CatalogCollection, CatalogNavigation> = {
-  [CatalogCollection.Students]: { section: 'Students' },
+  [CatalogCollection.Students]: { section: 'Resources', subsection: 'Students' },
   [CatalogCollection.ClassTypes]: { section: 'Resources', subsection: 'Class types' },
   [CatalogCollection.Venues]: { section: 'Resources', subsection: 'Venues' },
   [CatalogCollection.Courts]: { section: 'Resources', subsection: 'Courts' },

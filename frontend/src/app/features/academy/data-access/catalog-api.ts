@@ -10,6 +10,8 @@ import {
   CoachRecord,
   CourtInput,
   CourtRecord,
+  ParticipationTypeInput,
+  ParticipationTypeRecord,
   RecurringSlotInput,
   RecurringSlotRecord,
   StudentInput,
@@ -49,6 +51,8 @@ export class CatalogCollection<TRecord, TInput> {
 @Injectable({ providedIn: 'root' })
 export class CatalogApi {
   private readonly http: HttpClient = inject(HttpClient);
+  readonly participationTypes: CatalogCollection<ParticipationTypeRecord, ParticipationTypeInput> =
+    new CatalogCollection(this.http, '/api/v1/participation-types');
   readonly students: CatalogCollection<StudentRecord, StudentInput> = new CatalogCollection(
     this.http,
     '/api/v1/students',

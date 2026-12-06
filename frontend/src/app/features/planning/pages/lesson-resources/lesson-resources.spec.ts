@@ -134,6 +134,18 @@ describe('Lesson resources', (): void => {
     );
   }
 
+  it('keeps the last valid month for Dates & students when the resource month is cleared', async (): Promise<void> => {
+    listRequest().flush({ items: [] });
+    await fixture.whenStable();
+    const monthInput: HTMLInputElement = input('resource-month');
+    const validMonth: string = monthInput.value;
+    monthInput.value = '';
+    monthInput.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(element.textContent).toContain('Choose a valid month.');
+    expect(TestBed.inject(WorkspaceNavigation).planningMonth()).toBe(validMonth);
+  });
+
   it('opens the calendar resource selection instead of the first lesson', async (): Promise<void> => {
     listRequest().flush({ items: [] });
     fixture.destroy();

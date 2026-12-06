@@ -2,7 +2,8 @@
   <div>
     <h1>Monthly planning</h1>
     <p class="page-copy">
-      Prepare the month's regular lessons, review each student's dates, then confirm the schedule.
+      Prepare regular lesson dates, review students, arrange resources, then publish the month to
+      Schedule.
     </p>
   </div>
   <div class="field month-field">
@@ -71,12 +72,39 @@
 <p class="form-message">
   This month is confirmed. Its lesson dates, student selections and pricing snapshots are frozen. No
   charges were created. The checkboxes retain the planned selections; headcounts and booking labels
-  reflect later additions and moves. Manage these in Attendance.
+  reflect later additions and moves. Add last-minute students from Schedule; manage attendance and
+  moves in Attendance.
 </p>
 } @else {
+<section class="workflow-guide" aria-label="Monthly planning steps">
+  <h2>What to do next</h2>
+  <ol>
+    <li>
+      <strong>Review dates.</strong> Check the lessons below, close holidays, and untick students
+      who will not attend a date.
+    </li>
+    <li>
+      <strong>Save selections.</strong> If you changed any checkboxes, save them before leaving this
+      page. If all dates are correct, no save is needed.
+    </li>
+    <li>
+      <strong>Arrange resources.</strong> Use Arrange resources on a lesson to plan its courts and
+      coaches. Check bookings and availability, then save resource changes.
+    </li>
+    <li>
+      <strong>Confirm month.</strong> Return to Dates &amp; students and confirm at the bottom of
+      this page to publish the lessons to Schedule.
+    </li>
+  </ol>
+  <p class="field-help">
+    Resource planning can continue after confirmation. Confirming the month does not confirm court
+    bookings or coach availability and does not create charges.
+  </p>
+  <a class="review-dates-link" href="#planned-lessons">Review lesson dates below</a>
+</section>
 <p class="field-help planning-help">
-  Changes to students or regular classes appear here only after rebuilding. Review any new lesson
-  dates after a rebuild.
+  Rebuild to apply changes to regular classes, enrolments, class fees or other saved defaults. Saved
+  exclusions are kept. A rebuild does not publish the month.
 </p>
 <form class="closure-panel" [formGroup]="closureForm" aria-label="Class closures">
   <fieldset [disabled]="!canEdit() || hasChanges()">
@@ -127,7 +155,7 @@
 </form>
 }
 
-<section class="lesson-section" aria-label="Planned lessons">
+<section class="lesson-section" id="planned-lessons" aria-label="Planned lessons">
   <div class="lesson-toolbar">
     <h2>Lesson dates</h2>
     <label class="checkbox-label">
@@ -200,6 +228,18 @@
         === null ? 'Coach capacity not set' : view.lesson.players_per_coach + ' players per coach'
         }}
       </p>
+      @if (view.lesson.source_active && !view.lesson.is_closed) {
+      <div class="form-actions">
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="busy() || stale() || hasChanges()"
+          (click)="arrangeResources(view.lesson)"
+        >
+          Arrange resources
+        </button>
+      </div>
+      }
       <div class="participants-heading">
         <h4>Student dates</h4>
         <span
@@ -248,7 +288,8 @@
     <p>
       Confirming publishes active, open lessons to the schedule and freezes this draft's dates,
       selections and pricing snapshots. You cannot rebuild or edit this draft after confirming. No
-      charges are created.
+      charges are created. You can still add last-minute or trial students to individual lessons
+      from Schedule and continue arranging lesson resources.
     </p>
   </div>
   <button

@@ -7,6 +7,7 @@ import {
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { WorkspaceNavigation, WorkspaceView } from '../../../../workspace-navigation';
 import { BillingFrequency, FeeScope, RateUnit } from '../../../academy/data-access/catalog.models';
 import {
   MonthlyPlan,
@@ -149,6 +150,38 @@ describe('Monthly planning', (): void => {
     rebuild.flush({ ...draft, version: 2 });
     await fixture.whenStable();
     expect(text()).toContain('Saved exclusions have been kept');
+    expect(text()).toContain('Next: review Lesson dates below');
+    expect(text()).toContain('A rebuild does not publish the month');
+    expect(text()).toContain('Save selections.');
+    expect(text()).toContain('Arrange resources.');
+    expect(text()).toContain('Confirm month.');
+  });
+
+  it('keeps the last valid month for Lesson resources when the planning month is cleared', async (): Promise<void> => {
+    request().flush(draft);
+    await fixture.whenStable();
+    setInput('#planning-month', '');
+    await fixture.whenStable();
+    expect(text()).toContain('Choose a valid month.');
+    expect(TestBed.inject(WorkspaceNavigation).planningMonth()).toBe('2026-12');
+  });
+
+  it('opens resource planning for a saved lesson and blocks leaving with unsaved selections', async (): Promise<void> => {
+    request().flush(draft);
+    await fixture.whenStable();
+    const navigation: WorkspaceNavigation = TestBed.inject(WorkspaceNavigation);
+    setIncluded(ana.id, false);
+    expect(button('Arrange resources').disabled).toBe(true);
+    button('Arrange resources').dispatchEvent(new Event('click'));
+    expect(navigation.request()).toBeNull();
+    button('Discard selection changes').click();
+    await fixture.whenStable();
+    button('Arrange resources').click();
+    expect(navigation.request()).toEqual({
+      view: WorkspaceView.LessonResources,
+      lesson: { month: '2026-12', lessonId: 'lesson-1' },
+    });
+    expect(navigation.planningMonth()).toBe('2026-12');
   });
 
   it('renders unknown values truthfully and uses the response timezone for dates and times', async (): Promise<void> => {

@@ -1,0 +1,123 @@
+<section aria-label="Lesson participants">
+  @if (error(); as message) {
+  <p role="alert">{{ message }}</p>
+  } @if (createdStudentName(); as name) {
+  <p role="status">
+    {{ name }} is saved in Students. The lesson addition is still pending; retrying uses this saved
+    student.
+  </p>
+  } @if (notice(); as message) {
+  <p class="notice" role="status">{{ message }}</p>
+  } @if (loading()) {
+  <p role="status">Loading participants…</p>
+  } @else { @if (roster(); as roster) {
+  <h3>Participants · {{ roster.lesson.participant_count }}</h3>
+  <ul class="participant-list">
+    @for (participant of currentParticipants(); track participant.id) {
+    <li>
+      <strong>{{ participant.student_name }}</strong
+      ><span>{{ participant.participation_type_name }} · {{ participant.attendance_status }}</span>
+    </li>
+    } @empty {
+    <li>No students booked yet.</li>
+    }
+  </ul>
+  <h3>Add a student to this lesson</h3>
+  <p class="field-help">
+    This adds one date only, without rebuilding the month or changing recurring enrolment.
+  </p>
+  <fieldset [disabled]="saving() || stale()">
+    <legend>Student</legend>
+    <div class="student-options">
+      <button type="button" [attr.aria-pressed]="!newStudent()" (click)="setNewStudent(false)">
+        Existing student
+      </button>
+      <button
+        type="button"
+        [attr.aria-pressed]="newStudent()"
+        [disabled]="createdStudentName() !== null"
+        (click)="setNewStudent(true)"
+      >
+        Register new student
+      </button>
+    </div>
+    @if (newStudent()) {
+    <label for="quick-student-name">Student name</label>
+    <input
+      id="quick-student-name"
+      maxlength="120"
+      autocomplete="name"
+      [value]="name()"
+      (input)="changeValue(name, $event)"
+    />
+    <label for="quick-student-phone">Phone (optional)</label>
+    <input
+      id="quick-student-phone"
+      maxlength="50"
+      autocomplete="tel"
+      type="tel"
+      [value]="phone()"
+      (input)="changeValue(phone, $event)"
+    />
+    <p class="field-help">
+      Saved as an active student, billed after each lesson, with no recurring slots. More details
+      can be added in Resources → Students.
+    </p>
+    @if (matchingStudents().length) {
+    <p class="warning">
+      A student with this name already exists. Check Existing student before creating another
+      record.
+    </p>
+    } } @else {
+    <label for="quick-student">Student</label>
+    <select
+      id="quick-student"
+      [value]="studentId()"
+      [disabled]="createdStudentName() !== null"
+      (change)="changeValue(studentId, $event)"
+    >
+      <option value="">Choose a student</option>
+      @for (student of availableStudents(); track student.id) {
+      <option [value]="student.id" [selected]="student.id === studentId()">
+        {{ student.name }}{{ student.phone ? ' · ' + student.phone : '' }}
+      </option>
+      }
+    </select>
+    <p class="field-help">
+      Only active students without an existing booking or move history for this lesson are listed.
+    </p>
+    }
+    <label for="quick-participation-type">Participation type</label>
+    <select id="quick-participation-type" [value]="typeId()" (change)="changeValue(typeId, $event)">
+      @for (type of types(); track type.id) {
+      <option [value]="type.id" [selected]="type.id === typeId()">{{ type.name }}</option>
+      }
+    </select>
+    <label for="quick-participant-fee">Fee ({{ roster.lesson.currency }})</label>
+    <input
+      id="quick-participant-fee"
+      inputmode="decimal"
+      [value]="fee()"
+      (input)="changeValue(fee, $event)"
+    />
+    <p class="field-help">
+      Trials need an explicit fee, including zero for a free trial. For other types, leave blank to
+      use this lesson’s saved class rate. An entered fee is per student for this lesson. No bill is
+      created here.
+    </p>
+  </fieldset>
+  @if (validation(); as message) {
+  <p class="field-help">{{ message }}</p>
+  }
+  <button
+    class="primary-button"
+    type="button"
+    [disabled]="saving() || stale() || validation() !== null"
+    (click)="save()"
+  >
+    {{ saving() ? 'Saving…' : 'Add to this lesson' }}
+  </button>
+  } @if (error() || stale()) {
+  <button type="button" [disabled]="saving()" (click)="load()">Reload roster and students</button>
+  } }
+</section>

@@ -17,7 +17,6 @@ import { AuthStatus, DataMode, UserRole } from './features/accounts/data-access/
 import { AuthService } from './features/accounts/data-access/auth.service';
 import { AuthGate } from './features/accounts/pages/auth-gate/auth-gate';
 import { TeamAccounts } from './features/accounts/pages/team-accounts/team-accounts';
-import { Students } from './features/academy/pages/students/students';
 import { Resources } from './features/academy/pages/resources/resources';
 import { RegularClasses } from './features/academy/pages/regular-classes/regular-classes';
 import { MonthlyPlanning } from './features/planning/pages/monthly-planning/monthly-planning';
@@ -26,6 +25,7 @@ import { LessonAttendance } from './features/attendance/pages/lesson-attendance/
 import { Billing } from './features/billing/pages/billing/billing';
 import { Reconciliation } from './features/reconciliation/pages/reconciliation/reconciliation';
 import { Reporting } from './features/reporting/pages/reporting/reporting';
+import type { LessonSchedule } from './features/scheduling/pages/lesson-schedule/lesson-schedule';
 import { WorkspaceNavigation, WorkspaceRequest, WorkspaceView } from './workspace-navigation';
 
 @Component({
@@ -34,7 +34,6 @@ import { WorkspaceNavigation, WorkspaceRequest, WorkspaceView } from './workspac
     RouterOutlet,
     AuthGate,
     TeamAccounts,
-    Students,
     Resources,
     RegularClasses,
     MonthlyPlanning,
@@ -96,6 +95,12 @@ export class App {
     if (this.pendingWorkspaceChanges()) return;
     this.navigation.clearRequest();
     this.activeView.set(view);
+  }
+
+  protected onScheduleActivated(schedule: LessonSchedule): void {
+    schedule.pendingChangesChange.subscribe((pending: boolean): void => {
+      this.pendingWorkspaceChanges.set(pending);
+    });
   }
 
   protected signOut(): void {

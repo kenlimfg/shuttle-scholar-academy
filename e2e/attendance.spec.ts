@@ -51,11 +51,9 @@ test.beforeEach(async ({ page }: Pick<PlaywrightTestArgs, 'page'>): Promise<void
 async function expectAttendanceNavigation(page: Page, disabled: boolean): Promise<void> {
   const labels: readonly string[] = [
     'Schedule',
-    'Students',
     'Resources',
     'Regular classes',
     'Monthly planning',
-    'Lesson resources',
     'Attendance',
     'Manage accounts',
     'Sign out',

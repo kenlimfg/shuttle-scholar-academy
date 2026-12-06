@@ -14,12 +14,15 @@ import {
   AttendanceStatus,
   BookingStatus,
   ParticipationKind,
-  addLessonParticipant,
   attendanceFor,
+  createAttendanceFixture,
+  parseAttendanceRoster,
+  prepareConfirmedMonth,
   readAttendanceRoster,
   saveAttendance,
   type AttendanceParticipant,
   type AttendanceRoster,
+  type AttendanceFixture,
 } from './helpers/attendance.js';
 import {
   billsForStudent,
@@ -30,8 +33,7 @@ import {
   type BillingMonth,
 } from './helpers/billing.js';
 import {
-  CatalogCollection,
-  saveCatalogForm,
+  parseCatalogRecord,
   sessionCsrfToken,
   uniqueCatalogSuffix,
   type CatalogRecord,
@@ -49,7 +51,7 @@ import {
 } from './helpers/planning.js';
 
 function lessonCard(page: Page, lessonId: string): Locator {
-  return page.locator(`article[data-lesson-id="${lessonId}"]`);
+  return page.getByRole('dialog').locator(`article[data-lesson-id="${lessonId}"]`);
 }
 
 async function expectNoHorizontalOverflow(page: Page): Promise<void> {
@@ -68,13 +70,30 @@ async function returnToCalendar(page: Page, month: string): Promise<void> {
   await expect(page.getByLabel('Month', { exact: true })).toHaveValue(month);
 }
 
-async function selectCalendarLesson(page: Page, lesson: PlannedLesson): Promise<Locator> {
-  await lessonCard(page, lesson.id)
-    .getByRole('button', { name: 'View lesson', exact: true })
-    .click();
-  const details: Locator = page.getByRole('region', { name: 'Selected lesson', exact: true });
-  await expect(details).toContainText(lesson.title);
-  return details;
+async function openLessonDay(page: Page, lesson: PlannedLesson): Promise<void> {
+  await page.locator(`button[data-date="${lesson.local_date}"]`).click();
+}
+
+async function expectSeparatedLessonActions(card: Locator): Promise<void> {
+  const buttons: Locator = card.getByRole('button');
+  await expect(buttons).toHaveText([
+    'Add student to this lesson',
+    'Attendance',
+    'Billing',
+    'Lesson resources',
+  ]);
+  const separated: boolean = await buttons.evaluateAll((elements: Element[]): boolean => {
+    const bounds: DOMRect[] = elements.map((element: Element): DOMRect =>
+      element.getBoundingClientRect(),
+    );
+    return bounds.slice(1).every((current: DOMRect, index: number): boolean => {
+      const previous: DOMRect = bounds[index];
+      return current.left > previous.right || current.top > previous.bottom;
+    });
+  });
+  expect(separated, 'Adjacent lesson actions should have a gap, including when they wrap').toBe(
+    true,
+  );
 }
 
 test('adds a student, moves a dated booking, marks attendance, and records payment from the calendar', async ({
@@ -88,39 +107,56 @@ test('adds a student, moves a dated booking, marks attendance, and records payme
   const lessons: readonly PlannedLesson[] = lessonsForSlot(plan, fixture.slot.id);
   const source: PlannedLesson = lessons[0];
   const destination: PlannedLesson = lessons[1];
+  const sourceCard: Locator = lessonCard(page, source.id);
+  const destinationCard: Locator = lessonCard(page, destination.id);
   await page.getByLabel('Month', { exact: true }).fill(month);
   await page.getByLabel('Month', { exact: true }).press('Tab');
-  await expect(lessonCard(page, source.id)).toContainText('2 players');
-  await expect(lessonCard(page, source.id)).toContainText('SGD 130.00');
+  await openLessonDay(page, source);
+  await expect(sourceCard).toContainText('2 players');
+  await expect(sourceCard).toContainText('SGD 130.00');
+  await expectSeparatedLessonActions(sourceCard);
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
 
   await page.getByRole('button', { name: 'Add student', exact: true }).click();
-  await page.getByRole('button', { name: 'New student', exact: true }).click();
-  const form: Locator = page.getByRole('form', { name: 'Student details', exact: true });
+  const form: Locator = page.getByRole('dialog', { name: 'Add student to a lesson', exact: true });
+  await form.getByLabel('Lesson', { exact: true }).selectOption(source.id);
+  await form.getByRole('button', { name: 'Register new student', exact: true }).click();
   const studentName: string = `Calendar newcomer ${uniqueCatalogSuffix(testInfo)}`;
   await form.getByLabel('Student name', { exact: true }).fill(studentName);
-  await form
-    .getByLabel('Billing frequency', { exact: true })
-    .selectOption(BillingFrequency.AfterLesson);
-  const savedStudent: CatalogRecord = await saveCatalogForm(page, form, CatalogCollection.Students);
+  await form.getByLabel('Fee (SGD)', { exact: true }).fill('30');
+  const createdResponse: Promise<Response> = page.waitForResponse(
+    (response: Response): boolean =>
+      new URL(response.url()).pathname === '/api/v1/students' &&
+      response.request().method() === 'POST',
+  );
+  const additionResponse: Promise<Response> = page.waitForResponse(
+    (response: Response): boolean =>
+      new URL(response.url()).pathname === `/api/v1/lessons/${source.id}/participants` &&
+      response.request().method() === 'POST',
+  );
+  await form.getByRole('button', { name: 'Add to this lesson', exact: true }).click();
+  const created: Response = await createdResponse;
+  expect(created.status()).toBe(201);
+  const studentPayload: unknown = await created.json();
+  const savedStudent: CatalogRecord = parseCatalogRecord(studentPayload);
+  const addedResponse: Response = await additionResponse;
+  expect(addedResponse.status()).toBe(201);
+  const addedPayload: unknown = await addedResponse.json();
+  const added: AttendanceRoster = parseAttendanceRoster(addedPayload);
   const student: PlanningStudent = {
     id: savedStudent.id,
     name: studentName,
     billing_frequency: BillingFrequency.AfterLesson,
   };
-  await expect(page.getByRole('article', { name: studentName, exact: true })).toBeVisible();
-  await returnToCalendar(page, month);
-
-  const sourceDetails: Locator = await selectCalendarLesson(page, source);
-  await sourceDetails.getByRole('button', { name: 'Attendance and moves', exact: true }).click();
+  await expect(form.getByRole('list')).toContainText(studentName);
+  await form.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await openLessonDay(page, source);
+  await expect(sourceCard).toContainText('3 players');
+  await sourceCard.getByRole('button', { name: 'Attendance', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Attendance', exact: true })).toBeVisible();
   await expect(page.getByLabel('Attendance month', { exact: true })).toHaveValue(month);
   await expect(page.getByLabel('Lesson', { exact: true })).toHaveValue(source.id);
-  const added: AttendanceRoster = await addLessonParticipant(
-    page,
-    source.id,
-    student,
-    ParticipationKind.AdHoc,
-    '30',
-  );
   const participant: AttendanceParticipant = attendanceFor(added, student.id);
   const attendanceCard: Locator = page.getByRole('article', {
     name: `${student.name} attendance`,
@@ -132,11 +168,11 @@ test('adds a student, moves a dated booking, marks attendance, and records payme
   const marked: AttendanceRoster = await saveAttendance(page, participant.id);
   expect(attendanceFor(marked, student.id).attendance_status).toBe(AttendanceStatus.Absent);
   await returnToCalendar(page, month);
-  await expect(lessonCard(page, source.id)).toContainText('3 players');
-  await expect(lessonCard(page, source.id)).toContainText('SGD 160.00');
+  await openLessonDay(page, source);
+  await expect(sourceCard).toContainText('3 players');
+  await expect(sourceCard).toContainText('SGD 160.00');
 
-  await selectCalendarLesson(page, source);
-  await sourceDetails.getByRole('button', { name: 'Attendance and moves', exact: true }).click();
+  await sourceCard.getByRole('button', { name: 'Attendance', exact: true }).click();
   await expect(page.getByLabel('Lesson', { exact: true })).toHaveValue(source.id);
   await attendanceCard.getByRole('button', { name: 'Move student', exact: true }).click();
   await expect(page.getByLabel('Destination month', { exact: true })).toHaveValue(month);
@@ -161,15 +197,15 @@ test('adds a student, moves a dated booking, marks attendance, and records payme
     moved_to_lesson_id: destination.id,
   });
   await returnToCalendar(page, month);
-  await expect(lessonCard(page, source.id)).toContainText('2 players');
-  await expect(lessonCard(page, source.id)).toContainText('SGD 130.00');
-  await expect(lessonCard(page, destination.id)).toContainText('3 players');
-  await expect(lessonCard(page, destination.id)).toContainText('SGD 160.00');
+  await openLessonDay(page, source);
+  await expect(sourceCard).toContainText('2 players');
+  await expect(sourceCard).toContainText('SGD 130.00');
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await openLessonDay(page, destination);
+  await expect(destinationCard).toContainText('3 players');
+  await expect(destinationCard).toContainText('SGD 160.00');
 
-  const destinationDetails: Locator = await selectCalendarLesson(page, destination);
-  await destinationDetails
-    .getByRole('button', { name: 'Attendance and moves', exact: true })
-    .click();
+  await destinationCard.getByRole('button', { name: 'Attendance', exact: true }).click();
   await expect(page.getByLabel('Lesson', { exact: true })).toHaveValue(destination.id);
   await attendanceCard
     .getByLabel(`Attendance for ${student.name}`, { exact: true })
@@ -184,8 +220,8 @@ test('adds a student, moves a dated booking, marks attendance, and records payme
   );
   await saveAttendance(page, destinationParticipant.id);
   await returnToCalendar(page, month);
-  await selectCalendarLesson(page, destination);
-  await destinationDetails.getByRole('button', { name: 'Billing', exact: true }).click();
+  await openLessonDay(page, destination);
+  await destinationCard.getByRole('button', { name: 'Billing', exact: true }).click();
   await expect(page.getByLabel('Month', { exact: true })).toHaveValue(month);
   const billing: BillingMonth = await generateCharges(page, month);
   const bills: readonly Bill[] = billsForStudent(billing, student.id);
@@ -213,23 +249,24 @@ test('adds a student, moves a dated booking, marks attendance, and records payme
   });
   await expect(paid).toBeChecked();
   await returnToCalendar(page, month);
-  await expect(lessonCard(page, destination.id)).toContainText('3 players');
-  await expect(lessonCard(page, destination.id)).toContainText('SGD 160.00');
-  await page.locator(`button[data-date="${destination.local_date}"]`).click();
-  const dayFigures: Locator = page.getByRole('region', {
-    name: 'Selected day figures',
-    exact: true,
-  });
-  await expect(dayFigures).toContainText('SGD 160.00');
-  await expect(lessonCard(page, source.id)).toHaveCount(0);
-  await expect(lessonCard(page, destination.id)).toBeVisible();
-  await selectCalendarLesson(page, destination);
-  await expectNoHorizontalOverflow(page);
   await page.screenshot({
     path: testInfo.outputPath('calendar-completed-journey.png'),
     fullPage: true,
   });
+  await openLessonDay(page, destination);
+  await expect(destinationCard).toContainText('3 players');
+  await expect(destinationCard).toContainText('SGD 160.00');
+  const dayFigures: Locator = page.getByRole('region', {
+    name: 'Financial metrics',
+    exact: true,
+  });
+  await expect(dayFigures).toContainText('SGD 160.00');
+  await expect(sourceCard).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('calendar-lesson-details.png') });
+  await destinationCard.getByRole('button', { name: 'Lesson resources', exact: true }).click();
+  await expect(page.getByLabel('Resource month', { exact: true })).toHaveValue(month);
+  await expect(page.getByLabel('Lesson', { exact: true })).toHaveValue(destination.id);
 
   const calendarResponse: APIResponse = await page.request.get(`/api/v1/calendar?month=${month}`);
   expect(calendarResponse.status()).toBe(200);
@@ -273,6 +310,69 @@ test('adds a student, moves a dated booking, marks attendance, and records payme
   });
 });
 
+test('adds a free trial from a day popup and protects unfinished entries', async ({
+  page,
+}: Pick<PlaywrightTestArgs, 'page'>, testInfo: TestInfo): Promise<void> => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  const year: number =
+    Number(planningMonth(testInfo, PlanningScenario.CalendarJourney).slice(0, 4)) + 41;
+  const month: string = `${year}-06`;
+  const fixture: AttendanceFixture = await createAttendanceFixture(page.request, testInfo);
+  const plan: MonthlyPlan = await prepareConfirmedMonth(page.request, month);
+  const lesson: PlannedLesson = lessonsForSlot(plan, fixture.slot.id)[0];
+  await page.getByLabel('Month', { exact: true }).fill(month);
+  await page.getByLabel('Month', { exact: true }).press('Tab');
+  const day: Locator = page.locator(`button[data-date="${lesson.local_date}"]`);
+  await day.click();
+  const popup: Locator = page.getByRole('dialog');
+  await expect(popup).toBeVisible();
+  const addStudent: Locator = lessonCard(page, lesson.id).getByRole('button', {
+    name: 'Add student to this lesson',
+    exact: true,
+  });
+  await addStudent.click();
+  await popup.getByLabel('Student', { exact: true }).selectOption(fixture.trialStudent.id);
+  await popup.getByRole('button', { name: 'Close', exact: true }).click();
+  await popup.getByRole('button', { name: 'Discard entry and close', exact: true }).click();
+  await expect(day).toBeFocused();
+  await day.click();
+  await addStudent.click();
+  await expect(popup.getByLabel('Student', { exact: true })).toHaveValue('');
+  await popup.getByLabel('Student', { exact: true }).selectOption(fixture.trialStudent.id);
+  await popup
+    .getByLabel('Participation type', { exact: true })
+    .selectOption(ParticipationKind.Trial);
+  await expect(
+    popup.getByRole('button', { name: 'Add to this lesson', exact: true }),
+  ).toBeDisabled();
+  const fee: Locator = popup.getByLabel('Fee (SGD)', { exact: true });
+  await fee.fill('0');
+  await fee.press('Escape');
+  await expect(popup.getByRole('alert')).toContainText('unsaved lesson addition');
+  const keepEditing: Locator = popup.getByRole('button', { name: 'Keep editing', exact: true });
+  await expect(keepEditing).toBeFocused();
+  await expect(fee).toBeHidden();
+  await keepEditing.press('Enter');
+  await expect(fee).toBeFocused();
+  await expect(fee).toHaveValue('0');
+  await expect(popup.getByLabel('Student', { exact: true })).toHaveValue(fixture.trialStudent.id);
+  await popup.getByRole('button', { name: 'Add to this lesson', exact: true }).click();
+  await expect(popup.getByRole('list')).toContainText(fixture.trialStudent.name);
+  const roster: AttendanceRoster = await readAttendanceRoster(page.request, lesson.id);
+  expect(attendanceFor(roster, fixture.trialStudent.id)).toMatchObject({
+    kind: 'trial',
+    fee_amount_minor: 0,
+    operational_added: true,
+  });
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath('schedule-trial-popup.png') });
+  await popup.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(day).toBeFocused();
+  await day.click();
+  await expect(lessonCard(page, lesson.id)).toContainText('7 players');
+});
+
 test('shows confirmed lesson details to a coach while withholding owner figures and actions', async ({
   page,
 }: Pick<PlaywrightTestArgs, 'page'>, testInfo: TestInfo): Promise<void> => {
@@ -305,15 +405,13 @@ test('shows confirmed lesson details to a coach while withholding owner figures 
   await signIn(page, coach);
   await page.getByLabel('Month', { exact: true }).fill(month);
   await page.getByLabel('Month', { exact: true }).press('Tab');
-  await expect(lessonCard(page, lesson.id)).toContainText('2 players');
-  const details: Locator = await selectCalendarLesson(page, lesson);
-  await expect(details).toContainText(lesson.title);
   await expect(page.getByRole('button', { name: 'Add student', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Billing', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Attendance and moves', exact: true })).toHaveCount(
-    0,
-  );
-  await expect(page.getByRole('button', { name: 'Lesson resources', exact: true })).toHaveCount(0);
+  await openLessonDay(page, lesson);
+  const card: Locator = lessonCard(page, lesson.id);
+  await expect(card).toContainText('2 players');
+  await expect(card).toContainText(lesson.title);
+  await expect(card.getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Financial metrics' })).toHaveCount(0);
   await expect(page.getByText(/SGD\s+[\d,.]+/)).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 

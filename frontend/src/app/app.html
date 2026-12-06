@@ -56,16 +56,7 @@
     <button
       class="header-button"
       type="button"
-      [attr.aria-pressed]="activeView() === workspaceView.Students"
-      [disabled]="pendingWorkspaceChanges()"
-      (click)="navigateTo(workspaceView.Students)"
-    >
-      Students
-    </button>
-    <button
-      class="header-button"
-      type="button"
-      [attr.aria-pressed]="activeView() === workspaceView.Resources"
+      [attr.aria-pressed]="activeView() === workspaceView.Resources || activeView() === workspaceView.Students"
       [disabled]="pendingWorkspaceChanges()"
       (click)="navigateTo(workspaceView.Resources)"
     >
@@ -83,20 +74,11 @@
     <button
       class="header-button"
       type="button"
-      [attr.aria-pressed]="activeView() === workspaceView.MonthlyPlanning"
+      [attr.aria-pressed]="activeView() === workspaceView.MonthlyPlanning || activeView() === workspaceView.LessonResources"
       [disabled]="pendingWorkspaceChanges()"
       (click)="navigateTo(workspaceView.MonthlyPlanning)"
     >
       Monthly planning
-    </button>
-    <button
-      class="header-button"
-      type="button"
-      [attr.aria-pressed]="activeView() === workspaceView.LessonResources"
-      [disabled]="pendingWorkspaceChanges()"
-      (click)="navigateTo(workspaceView.LessonResources)"
-    >
-      Lesson resources
     </button>
     <button
       class="header-button"
@@ -135,7 +117,29 @@
       Figures
     </button>
   </nav>
-  }
+  @if (activeView() === workspaceView.MonthlyPlanning || activeView() ===
+  workspaceView.LessonResources) {
+  <nav class="workspace-nav workspace-subnav" aria-label="Monthly planning sections">
+    <button
+      class="header-button"
+      type="button"
+      [attr.aria-pressed]="activeView() === workspaceView.MonthlyPlanning"
+      [disabled]="pendingWorkspaceChanges()"
+      (click)="navigateTo(workspaceView.MonthlyPlanning)"
+    >
+      Dates &amp; students
+    </button>
+    <button
+      class="header-button"
+      type="button"
+      [attr.aria-pressed]="activeView() === workspaceView.LessonResources"
+      [disabled]="pendingWorkspaceChanges()"
+      (click)="navigateTo(workspaceView.LessonResources)"
+    >
+      Lesson resources
+    </button>
+  </nav>
+  } }
 </header>
 
 <main id="main-content" tabindex="-1">
@@ -147,13 +151,16 @@
   </p>
   } @if (activeView() === workspaceView.Accounts && auth.session()?.user.role === userRole.Owner) {
   <app-team-accounts />
-  } @else if (activeView() === workspaceView.Students && auth.session()?.user.role ===
-  userRole.Owner) {
-  <app-students />
-  } @else if (activeView() === workspaceView.Resources && auth.session()?.user.role ===
-  userRole.Owner) {
-  <app-resources />
-  } @else if (activeView() === workspaceView.RegularClasses && auth.session()?.user.role ===
+  } @else if ((activeView() === workspaceView.Resources || activeView() === workspaceView.Students)
+  && auth.session()?.user.role === userRole.Owner) { @defer (on immediate) {
+  <app-resources [openStudents]="activeView() === workspaceView.Students" />
+  } @placeholder {
+  <p role="status">Opening resources…</p>
+  } @error {
+  <p class="sign-out-error" role="alert">
+    Resources could not load. Check your connection and reload this page.
+  </p>
+  } } @else if (activeView() === workspaceView.RegularClasses && auth.session()?.user.role ===
   userRole.Owner) {
   <app-regular-classes />
   } @else if (activeView() === workspaceView.MonthlyPlanning && auth.session()?.user.role ===
@@ -201,7 +208,7 @@
     Figures could not load. Check your connection and reload this page.
   </p>
   } } @else {
-  <router-outlet />
+  <router-outlet (activate)="onScheduleActivated($event)" />
   } } @else {
   <app-auth-gate />
   }
