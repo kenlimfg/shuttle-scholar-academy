@@ -29,6 +29,7 @@ export class WorkspaceNavigation {
   private readonly requestedView: WritableSignal<WorkspaceRequest | null> = signal(null);
   readonly request: Signal<WorkspaceRequest | null> = this.requestedView.asReadonly();
   readonly calendarMonth: WritableSignal<string | null> = signal(null);
+  readonly planningMonth: WritableSignal<string | null> = signal(null);
 
   navigate(view: WorkspaceView, lesson?: LessonContext): void {
     this.requestedView.set({ view, lesson: lesson ?? null });
@@ -46,5 +47,6 @@ export class WorkspaceNavigation {
   reset(): void {
     this.clearRequest();
     this.calendarMonth.set(null);
+    this.planningMonth.set(null);
   }
 }

@@ -1,8 +1,17 @@
 # Monthly planning
 
-P05 implements the draft/review/confirm workflow in the [requirements](requirements.md). It uses current regular-class and student defaults; it does not reconstruct historical enrolments. P07 adds a separate [attendance and moves workflow](attendance.md) for confirmed lessons. P08 provides [charges and receipts](billing.md) from the original confirmed bookings.
+P05 implements the draft/review/confirm workflow in the [requirements](requirements.md). It uses current regular-class and student defaults; it does not reconstruct historical enrolments. P07 adds a separate [Attendance workspace](attendance.md) for confirmed lessons. P08 provides [charges and receipts](billing.md) from the original confirmed bookings.
 
 ## Behaviour
+
+Open **Monthly planning → Dates & students**. The workflow guidance explains the next step for the selected month:
+
+1. **Prepare draft** creates dated lessons from current regular classes and student enrolments.
+2. Review lessons and student dates, close unavailable dates, and **Save selections** if changed.
+3. Use **Arrange resources** on a lesson or the **Lesson resources** section to arrange courts and coaches. Save resource changes before returning to **Dates & students**.
+4. **Confirm month** publishes the reviewed lessons to Schedule. Generate charges separately in Billing.
+
+**Rebuild from current defaults** refreshes an unconfirmed draft when regular classes, enrolments, or other defaults change, including class fees, capacities, and student billing preferences. It returns you to the review step; it does not publish the month. Review newly generated dates and students, save changes, check resources, then confirm. Last-minute additions after confirmation belong in Schedule's **Add student** flow and do not require rebuilding the month.
 
 Prepare a selected month to expand active weekly classes into dated lessons, with active enrolled students included by default. Review individual student dates and close/reopen class dates, including a date range within the month. Closures affect currently generated lessons; review new occurrences after rebuilding from changed defaults.
 

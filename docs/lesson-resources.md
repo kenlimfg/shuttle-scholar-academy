@@ -4,7 +4,7 @@ P06 manages courts and coaches for dated lessons. It uses the saved participant 
 
 ## Owner workflow
 
-Open **Lesson resources**, select a month, and choose a lesson. Active, open draft and confirmed lessons can be managed. Prepare a monthly draft first when the required dates do not exist yet.
+Open **Monthly planning → Lesson resources**, select a month, and choose a lesson. **Arrange resources** beside a lesson in **Dates & students** opens that lesson directly; Schedule also offers a contextual resource action. Active, open draft and confirmed lessons can be managed. Prepare a monthly draft first when the required dates do not exist yet.
 
 Review the players per court and per coach, then add the required courts and coaches as proposals. Suggestions use the application's recorded assignments; they do not check a venue's booking system or a coach's external calendar. Check availability and arrange the booking yourself before marking an assignment confirmed.
 
@@ -24,7 +24,7 @@ Saved arrangements retain their names and rate snapshots when catalog defaults c
 
 ## Continuing the demonstration
 
-To demonstrate a seventh player before P07, add a fictional student's weekly enrolment and rebuild the unconfirmed monthly draft. Reopen the lesson's resources to review its new requirements. Individual additions or moves after month confirmation belong to P07.
+To demonstrate a seventh player, add a fictional student to a confirmed lesson from Schedule. Reopen the lesson's resources to review its new court and coach requirements. For regular enrolment changes before confirmation, update the student's usual classes and rebuild the draft, then review resources. Late participants and moves update headcounts without automatically booking additional resources.
 
 Capacity, coach coverage, actual rates, and minimum booking periods remain provisional policies in the [coach review](coach-review.md). Confirm them before a live pilot.
 

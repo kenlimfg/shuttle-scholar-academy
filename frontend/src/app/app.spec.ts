@@ -161,20 +161,93 @@ describe('Monthly planning workspace navigation', (): void => {
     return element.querySelector('.navigation-notice');
   }
 
+  function navigationButtonNames(): readonly string[] {
+    return Array.from(
+      element.querySelectorAll<HTMLButtonElement>('.workspace-nav button, .header-actions button'),
+      (candidate: HTMLButtonElement): string => candidate.textContent?.trim() ?? '',
+    );
+  }
+
+  it('groups students under Resources and lesson resources under Monthly planning', async (): Promise<void> => {
+    const primaryNavigation: HTMLElement = element.querySelector<HTMLElement>(
+      'nav[aria-label="Workspace"]',
+    )!;
+    expect(primaryNavigation.textContent).not.toContain('Students');
+    expect(primaryNavigation.textContent).not.toContain('Lesson resources');
+    expect(
+      element.querySelector('nav[aria-label="Monthly planning sections"]')?.textContent,
+    ).toContain('Lesson resources');
+
+    button('Resources').click();
+    fixture.detectChanges();
+    const blocks: DeferBlockFixture[] = await fixture.getDeferBlocks();
+    await blocks[0].render(DeferBlockState.Complete);
+    http.expectOne('/api/v1/class-types?include_inactive=false').flush({ items: [] });
+    await fixture.whenStable();
+    expect(element.querySelector('nav[aria-label="Resource settings"]')?.textContent).toContain(
+      'Students',
+    );
+    expect(element.querySelector('nav[aria-label="Resource settings"]')?.textContent).toContain(
+      'Participation types',
+    );
+    button('Students').click();
+    fixture.detectChanges();
+    http.expectOne('/api/v1/students?include_inactive=false').flush({ items: [] });
+    http.expectOne('/api/v1/recurring-slots?include_inactive=true').flush({ items: [] });
+    await fixture.whenStable();
+    expect(element.querySelector('app-students h1')?.textContent).toBe('Students');
+    expect(button('Resources').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps the month and lesson when arranging resources and returning to dates', async (): Promise<void> => {
+    const month: HTMLInputElement = element.querySelector<HTMLInputElement>('#planning-month')!;
+    month.value = '2027-02';
+    month.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    currentPlan = createPlan('2027-02');
+    expectPlanRead().flush(currentPlan);
+    await fixture.whenStable();
+
+    button('Arrange resources').click();
+    await fixture.whenStable();
+    const navigation: WorkspaceNavigation = TestBed.inject(WorkspaceNavigation);
+    expect(navigation.lessonFor(WorkspaceView.LessonResources)).toEqual({
+      month: '2027-02',
+      lessonId: 'lesson-1',
+    });
+    const resources: TestRequest = http.expectOne(
+      (request: HttpRequest<unknown>): boolean => request.url === '/api/v1/lesson-resources',
+    );
+    expect(resources.request.params.get('month')).toBe('2027-02');
+    resources.flush({ items: [] });
+    await fixture.whenStable();
+    expect(button('Monthly planning').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Lesson resources').getAttribute('aria-pressed')).toBe('true');
+
+    button('Dates & students').click();
+    fixture.detectChanges();
+    http.expectOne('/api/v1/monthly-plans/2027-02').flush(currentPlan);
+    await fixture.whenStable();
+    expect(element.querySelector<HTMLInputElement>('#planning-month')?.value).toBe('2027-02');
+  });
+
+  it('preserves direct navigation to students within Resources', async (): Promise<void> => {
+    const navigation: WorkspaceNavigation = TestBed.inject(WorkspaceNavigation);
+    navigation.navigate(WorkspaceView.Students);
+    await fixture.whenStable();
+    const blocks: DeferBlockFixture[] = await fixture.getDeferBlocks();
+    await blocks[0].render(DeferBlockState.Complete);
+    http.expectOne('/api/v1/students?include_inactive=false').flush({ items: [] });
+    http.expectOne('/api/v1/recurring-slots?include_inactive=true').flush({ items: [] });
+    await fixture.whenStable();
+    expect(element.querySelector('app-students h1')?.textContent).toBe('Students');
+    expect(button('Resources').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Students').getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('keeps unsaved selections in place across attempted navigation until a successful save', async (): Promise<void> => {
     await excludeStudent();
-    const navigationNames: readonly string[] = [
-      'Schedule',
-      'Students',
-      'Resources',
-      'Regular classes',
-      'Monthly planning',
-      'Lesson resources',
-      'Attendance',
-      'Billing',
-      'Manage accounts',
-      'Sign out',
-    ];
+    const navigationNames: readonly string[] = navigationButtonNames();
     navigationNames.forEach((name: string): void => expect(button(name).disabled).toBe(true));
     expect(navigationNotice()?.textContent).toContain('before switching views or signing out');
     button('Resources').dispatchEvent(new Event('click'));
@@ -216,6 +289,8 @@ describe('Monthly planning workspace navigation', (): void => {
 
     button('Resources').click();
     fixture.detectChanges();
+    const blocks: DeferBlockFixture[] = await fixture.getDeferBlocks();
+    await blocks[0].render(DeferBlockState.Complete);
     http.expectOne('/api/v1/class-types?include_inactive=false').flush({ items: [] });
     await fixture.whenStable();
     expect(element.querySelector('h1')?.textContent).toBe('Resources');
@@ -355,18 +430,7 @@ describe('Monthly planning workspace navigation', (): void => {
     capacity.value = '7';
     capacity.dispatchEvent(new Event('input'));
     await fixture.whenStable();
-    const navigation: readonly string[] = [
-      'Schedule',
-      'Students',
-      'Resources',
-      'Regular classes',
-      'Monthly planning',
-      'Lesson resources',
-      'Attendance',
-      'Billing',
-      'Manage accounts',
-      'Sign out',
-    ];
+    const navigation: readonly string[] = navigationButtonNames();
     navigation.forEach((name: string): void => {
       expect(button(name).disabled).toBe(true);
       button(name).dispatchEvent(new Event('click'));
@@ -417,31 +481,21 @@ describe('Monthly planning workspace navigation', (): void => {
       .flush({ items: [roster.lesson] });
     http.expectOne('/api/v1/lessons/lesson-1/attendance').flush(roster);
     http.expectOne('/api/v1/students?include_inactive=false').flush({ items: [] });
+    http.expectOne('/api/v1/participation-types?include_inactive=false').flush({ items: [] });
     http
       .expectOne('/api/v1/lessons/lesson-1/resources')
       .flush({ detail: 'Resources unavailable' }, { status: 503, statusText: 'Unavailable' });
     await fixture.whenStable();
-    expect(element.querySelector('h1')?.textContent).toBe('Attendance and moves');
+    expect(element.querySelector('h1')?.textContent).toBe('Attendance');
     button('Add participant').click();
     await fixture.whenStable();
-    const navigation: readonly string[] = [
-      'Schedule',
-      'Students',
-      'Resources',
-      'Regular classes',
-      'Monthly planning',
-      'Lesson resources',
-      'Attendance',
-      'Billing',
-      'Manage accounts',
-      'Sign out',
-    ];
+    const navigation: readonly string[] = navigationButtonNames();
     navigation.forEach((name: string): void => {
       expect(button(name).disabled).toBe(true);
       button(name).dispatchEvent(new Event('click'));
     });
     await fixture.whenStable();
-    expect(element.querySelector('h1')?.textContent).toBe('Attendance and moves');
+    expect(element.querySelector('h1')?.textContent).toBe('Attendance');
     expect(navigationNotice()).not.toBeNull();
     http.expectNone('/api/v1/auth/logout');
     button('Discard changes').click();

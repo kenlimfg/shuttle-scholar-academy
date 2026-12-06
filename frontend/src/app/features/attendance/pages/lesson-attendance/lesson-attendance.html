@@ -1,6 +1,6 @@
 <div class="page-heading">
   <div>
-    <h1>Attendance and moves</h1>
+    <h1>Attendance</h1>
     <p class="page-copy">
       Record what happened, add a student for one date, or move a booking. Weekly enrolments stay as
       planned.
@@ -119,9 +119,16 @@
       </div>
       <div class="field">
         <label for="addition-kind">Participation type</label>
-        <select id="addition-kind" [value]="draft.kind" (change)="changeKind($event)">
-          <option value="ad_hoc">Ad hoc</option>
-          <option value="trial">Trial</option>
+        <select
+          id="addition-kind"
+          [value]="draft.participationTypeId"
+          (change)="changeKind($event)"
+        >
+          @for (type of participationTypes(); track type.id) {
+          <option [value]="type.id" [selected]="type.id === draft.participationTypeId">
+            {{ type.name }}
+          </option>
+          }
         </select>
       </div>
     </div>
@@ -235,7 +242,7 @@
     <article class="record-card" [attr.aria-label]="participant.student_name + ' attendance'">
       <div class="participant-heading">
         <h3>{{ participant.student_name }}</h3>
-        <span class="status-badge">{{ kindLabel(participant.kind) }}</span>
+        <span class="status-badge">{{ participant.participation_type_name }}</span>
       </div>
       <p>Saved fee: {{ feeLabel(participant) }}</p>
       @if (participant.booking_status === bookingStatus.Moved) {
@@ -320,10 +327,11 @@
         <ol>
           @for (entry of historyFor(participant); track entry.participant_id) {
           <li>
-            {{ dateTime(entry.starts_at) }} · {{ entry.lesson_title }} · {{ entry.booking_status ===
-            bookingStatus.Moved ? 'Moved' : 'Booked' }} · {{
-            attendanceLabel(entry.attendance_status) }} @if (entry.participant_id ===
-            entry.root_participant_id) { <strong>(original lesson)</strong> }
+            {{ dateTime(entry.starts_at) }} · {{ entry.lesson_title }} · {{
+            entry.participation_type_name }} · {{ entry.booking_status === bookingStatus.Moved ?
+            'Moved' : 'Booked' }} · {{ attendanceLabel(entry.attendance_status) }} @if
+            (entry.participant_id === entry.root_participant_id) {
+            <strong>(original lesson)</strong> }
           </li>
           }
         </ol>

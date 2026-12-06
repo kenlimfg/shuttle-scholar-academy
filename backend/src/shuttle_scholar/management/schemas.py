@@ -11,6 +11,7 @@ from pydantic import (
     model_validator,
 )
 
+from shuttle_scholar.attendance.domain import ParticipationKind
 from shuttle_scholar.management.domain import BillingFrequency, FeeScope, RateUnit
 from shuttle_scholar.persistence.models import (
     ClassTypeRecord,
@@ -55,6 +56,18 @@ class UpdateVersion(BaseModel):
                 fields = ", ".join(sorted(missing))
                 raise ValueError(f"Include every editable field when updating: {fields}.")
         return value
+
+
+class ParticipationTypeFields(ManagedFields):
+    kind: ParticipationKind
+
+
+class ParticipationTypeUpdate(ParticipationTypeFields, UpdateVersion):
+    pass
+
+
+class ParticipationTypeResponse(ParticipationTypeFields, RecordMetadata):
+    pass
 
 
 class StudentFields(ManagedFields):

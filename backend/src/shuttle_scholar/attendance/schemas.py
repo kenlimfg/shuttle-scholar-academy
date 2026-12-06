@@ -17,6 +17,7 @@ class RosterRequest(BaseModel):
 class AddParticipantRequest(RosterRequest):
     student_id: ReferenceId
     kind: ParticipationKind
+    participation_type_id: ReferenceId | None = None
     fee_amount_minor: Amount | None = None
     billing_frequency: BillingFrequency | None = None
 
@@ -46,6 +47,8 @@ class AttendanceParticipant(BaseModel):
     student_name: str
     billing_frequency: BillingFrequency
     kind: ParticipationKind
+    participation_type_id: str
+    participation_type_name: str
     attendance_status: AttendanceStatus
     attendance_note: str
     booking_status: BookingStatus
@@ -71,6 +74,8 @@ class AttendanceHistory(BaseModel):
     starts_at: datetime
     student_name: str
     kind: ParticipationKind
+    participation_type_id: str
+    participation_type_name: str
     booking_status: BookingStatus
     attendance_status: AttendanceStatus
     root_participant_id: str

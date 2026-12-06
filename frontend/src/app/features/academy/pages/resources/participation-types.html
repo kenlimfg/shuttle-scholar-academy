@@ -1,0 +1,127 @@
+<div class="page-heading">
+  <div>
+    <h2>Participation types</h2>
+    <p class="field-help">
+      Name the ways students join a lesson. Custom types can use the lesson fee or require an
+      explicit fee.
+    </p>
+  </div>
+  <button
+    class="primary-button"
+    type="button"
+    (click)="editor.startNew()"
+    [disabled]="editor.open() || editor.saving()"
+  >
+    Add participation type
+  </button>
+</div>
+<label class="checkbox-label"
+  ><input
+    type="checkbox"
+    [checked]="editor.showInactive()"
+    (change)="editor.toggleInactive()"
+    [disabled]="editor.open() || editor.saving()"
+  />
+  Show inactive types</label
+>
+@if (editor.notice(); as notice) {
+<p class="form-message" role="status">{{ notice }}</p>
+} @if (editor.error(); as error) {
+<p class="form-message error-message" role="alert">{{ error }}</p>
+} @if (editor.conflict()) {
+<button class="secondary-button" type="button" (click)="editor.reloadLatest()">
+  Reload latest
+</button>
+} @if (editor.status() === listStatus.Loading) {
+<p role="status">Loading participation types…</p>
+} @else if (editor.status() === listStatus.Error) {
+<p role="alert">Unable to load participation types.</p>
+<button class="secondary-button" type="button" (click)="editor.load()">Try again</button>
+} @else {
+<div class="catalog-layout" [class.editing]="editor.open()">
+  <section class="record-list" aria-label="Participation types">
+    @for (record of editor.records(); track record.id) {
+    <article class="record-card">
+      <h3>{{ record.name }}</h3>
+      <p>{{ feeRule(record.kind) }}</p>
+      @if (!record.is_active) {
+      <p>Inactive · retained on existing records</p>
+      }
+      <div class="form-actions">
+        <button
+          class="secondary-button"
+          type="button"
+          (click)="editor.edit(record)"
+          [disabled]="editor.open() || editor.saving()"
+        >
+          Edit {{ record.name }}
+        </button>
+        @if (!isDefault(record)) {
+        <button
+          class="secondary-button"
+          type="button"
+          (click)="editor.toggleActive(record)"
+          [disabled]="editor.open() || editor.saving()"
+        >
+          {{ record.is_active ? 'Deactivate' : 'Restore' }} {{ record.name }}
+        </button>
+        }
+      </div>
+    </article>
+    }
+  </section>
+  @if (editor.open()) {
+  <section class="editor-panel" aria-labelledby="participation-editor-title">
+    <h3 id="participation-editor-title">
+      {{ editor.current() ? 'Edit participation type' : 'New participation type' }}
+    </h3>
+    <form [formGroup]="form" (ngSubmit)="save()">
+      <fieldset [disabled]="editor.saving()">
+        <div class="field">
+          <label for="participation-name">Participation type name</label>
+          <input
+            id="participation-name"
+            formControlName="name"
+            maxlength="120"
+            required
+            (input)="form.controls.acknowledgeRename.setValue(false)"
+          />
+        </div>
+        @if (editor.current(); as current) {
+        <p class="field-help">
+          {{ feeRule(current.kind) }} The fee rule is fixed; create another type to use a different
+          rule.
+        </p>
+        <p class="form-message">
+          Renaming updates the label on all existing bookings and attendance history using this
+          type. Saved fees, payments, attendance and weekly enrolments stay unchanged.
+        </p>
+        @if (renaming()) {
+        <label class="checkbox-label"
+          ><input type="checkbox" formControlName="acknowledgeRename" /> Use this name on all
+          existing records</label
+        >
+        } } @else {
+        <div class="field">
+          <label for="participation-rule">Fee rule</label
+          ><select id="participation-rule" formControlName="kind">
+            <option [value]="participationKind.AdHoc">Lesson fee or one-off fee</option>
+            <option [value]="participationKind.Trial">
+              Explicit fee required (including zero)
+            </option>
+          </select>
+        </div>
+        } @if (formError(); as error) {
+        <p class="form-message error-message" role="alert">{{ error }}</p>
+        }
+        <div class="form-actions">
+          <button class="primary-button" type="submit" [disabled]="editor.conflict()">
+            Save participation type</button
+          ><button class="secondary-button" type="button" (click)="editor.cancel()">Cancel</button>
+        </div>
+      </fieldset>
+    </form>
+  </section>
+  }
+</div>
+}

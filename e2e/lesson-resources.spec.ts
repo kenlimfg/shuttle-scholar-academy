@@ -80,7 +80,6 @@ async function expectCapacity(
 async function expectResourceNavigation(page: Page, disabled: boolean): Promise<void> {
   const labels: readonly string[] = [
     'Schedule',
-    'Students',
     'Resources',
     'Regular classes',
     'Monthly planning',

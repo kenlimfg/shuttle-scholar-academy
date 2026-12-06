@@ -1,3 +1,5 @@
+import type { ParticipationKind } from '../../attendance/data-access/attendance.models';
+
 export enum BillingFrequency {
   Monthly = 'monthly',
   AfterLesson = 'after_lesson',
@@ -50,6 +52,10 @@ export interface StudentInput extends ActiveRecord {
   readonly recurring_slot_ids: readonly string[];
 }
 export interface StudentRecord extends StudentInput, CatalogRecord {}
+export interface ParticipationTypeInput extends ActiveRecord {
+  readonly kind: ParticipationKind;
+}
+export interface ParticipationTypeRecord extends ParticipationTypeInput, CatalogRecord {}
 export interface ClassTypeInput extends ActiveRecord {
   readonly description: string;
   readonly fee_amount_minor: number | null;

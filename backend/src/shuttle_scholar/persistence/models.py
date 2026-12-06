@@ -187,6 +187,34 @@ class ManagedRecord(Base):
         return {"version_id_col": cls.version}
 
 
+class ParticipationTypeRecord(ManagedRecord):
+    __tablename__ = "participation_types"
+    __table_args__ = (
+        CheckConstraint("kind IN ('regular', 'trial', 'ad_hoc')", name="participation_type_kind"),
+        UniqueConstraint("business_id", "name", name="participation_type_name"),
+    )
+
+    kind: Mapped[str] = mapped_column(String(12))
+
+
+class ParticipantTypeAssignmentRecord(Base):
+    __tablename__ = "participant_type_assignments"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["participant_id", "business_id"],
+            ["lesson_participants.id", "lesson_participants.business_id"],
+        ),
+        ForeignKeyConstraint(
+            ["participation_type_id", "business_id"],
+            ["participation_types.id", "participation_types.business_id"],
+        ),
+    )
+
+    participant_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    business_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    participation_type_id: Mapped[str] = mapped_column(String(36))
+
+
 class StudentRecord(ManagedRecord):
     __tablename__ = "students"
     __table_args__ = (

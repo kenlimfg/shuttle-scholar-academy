@@ -89,11 +89,16 @@ test('serves the production application and displays the API lesson in Singapore
   await expect(page.getByRole('heading', { name: 'Lesson schedule', exact: true })).toBeVisible();
   await expect(page.getByText('Sample data', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Month', { exact: true })).toHaveValue('2026-12');
-  const lesson: Locator = page.getByRole('article', { name: expectedLesson.title });
+  await expect(page.getByRole('article')).toHaveCount(0);
+  await page.locator('button[data-date="2026-12-05"]').click();
+  const dayLabel: RegExp = /^Saturday,? 5 December 2026$/;
+  const popup: Locator = page.getByRole('dialog', { name: dayLabel });
+  await expect(popup.getByRole('heading', { name: dayLabel })).toBeVisible();
+  expect((await popup.innerText()).match(/Saturday,? 5 December 2026/g)).toHaveLength(1);
+  const lesson: Locator = popup.getByRole('article', { name: expectedLesson.title });
   await expect(lesson).toBeVisible();
   await expect(lesson.getByText(expectedLesson.venue_name, { exact: true })).toBeVisible();
   await expect(lesson.getByText(`${expectedLesson.participant_count} players`)).toBeVisible();
-  await expect(lesson).toContainText(/5\s+Dec(?:ember)?/);
   await expect(lesson.locator('time').filter({ hasText: /^9:00\s*am$/i })).toBeVisible();
   await expect(lesson.locator('time').filter({ hasText: /^10:00\s*am$/i })).toBeVisible();
   await expect(lesson.getByText('Singapore Standard Time', { exact: true })).toBeVisible();
@@ -133,7 +138,7 @@ test('recovers from a failed calendar request without changing the selected mont
   await errorMessage.getByRole('button', { name: 'Retry', exact: true }).click();
   expect((await calendarResponsePromise).status()).toBe(200);
 
-  await expect(page.getByRole('article', { name: 'Adult group' })).toBeVisible();
+  await expect(page.locator('button[data-date="2026-12-05"]')).toContainText(expectedLesson.title);
   await expect(errorMessage).toHaveCount(0);
 });
 
@@ -163,7 +168,7 @@ test('opens the current Singapore month and allows selecting another month', asy
   }).format(new Date());
   await expect(page.getByLabel('Month', { exact: true })).toHaveValue(currentMonth);
   expect((await selectDecember(page)).status()).toBe(200);
-  await expect(page.getByRole('article', { name: 'Adult group', exact: true })).toBeVisible();
+  await expect(page.locator('button[data-date="2026-12-05"]')).toContainText(expectedLesson.title);
   await page.reload();
   await expect(page.getByLabel('Month', { exact: true })).toHaveValue(currentMonth);
 });

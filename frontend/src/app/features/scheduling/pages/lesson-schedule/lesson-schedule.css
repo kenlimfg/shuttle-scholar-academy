@@ -3,7 +3,6 @@
 }
 .page-introduction,
 .schedule-heading,
-.section-heading,
 .lesson-heading {
   display: flex;
   justify-content: space-between;
@@ -189,9 +188,6 @@ button:disabled {
   padding-top: 0.35rem;
   border-top: 1px solid var(--border);
 }
-.section-heading {
-  margin: 2rem 0 1rem;
-}
 .day-summary {
   margin-bottom: 1rem;
   padding: 1rem 1.25rem;
@@ -199,9 +195,12 @@ button:disabled {
   border-radius: 0.75rem;
   background: #edf3e7;
 }
-.day-summary > p:first-child {
-  margin-top: 0;
+.day-counts {
+  margin: 0;
   font-weight: 600;
+}
+.day-summary h3 + .day-counts {
+  margin-top: 0.5rem;
 }
 .lesson-list {
   display: grid;
@@ -216,11 +215,6 @@ button:disabled {
   border-radius: 0.9rem;
   background: var(--surface);
   overflow-wrap: anywhere;
-}
-.lesson-date {
-  margin: 0 0 1rem;
-  color: var(--text-secondary);
-  font-size: 0.875rem;
 }
 .lesson-heading {
   align-items: start;
@@ -275,20 +269,65 @@ button:disabled {
   color: #7a4916;
   font-size: 0.85rem;
 }
-.lesson-card > button {
-  margin-top: 0.5rem;
-}
-.selected-lesson {
-  padding: 1.5rem;
-  border: 1px solid #96ad8c;
-  border-radius: 0.9rem;
-  background: #edf3e7;
-  margin-top: 1.5rem;
-  scroll-margin: 1.5rem;
-  overflow-wrap: anywhere;
+.workflow-actions {
+  margin-top: 1rem;
 }
 .estimate-note {
   margin-top: 1.5rem;
+}
+.day-dialog {
+  width: min(58rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+  color: var(--text-primary);
+}
+.day-dialog::backdrop {
+  background: rgb(20 40 30 / 55%);
+}
+.dialog-heading {
+  position: sticky;
+  top: calc(-1 * clamp(1rem, 3vw, 2rem));
+  z-index: 1;
+  background: var(--surface);
+  padding-block: 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 1rem;
+}
+.dialog-heading button {
+  flex-shrink: 0;
+}
+.day-dialog label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 650;
+}
+.day-dialog select {
+  width: 100%;
+  min-height: 2.75rem;
+  border: 1px solid #bacbb7;
+  border-radius: 0.6rem;
+  padding: 0.6rem;
+  color: var(--green);
+  background: white;
+}
+.addition-context,
+.discard-panel {
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: #edf3e7;
+}
+.discard-panel {
+  background: #fff3e4;
+}
+.discard-panel button {
+  margin: 0.25rem 0.5rem 0.25rem 0;
 }
 .state-panel {
   display: grid;
@@ -331,8 +370,7 @@ button:disabled {
 }
 @media (max-width: 40rem) {
   .page-introduction,
-  .schedule-heading,
-  .section-heading {
+  .schedule-heading {
     align-items: flex-start;
     flex-direction: column;
   }

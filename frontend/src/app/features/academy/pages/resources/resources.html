@@ -1,6 +1,16 @@
 <h1>Resources</h1>
-<p class="page-copy">Manage your class definitions, training locations, and coaching resources.</p>
+<p class="page-copy">
+  Manage students, class definitions, training locations, and coaching resources.
+</p>
 <nav class="section-nav" aria-label="Resource settings">
+  <button
+    class="secondary-button"
+    type="button"
+    [attr.aria-pressed]="section() === resourceSection.Students"
+    (click)="section.set(resourceSection.Students)"
+  >
+    Students
+  </button>
   <button
     class="secondary-button"
     type="button"
@@ -8,6 +18,14 @@
     (click)="section.set(resourceSection.ClassTypes)"
   >
     Class types
+  </button>
+  <button
+    class="secondary-button"
+    type="button"
+    [attr.aria-pressed]="section() === resourceSection.ParticipationTypes"
+    (click)="section.set(resourceSection.ParticipationTypes)"
+  >
+    Participation types
   </button>
   <button
     class="secondary-button"
@@ -34,6 +52,8 @@
     Coaches
   </button>
 </nav>
-@switch (section()) { @case (resourceSection.ClassTypes) { <app-class-types /> } @case
-(resourceSection.Venues) { <app-venues /> } @case (resourceSection.Courts) { <app-courts /> } @case
-(resourceSection.Coaches) { <app-coaches /> } }
+@switch (section()) { @case (resourceSection.Students) { <app-students /> } @case
+(resourceSection.ParticipationTypes) { <app-participation-types /> } @case
+(resourceSection.ClassTypes) { <app-class-types /> } @case (resourceSection.Venues) {
+<app-venues /> } @case (resourceSection.Courts) { <app-courts /> } @case (resourceSection.Coaches) {
+<app-coaches /> } }

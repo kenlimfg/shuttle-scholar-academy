@@ -119,6 +119,10 @@
   background: var(--green);
   color: white;
 }
+.workspace-subnav {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
 .live-badge {
   background: #eef3f1;
   border-color: var(--border);

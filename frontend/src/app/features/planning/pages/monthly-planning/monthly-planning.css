@@ -33,6 +33,29 @@
 .planning-help {
   margin: 1rem 0;
 }
+.workflow-guide {
+  margin-top: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid #c8d8ae;
+  border-radius: 0.8rem;
+  background: #f2f6e9;
+}
+.workflow-guide h2 {
+  margin-bottom: 0.75rem;
+}
+.workflow-guide ol {
+  padding-left: 1.35rem;
+  line-height: 1.65;
+}
+.workflow-guide li + li {
+  margin-top: 0.65rem;
+}
+.review-dates-link {
+  display: inline-block;
+  margin-top: 0.85rem;
+  color: var(--green);
+  font-weight: 650;
+}
 .closure-panel {
   padding: 1.25rem;
   border: 1px solid var(--border);

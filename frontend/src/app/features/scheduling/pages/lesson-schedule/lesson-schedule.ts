@@ -1,4 +1,5 @@
 ﻿import {
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -6,16 +7,21 @@
   effect,
   ElementRef,
   inject,
+  output,
+  OutputEmitterRef,
   Signal,
   signal,
   viewChild,
   WritableSignal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize, Subscription } from 'rxjs';
 
 import { WorkspaceNavigation, WorkspaceView } from '../../../../workspace-navigation';
 import { UserRole } from '../../../accounts/data-access/auth.models';
 import { AuthService } from '../../../accounts/data-access/auth.service';
+import { AttendanceRoster } from '../../../attendance/data-access/attendance.models';
+import { LessonParticipantAddition } from '../../../attendance/ui/lesson-participant-addition';
 import { CurrencyFigures, LessonFigures } from '../../../reporting/data-access/reporting.models';
 import { CalendarDay, CalendarLesson, CalendarResponse } from '../../data-access/calendar.models';
 import { LessonApi } from '../../data-access/lesson-api';
@@ -69,17 +75,24 @@ interface ScheduleViewModel {
 
 @Component({
   selector: 'app-lesson-schedule',
+  imports: [LessonParticipantAddition],
   templateUrl: './lesson-schedule.html',
   styleUrl: './lesson-schedule.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LessonSchedule {
+  readonly pendingChangesChange: OutputEmitterRef<boolean> = output<boolean>();
   private readonly lessonApi: LessonApi = inject(LessonApi);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly auth: AuthService = inject(AuthService);
   private readonly navigation: WorkspaceNavigation = inject(WorkspaceNavigation);
-  private readonly detailsElement: Signal<ElementRef<HTMLElement> | undefined> =
-    viewChild<ElementRef<HTMLElement>>('lessonDetails');
+  private calendarRefreshSubscription: Subscription | null = null;
+  private readonly dialogElement: Signal<ElementRef<HTMLDialogElement> | undefined> =
+    viewChild<ElementRef<HTMLDialogElement>>('dayDialog');
+  private readonly keepEditingButton: Signal<ElementRef<HTMLButtonElement> | undefined> =
+    viewChild<ElementRef<HTMLButtonElement>>('keepEditingButton');
+  private dialogOpener: HTMLElement | null = null;
+  private discardOpener: HTMLElement | null = null;
 
   protected readonly scheduleStatus: typeof ScheduleStatus = ScheduleStatus;
   protected readonly workspaceView: typeof WorkspaceView = WorkspaceView;
@@ -94,7 +107,14 @@ export class LessonSchedule {
   ];
   protected readonly month: WritableSignal<string> = signal(this.navigation.calendarMonth() ?? '');
   protected readonly selectedDate: WritableSignal<string | null> = signal(null);
-  protected readonly selectedLessonId: WritableSignal<string | null> = signal(null);
+  protected readonly dialogOpen: WritableSignal<boolean> = signal(false);
+  protected readonly addingStudent: WritableSignal<boolean> = signal(false);
+  protected readonly additionLessonId: WritableSignal<string> = signal('');
+  protected readonly pendingAddition: WritableSignal<boolean> = signal(false);
+  protected readonly savingAddition: WritableSignal<boolean> = signal(false);
+  protected readonly closeRequested: WritableSignal<boolean> = signal(false);
+  protected readonly refreshError: WritableSignal<string | null> = signal(null);
+  protected readonly calendarRefreshing: WritableSignal<boolean> = signal(false);
   protected readonly owner: Signal<boolean> = computed(
     (): boolean => this.auth.session()?.user.role === UserRole.Owner,
   );
@@ -104,31 +124,36 @@ export class LessonSchedule {
   protected readonly schedule: Signal<ScheduleViewModel | null> = computed(
     (): ScheduleViewModel | null => this.buildScheduleViewModel(),
   );
-  protected readonly visibleLessons: Signal<readonly LessonViewModel[]> = computed(
-    (): readonly LessonViewModel[] =>
-      (this.schedule()?.lessons ?? []).filter(
-        (lesson: LessonViewModel): boolean =>
-          this.selectedDate() === null || lesson.local_date === this.selectedDate(),
-      ),
-  );
   protected readonly selectedDay: Signal<CalendarDayViewModel | null> = computed(
     (): CalendarDayViewModel | null =>
       this.schedule()?.days.find(
         (day: CalendarDayViewModel): boolean => day.date === this.selectedDate(),
       ) ?? null,
   );
-  protected readonly selectedLesson: Signal<LessonViewModel | null> = computed(
+  protected readonly additionLesson: Signal<LessonViewModel | null> = computed(
     (): LessonViewModel | null =>
       this.schedule()?.lessons.find(
-        (lesson: LessonViewModel): boolean => lesson.id === this.selectedLessonId(),
+        (lesson: LessonViewModel): boolean => lesson.id === this.additionLessonId(),
       ) ?? null,
   );
 
   constructor() {
-    effect((): void => {
-      const details: ElementRef<HTMLElement> | undefined = this.detailsElement();
-      if (this.selectedLessonId() && details) details.nativeElement.focus();
+    afterRenderEffect((): void => {
+      const button: HTMLButtonElement | undefined = this.keepEditingButton()?.nativeElement;
+      if (button) {
+        button.focus();
+      } else if (this.discardOpener) {
+        this.discardOpener.focus();
+        this.discardOpener = null;
+      }
     });
+    effect((): void => {
+      const dialog: HTMLDialogElement | undefined = this.dialogElement()?.nativeElement;
+      if (this.dialogOpen() && dialog && !dialog.open) dialog.showModal();
+    });
+    effect((): void =>
+      this.pendingChangesChange.emit(this.pendingAddition() || this.savingAddition()),
+    );
     this.loadLessons();
   }
 
@@ -160,8 +185,9 @@ export class LessonSchedule {
   }
 
   protected loadLessons(): void {
+    this.calendarRefreshSubscription?.unsubscribe();
+    this.refreshError.set(null);
     this.state.set({ status: ScheduleStatus.Loading });
-    this.selectedLessonId.set(null);
     this.lessonApi
       .getCalendar(this.month() || undefined)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -175,21 +201,128 @@ export class LessonSchedule {
       });
   }
 
-  protected selectDay(date: string | null): void {
+  protected selectDay(date: string): void {
+    if (this.pendingAddition() || this.savingAddition()) return;
     this.selectedDate.set(date);
-    this.selectedLessonId.set(null);
+    this.additionLessonId.set('');
+    this.addingStudent.set(false);
+    this.openDialog();
   }
 
-  protected viewLesson(lesson: LessonViewModel): void {
-    this.selectedLessonId.set(lesson.id);
+  protected openWorkspace(view: WorkspaceView, lesson: LessonViewModel): void {
+    if (!this.owner() || this.pendingAddition() || this.savingAddition() || !lesson.workflow_month)
+      return;
+    this.navigation.navigate(view, { month: lesson.workflow_month, lessonId: lesson.id });
   }
 
-  protected openWorkspace(view: WorkspaceView, lesson?: LessonViewModel): void {
-    if (!this.owner() || (lesson && !lesson.workflow_month)) return;
-    this.navigation.navigate(
-      view,
-      lesson?.workflow_month ? { month: lesson.workflow_month, lessonId: lesson.id } : undefined,
-    );
+  protected openAddition(lesson?: LessonViewModel): void {
+    if (!this.owner() || this.pendingAddition() || this.savingAddition()) return;
+    if (lesson && !lesson.workflow_month) return;
+    this.addingStudent.set(true);
+    this.selectedDate.set(lesson?.local_date ?? null);
+    this.additionLessonId.set(lesson?.id ?? '');
+    this.openDialog();
+  }
+
+  protected chooseAdditionLesson(event: Event): void {
+    const select: HTMLSelectElement = event.target as HTMLSelectElement;
+    if (this.pendingAddition() || this.savingAddition()) {
+      select.value = this.additionLessonId();
+      return;
+    }
+    this.additionLessonId.set(select.value);
+  }
+
+  protected closeDialog(event?: Event): void {
+    event?.preventDefault();
+    if (this.savingAddition()) return;
+    if (this.pendingAddition()) {
+      if (!this.closeRequested()) {
+        this.discardOpener =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      }
+      this.closeRequested.set(true);
+      return;
+    }
+    this.finishClose();
+  }
+
+  protected discardAndClose(): void {
+    if (this.savingAddition()) return;
+    this.pendingAddition.set(false);
+    this.finishClose();
+  }
+
+  protected updateCalendarFromRoster(roster: AttendanceRoster): void {
+    this.pendingAddition.set(false);
+    this.state.update((state: ScheduleState): ScheduleState => {
+      if (state.status !== ScheduleStatus.Ready) return state;
+      const previous: CalendarLesson | undefined = state.response.lessons.find(
+        (lesson: CalendarLesson): boolean => lesson.id === roster.lesson.id,
+      );
+      if (!previous) return state;
+      const difference: number = roster.lesson.participant_count - previous.participant_count;
+      return {
+        ...state,
+        response: {
+          ...state.response,
+          lessons: state.response.lessons.map((lesson: CalendarLesson): CalendarLesson =>
+            lesson.id === roster.lesson.id
+              ? { ...lesson, participant_count: roster.lesson.participant_count }
+              : lesson,
+          ),
+          days: state.response.days.map((day: CalendarDay): CalendarDay =>
+            day.date === previous.local_date
+              ? { ...day, participant_count: day.participant_count + difference }
+              : day,
+          ),
+        },
+      };
+    });
+    this.refreshFigures();
+  }
+
+  protected refreshFigures(): void {
+    this.calendarRefreshSubscription?.unsubscribe();
+    this.calendarRefreshing.set(true);
+    this.refreshError.set(null);
+    const requestedMonth: string = this.month();
+    this.calendarRefreshSubscription = this.lessonApi
+      .getCalendar(requestedMonth)
+      .pipe(
+        finalize((): void => this.calendarRefreshing.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (response: CalendarResponse): void => {
+          if (this.month() !== requestedMonth) return;
+          this.state.set({ status: ScheduleStatus.Ready, response });
+        },
+        error: (): void =>
+          this.refreshError.set(
+            'Calendar estimates could not be refreshed and may be out of date.',
+          ),
+      });
+  }
+
+  private openDialog(): void {
+    if (!this.dialogOpen())
+      this.dialogOpener =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.closeRequested.set(false);
+    this.dialogOpen.set(true);
+  }
+
+  private finishClose(): void {
+    this.discardOpener = null;
+    this.dialogElement()?.nativeElement.close();
+    this.dialogOpen.set(false);
+    this.closeRequested.set(false);
+    this.additionLessonId.set('');
+    this.addingStudent.set(false);
+    this.selectedDate.set(null);
+    this.dialogOpener?.focus();
+    this.dialogOpener = null;
   }
 
   protected money(amount: number | null, currency: string): string {

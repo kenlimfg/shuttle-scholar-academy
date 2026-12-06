@@ -30,6 +30,8 @@ from shuttle_scholar.persistence.models import (
     LessonRecord,
     MonthlyPlanRecord,
     ParticipantMoveRecord,
+    ParticipantTypeAssignmentRecord,
+    ParticipationTypeRecord,
     StudentRecord,
 )
 from shuttle_scholar.planning.domain import LessonClock, PlanningMonth, PlanStatus
@@ -68,6 +70,11 @@ class AttendanceService(OwnerCatalogAccess):
     def add(self, lesson_id: str, request: AddParticipantRequest) -> AttendanceResponse:
         lesson = self._lesson(lesson_id)
         self._check_version(lesson, request.version)
+        participation_type = self.reference(
+            ParticipationTypeRecord, request.participation_type_id or request.kind.value
+        )
+        if participation_type.kind != request.kind.value:
+            raise CatalogConflict("The participation type does not match the selected fee rule.")
         if (
             request.fee_amount_minor is None
             and lesson.fee_scope == FeeScope.LESSON.value
@@ -119,6 +126,7 @@ class AttendanceService(OwnerCatalogAccess):
         participant.fee_duration_minutes = int(
             (lesson.ends_at - lesson.starts_at).total_seconds() // 60
         )
+        self._assign_type(participant, participation_type.id)
         self._finish([lesson])
         response = self._response(lesson)
         self.commit()
@@ -182,6 +190,12 @@ class AttendanceService(OwnerCatalogAccess):
         target.fee_scope = source.fee_scope
         target.fee_currency = source.fee_currency
         target.fee_duration_minutes = source.fee_duration_minutes
+        source_type = self.session.get(
+            ParticipantTypeAssignmentRecord, (source.id, self.business_id)
+        )
+        self._assign_type(
+            target, source_type.participation_type_id if source_type is not None else source.kind
+        )
         source.booking_status = BookingStatus.MOVED.value
         self.session.flush()
         self.session.add(
@@ -199,6 +213,22 @@ class AttendanceService(OwnerCatalogAccess):
         if commit:
             self.commit()
         return response
+
+    def _assign_type(self, participant: LessonParticipantRecord, type_id: str) -> None:
+        self.session.flush()
+        assignment = self.session.get(
+            ParticipantTypeAssignmentRecord, (participant.id, self.business_id)
+        )
+        if assignment is None:
+            self.session.add(
+                ParticipantTypeAssignmentRecord(
+                    participant_id=participant.id,
+                    business_id=self.business_id,
+                    participation_type_id=type_id,
+                )
+            )
+        else:
+            assignment.participation_type_id = type_id
 
     def _check_reconciliation(self, participant: LessonParticipantRecord) -> None:
         root_id = participant.root_participant_id or participant.id
@@ -372,6 +402,23 @@ class AttendanceService(OwnerCatalogAccess):
         incoming = {row.target_participant_id: row.source_participant_id for row in moves}
         outgoing = {row.source_participant_id: row.target_participant_id for row in moves}
         lesson_ids = {row.id: saved_lesson.id for row, saved_lesson in history_rows}
+        participation_types = {
+            row.id: row
+            for row in self.session.scalars(
+                select(ParticipationTypeRecord).where(
+                    ParticipationTypeRecord.business_id == self.business_id
+                )
+            )
+        }
+        assigned_types = {
+            row.participant_id: row.participation_type_id
+            for row in self.session.scalars(
+                select(ParticipantTypeAssignmentRecord).where(
+                    ParticipantTypeAssignmentRecord.business_id == self.business_id,
+                    ParticipantTypeAssignmentRecord.participant_id.in_(lesson_ids),
+                )
+            )
+        }
         return AttendanceResponse(
             lesson=self._summary(lesson, self._plan(lesson)),
             version=lesson.attendance_version,
@@ -382,6 +429,10 @@ class AttendanceService(OwnerCatalogAccess):
                     student_name=row.student_name,
                     billing_frequency=BillingFrequency(row.billing_frequency),
                     kind=ParticipationKind(row.kind),
+                    participation_type_id=assigned_types.get(row.id, row.kind),
+                    participation_type_name=participation_types[
+                        assigned_types.get(row.id, row.kind)
+                    ].name,
                     attendance_status=AttendanceStatus(row.attendance_status),
                     attendance_note=row.attendance_note,
                     booking_status=BookingStatus(row.booking_status),
@@ -409,6 +460,10 @@ class AttendanceService(OwnerCatalogAccess):
                     starts_at=saved_lesson.starts_at,
                     student_name=row.student_name,
                     kind=ParticipationKind(row.kind),
+                    participation_type_id=assigned_types.get(row.id, row.kind),
+                    participation_type_name=participation_types[
+                        assigned_types.get(row.id, row.kind)
+                    ].name,
                     booking_status=BookingStatus(row.booking_status),
                     attendance_status=AttendanceStatus(row.attendance_status),
                     root_participant_id=row.root_participant_id or row.id,

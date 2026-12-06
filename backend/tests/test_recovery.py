@@ -131,6 +131,14 @@ def test_backup_includes_committed_wal_records_without_uncommitted_edits(
             assert restored.execute("SELECT name FROM businesses").fetchone() == (
                 "Committed business",
             )
+            assert restored.execute("SELECT count(*) FROM participation_types").fetchone() == (3,)
+            restored.execute(
+                "INSERT INTO businesses (id, name, timezone, currency) "
+                "VALUES ('after-restore', 'Restored academy', 'UTC', 'SGD')"
+            )
+            assert restored.execute(
+                "SELECT count(*) FROM participation_types WHERE business_id = 'after-restore'"
+            ).fetchone() == (3,)
         writer.rollback()
     validate_database(snapshot)
 
@@ -147,7 +155,7 @@ def test_restore_into_fresh_directory_upgrades_historical_database(
     archive = RecoveryService(settings).create_backup(tmp_path / "old.ssbackup")
     restored = Settings(data_dir=tmp_path / "new-installation")
     assert RecoveryService(restored).restore_backup(archive) is None
-    assert validate_database(restored.database_path) == "0008_lesson_figures"
+    assert validate_database(restored.database_path) == "0009_participation_types"
     with closing(sqlite3.connect(restored.database_path)) as connection:
         assert connection.execute("SELECT name, timezone, currency FROM businesses").fetchone() == (
             "Old academy",
@@ -193,7 +201,7 @@ def test_upgrade_backup_and_transaction_rollback_preserve_failed_migration(
         assert saved_rows(snapshot) == original_rows
         assert validate_database(snapshot) == "0007_missed_lesson_reconciliation"
         database.initialize()
-        assert database_revision(settings.database_path) == "0008_lesson_figures"
+        assert database_revision(settings.database_path) == "0009_participation_types"
         count_after_upgrade = len(list((settings.data_dir / "recovery").iterdir()))
         database.initialize()
         assert len(list((settings.data_dir / "recovery").iterdir())) == count_after_upgrade
@@ -453,7 +461,7 @@ def test_restore_preserves_damaged_current_database_before_replacing_it(
     preserved = service.restore_backup(archive)
     assert preserved is not None and preserved.is_dir()
     assert (preserved / settings.database_path.name).read_bytes() == before
-    assert validate_database(settings.database_path) == "0008_lesson_figures"
+    assert validate_database(settings.database_path) == "0009_participation_types"
 
 
 @pytest.mark.parametrize("fail_replacement", [False, True])
