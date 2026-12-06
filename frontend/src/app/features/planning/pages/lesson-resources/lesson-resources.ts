@@ -4,6 +4,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  DOCUMENT,
   effect,
   inject,
   output,
@@ -12,16 +13,29 @@ import {
   signal,
   WritableSignal,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import {
   LessonContext,
   WorkspaceNavigation,
   WorkspaceView,
 } from '../../../../workspace-navigation';
-import { finalize, Subscription } from 'rxjs';
+import {
+  catchError,
+  EMPTY,
+  exhaustMap,
+  filter,
+  finalize,
+  interval,
+  Observable,
+  of,
+  Subscription,
+  switchMap,
+} from 'rxjs';
 
 import { RateUnit } from '../../../academy/data-access/catalog.models';
 import { amountInput } from '../../../academy/ui/field-values';
+import { AttendanceApi } from '../../../attendance/data-access/attendance-api';
+import { AttendanceRoster } from '../../../attendance/data-access/attendance.models';
 import { LessonResourceApi } from '../../data-access/lesson-resource-api';
 import {
   AssignmentStatus,
@@ -37,7 +51,7 @@ import {
   ResourceLessonList,
 } from '../../data-access/lesson-resource.models';
 import { MonthlyPlanStatus, PlanningErrorCode } from '../../data-access/monthly-plan.models';
-import { AssignmentDraft, LessonResourceDraft } from './lesson-resource-draft';
+import { AssignmentDraft, CapacityAdvice, LessonResourceDraft } from './lesson-resource-draft';
 
 enum ResourceLoadStatus {
   Loading = 'loading',
@@ -59,6 +73,8 @@ interface CostView {
 export class LessonResources {
   readonly pendingChangesChange: OutputEmitterRef<boolean> = output<boolean>();
   private readonly api: LessonResourceApi = inject(LessonResourceApi);
+  private readonly attendance: AttendanceApi = inject(AttendanceApi);
+  private readonly document: Document = inject(DOCUMENT);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly navigation: WorkspaceNavigation = inject(WorkspaceNavigation);
   private readonly entryLesson: LessonContext | null = this.navigation.lessonFor(
@@ -87,6 +103,17 @@ export class LessonResources {
   protected readonly hasChanges: Signal<boolean> = computed(
     (): boolean => this.draft()?.hasChanges() ?? false,
   );
+  private readonly refreshableDraft: Signal<LessonResourceDraft | null> = computed(() => {
+    const draft: LessonResourceDraft | null = this.draft();
+    return draft?.saved.lesson.plan_status === MonthlyPlanStatus.Confirmed &&
+      draft.saved.lesson.id === this.selectedLesson() &&
+      this.status() === ResourceLoadStatus.Ready &&
+      !this.saving() &&
+      !this.stale() &&
+      !this.hasChanges()
+      ? draft
+      : null;
+  });
   protected readonly busy: Signal<boolean> = computed(
     (): boolean => this.saving() || this.status() === ResourceLoadStatus.Loading,
   );
@@ -101,6 +128,34 @@ export class LessonResources {
         : [];
     },
   );
+  private readonly lessonNeedingAdvice: Signal<LessonResourcesResponse | null> = computed(() => {
+    const saved: LessonResourcesResponse | undefined = this.draft()?.saved;
+    if (
+      saved?.lesson.plan_status !== MonthlyPlanStatus.Confirmed ||
+      this.stale() ||
+      this.status() !== ResourceLoadStatus.Ready
+    )
+      return null;
+    return this.capacities().some((capacity: ResourceCapacity) => (capacity.shortfall ?? 0) > 0)
+      ? saved
+      : null;
+  });
+  private readonly adviceRoster: Signal<AttendanceRoster | null> = toSignal(
+    toObservable(this.lessonNeedingAdvice).pipe(
+      switchMap((saved: LessonResourcesResponse | null): Observable<AttendanceRoster | null> =>
+        saved ? this.attendance.get(saved.lesson.id).pipe(catchError(() => of(null))) : of(null),
+      ),
+    ),
+    { initialValue: null },
+  );
+  protected readonly advice: Signal<CapacityAdvice | null> = computed(() => {
+    const draft: LessonResourceDraft | null = this.draft();
+    if (!draft || !this.lessonNeedingAdvice() || this.validationError()) return null;
+    const roster: AttendanceRoster | null = this.adviceRoster();
+    return draft.capacityAdvice(
+      roster?.lesson.id === draft.saved.lesson.id ? roster.participants : null,
+    );
+  });
   protected readonly costViews: Signal<readonly CostView[]> = computed((): readonly CostView[] => {
     const draft: LessonResourceDraft | null = this.draft();
     if (!draft || this.validationError()) return [];
@@ -113,6 +168,28 @@ export class LessonResources {
 
   constructor() {
     effect((): void => this.pendingChangesChange.emit(this.hasChanges() || this.saving()));
+    effect((onCleanup): void => {
+      const draft: LessonResourceDraft | null = this.refreshableDraft();
+      if (!draft) return;
+      const updates: Subscription = interval(15_000)
+        .pipe(
+          filter((): boolean => !this.document.hidden),
+          exhaustMap((): Observable<LessonResourcesResponse> =>
+            this.api.get(draft.saved.lesson.id).pipe(catchError(() => EMPTY)),
+          ),
+        )
+        .subscribe((response: LessonResourcesResponse): void => {
+          // Catalog availability and trial fees may change without bumping the resource version.
+          if (
+            !this.document.hidden &&
+            this.refreshableDraft() === draft &&
+            response.version >= draft.saved.version
+          ) {
+            this.accept(response);
+          }
+        });
+      onCleanup((): void => updates.unsubscribe());
+    });
     this.loadMonth();
   }
 
@@ -311,6 +388,11 @@ export class LessonResources {
 
   protected kindLabel(kind: ResourceKind): string {
     return kind === ResourceKind.Court ? 'Court' : 'Coach';
+  }
+
+  protected resourceNoun(kind: ResourceKind, count: number): string {
+    if (count === 1) return kind;
+    return kind === ResourceKind.Court ? 'courts' : 'coaches';
   }
 
   protected lessonLabel(lesson: ResourceLesson): string {

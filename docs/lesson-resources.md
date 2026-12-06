@@ -26,6 +26,10 @@ Saved arrangements retain their names and rate snapshots when catalog defaults c
 
 To demonstrate a seventh player, add a fictional student to a confirmed lesson from Schedule. Reopen the lesson's resources to review its new court and coach requirements. For regular enrolment changes before confirmation, update the student's usual classes and rebuild the draft, then review resources. Late participants and moves update headcounts without automatically booking additional resources.
 
+When a confirmed lesson is short of a court or coach, **Coach recommendation** distinguishes two questions: how many more players would fill the extra capacity, and how many trial fees would cover the extra cost. A visible confirmed lesson checks for updates every 15 seconds when there are no unsaved resource edits. The estimate uses proposed rates where available, or comparable rates already recorded for this lesson. It is not a booking or a payment. If a price is unknown or ambiguous, price the proposals first. Trial fee coverage is shown only when the roster and saved fees clearly identify the extra trial bookings.
+
+For example, with six players per court and coach, going from 18 to 19 requires a fourth court and coach. There is room for five more players after confirmation. If the additions cost S$130 and the nineteenth player booked a S$50 trial, two more such trials would cover the remaining S$80. A second S$50 signup leaves four places to fill and only one more trial fee to cover the remaining S$30. Once a resource is confirmed, its cost moves out of this estimate; the recommendation is not a profit figure for the whole lesson. The prompts distinguish finding resources from confirming existing proposals; no action is performed automatically.
+
 Capacity, coach coverage, actual rates, and minimum booking periods remain provisional policies in the [coach review](coach-review.md). Confirm them before a live pilot.
 
 ## API and editing boundaries

@@ -78,6 +78,56 @@
   </p>
   <p class="field-help">Only included, active participants count toward this lesson’s capacity.</p>
 </section>
+@if (advice(); as advice) {
+<section class="coach-advice" aria-labelledby="coach-advice-heading">
+  <h2 id="coach-advice-heading">Coach recommendation</h2>
+  @if (advice.placesToFill !== null) {
+  <p>
+    @if (advice.placesToFill > 0) { Invite
+    <strong
+      >{{ advice.placesToFill }} more {{ advice.placesToFill === 1 ? 'player' : 'players' }}</strong
+    >
+    to fill {{ advice.targetPlayers }} places once the extra resources are confirmed. } @else { All
+    {{ advice.targetPlayers }} places will be filled once the extra resources are confirmed. }
+  </p>
+  } @if (advice.extraCostMinor !== null) {
+  <p>
+    Estimated cost of the extra resources still needed:
+    <strong>{{ amount(advice.extraCostMinor) }}</strong>. @if (advice.usesComparableRates) { For
+    resources not yet proposed, this assumes the same rates as comparable bookings on this lesson. }
+    @else { Based on the proposed rates. Check the rate for this time slot before booking. }
+  </p>
+  } @else {
+  <p>Choose and price the extra resources to estimate their cost.</p>
+  } @if (advice.trialCoverage; as coverage) {
+  <p>
+    @if (coverage.additionalTrials === 0) { The booked trial fees cover the resources still to be
+    confirmed. } @else { At {{ amount(coverage.feeMinor) }} per trial,
+    <strong
+      >{{ coverage.additionalTrials }} more {{ coverage.additionalTrials === 1 ? 'trial' : 'trials'
+      }}</strong
+    >
+    would cover the remaining {{ amount(coverage.remainingCostMinor) }} for resources still to be
+    confirmed. @if (advice.placesToFill !== null && coverage.additionalTrials > advice.placesToFill)
+    { That exceeds the places available in this arrangement. } }
+  </p>
+  }
+  <ul>
+    @for (action of advice.actions; track action.kind) { @if (action.toArrange > 0) {
+    <li>
+      @if (action.kind === resourceKind.Court) { Check availability and book {{ action.toArrange }}
+      additional {{ action.toArrange === 1 ? 'court' : 'courts' }}. } @else { Find {{
+      action.toArrange }} available {{ action.toArrange === 1 ? 'coach' : 'coaches' }}. }
+    </li>
+    } @if (action.toConfirm > 0) {
+    <li>
+      Verify availability and confirm {{ action.toConfirm }} proposed {{ resourceNoun(action.kind,
+      action.toConfirm) }}.
+    </li>
+    } }
+  </ul>
+</section>
+}
 <fieldset [disabled]="busy() || stale()">
   <legend>Capacity for this lesson</legend>
   <div class="field-row capacity-fields">

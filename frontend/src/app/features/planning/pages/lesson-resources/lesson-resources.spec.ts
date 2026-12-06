@@ -5,9 +5,14 @@ import {
   TestRequest,
 } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { RateUnit } from '../../../academy/data-access/catalog.models';
+import { FeeScope, RateUnit } from '../../../academy/data-access/catalog.models';
+import {
+  AttendanceParticipant,
+  AttendanceStatus,
+  ParticipationKind,
+} from '../../../attendance/data-access/attendance.models';
 import {
   AssignmentStatus,
   LessonResources as ResourceResponse,
@@ -219,6 +224,146 @@ describe('Lesson resources', (): void => {
     expect(section('Coach Ben suggestion').textContent).toContain('Other class');
     expect(section('Court Two suggestion').textContent).toContain('Sports Hall');
     expect(button('Save resource changes').disabled).toBe(true);
+  });
+
+  it('keeps seat and staffing advice available when the confirmed roster cannot be read', async (): Promise<void> => {
+    saved = { ...saved, lesson: { ...saved.lesson, plan_status: MonthlyPlanStatus.Confirmed } };
+    listRequest().flush({ items: [saved.lesson] });
+    http.expectOne('/api/v1/lessons/lesson-1/resources').flush(saved);
+    fixture.detectChanges();
+    http
+      .expectOne('/api/v1/lessons/lesson-1/attendance')
+      .flush({}, { status: 503, statusText: 'Unavailable' });
+    await fixture.whenStable();
+    const advice: HTMLElement | null = element.querySelector(
+      '[aria-labelledby="coach-advice-heading"]',
+    );
+    expect(advice?.textContent).toContain('5 more players');
+    expect(advice?.textContent).toContain('Find 1 available coach');
+    expect(advice?.textContent).not.toContain('per trial');
+    expect(button('Save resource changes').disabled).toBe(true);
+  });
+
+  it('refreshes trial fees and recovers from roster errors without a resource version change', (): void => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const visibility = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const resources: string = '/api/v1/lessons/lesson-1/resources';
+    const attendance: string = '/api/v1/lessons/lesson-1/attendance';
+    saved = {
+      ...saved,
+      lesson: { ...saved.lesson, plan_status: MonthlyPlanStatus.Confirmed },
+      assignments: [saved.assignments[0], { ...saved.assignments[1], rate_amount_minor: 2500 }],
+    };
+    function pollRoster(): TestRequest {
+      vi.advanceTimersByTime(15_000);
+      http.expectOne(resources).flush({ ...saved });
+      fixture.detectChanges();
+      return http.expectOne(attendance);
+    }
+    function flushTrialFee(request: TestRequest, fee: number): void {
+      const regulars: Pick<AttendanceParticipant, 'kind' | 'effective_included'>[] = Array.from(
+        { length: 6 },
+        () => ({ kind: ParticipationKind.Regular, effective_included: true }),
+      );
+      request.flush({
+        lesson: saved.lesson,
+        participants: [
+          ...regulars,
+          {
+            id: 'trial',
+            root_participant_id: 'trial',
+            kind: ParticipationKind.Trial,
+            attendance_status: AttendanceStatus.Unmarked,
+            effective_included: true,
+            operational_added: true,
+            fee_scope: FeeScope.Student,
+            fee_unit: RateUnit.Lesson,
+            fee_currency: 'SGD',
+            fee_amount_minor: fee,
+          },
+        ],
+      });
+      fixture.detectChanges();
+    }
+    try {
+      listRequest().flush({ items: [saved.lesson] });
+      http.expectOne(resources).flush(saved);
+      fixture.detectChanges();
+      flushTrialFee(http.expectOne(attendance), 2500);
+      expect(element.textContent).toContain('SGD 25.00 per trial');
+
+      expect(element.querySelector('[aria-label="Court Two suggestion"]')).not.toBeNull();
+      saved = { ...saved, candidates: [] };
+      const reprice: TestRequest = pollRoster();
+      expect(element.querySelector('[aria-label="Court Two suggestion"]')).toBeNull();
+      expect(element.textContent).toContain('SGD 25.00 per trial');
+      flushTrialFee(reprice, 5000);
+      expect(element.textContent).toContain('SGD 50.00 per trial');
+
+      pollRoster().flush({}, { status: 503, statusText: 'Unavailable' });
+      fixture.detectChanges();
+      expect(element.textContent).not.toContain('per trial');
+      flushTrialFee(pollRoster(), 5000);
+      expect(element.textContent).toContain('SGD 50.00 per trial');
+    } finally {
+      fixture.destroy();
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('refreshes a visible confirmed lesson as signups arrive without replacing local edits', (): void => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const visibility = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const resources: string = '/api/v1/lessons/lesson-1/resources';
+    const attendance: string = '/api/v1/lessons/lesson-1/attendance';
+    try {
+      saved = {
+        ...saved,
+        lesson: {
+          ...saved.lesson,
+          plan_status: MonthlyPlanStatus.Confirmed,
+          participant_count: 6,
+        },
+      };
+      listRequest().flush({ items: [saved.lesson] });
+      http.expectOne(resources).flush(saved);
+      fixture.detectChanges();
+      expect(element.querySelector('#coach-advice-heading')).toBeNull();
+      visibility.mockReturnValue(true);
+      vi.advanceTimersByTime(15_000);
+      http.expectNone(resources);
+      visibility.mockReturnValue(false);
+      for (const [version, count, free] of [
+        [2, 7, 5],
+        [3, 8, 4],
+      ]) {
+        vi.advanceTimersByTime(15_000);
+        saved = { ...saved, version, lesson: { ...saved.lesson, participant_count: count } };
+        http.expectOne(resources).flush(saved);
+        fixture.detectChanges();
+        http
+          .expectOne(attendance)
+          .flush({ lesson: saved.lesson, participants: [], history: [], version });
+        fixture.detectChanges();
+        expect(element.textContent).toContain(free + ' more players');
+      }
+      vi.advanceTimersByTime(15_000);
+      const inFlight: TestRequest = http.expectOne(resources);
+      const rate: HTMLInputElement = input('rate-court-1');
+      rate.value = '43';
+      rate.dispatchEvent(new Event('input'));
+      inFlight.flush({ ...saved, version: 4 });
+      fixture.detectChanges();
+      expect(rate.value).toBe('43');
+      expect(button('Save resource changes').disabled).toBe(false);
+      vi.advanceTimersByTime(15_000);
+      http.expectNone(resources);
+    } finally {
+      fixture.destroy();
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it('keeps proposals separate from confirmation and saves all resource changes together', async (): Promise<void> => {
