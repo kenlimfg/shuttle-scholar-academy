@@ -1,9 +1,14 @@
-import { RateUnit } from '../../../academy/data-access/catalog.models';
+import { FeeScope, RateUnit } from '../../../academy/data-access/catalog.models';
 import {
   amountInput,
   optionalPositiveInteger,
   parseAmountMinor,
 } from '../../../academy/ui/field-values';
+import {
+  AttendanceParticipant,
+  AttendanceStatus,
+  ParticipationKind,
+} from '../../../attendance/data-access/attendance.models';
 import {
   AssignmentStatus,
   LessonResources,
@@ -23,6 +28,27 @@ export interface AssignmentDraft {
   readonly overrideRate: boolean;
   readonly rate: string;
   readonly unit: RateUnit;
+}
+
+interface CapacityAction {
+  readonly kind: ResourceKind;
+  readonly toArrange: number;
+  readonly toConfirm: number;
+}
+
+interface TrialCoverage {
+  readonly feeMinor: number;
+  readonly remainingCostMinor: number;
+  readonly additionalTrials: number;
+}
+
+export interface CapacityAdvice {
+  readonly targetPlayers: number | null;
+  readonly placesToFill: number | null;
+  readonly extraCostMinor: number | null;
+  readonly usesComparableRates: boolean;
+  readonly actions: readonly CapacityAction[];
+  readonly trialCoverage: TrialCoverage | null;
 }
 
 export class LessonResourceDraft {
@@ -222,6 +248,137 @@ export class LessonResourceDraft {
     if (!Number.isSafeInteger(cost))
       throw new Error('This estimated cost is too large. Reduce the rate.');
     return cost;
+  }
+
+  capacityAdvice(participants: readonly AttendanceParticipant[] | null): CapacityAdvice | null {
+    const capacities: ResourceCapacity[] = [
+      this.capacity(ResourceKind.Court),
+      this.capacity(ResourceKind.Coach),
+    ];
+    const actions: CapacityAction[] = [];
+    let extraCostMinor: number | null = 0;
+    let usesComparableRates: boolean = false;
+    for (const capacity of capacities) {
+      if (capacity.shortfall === null) {
+        extraCostMinor = null;
+        continue;
+      }
+      if (capacity.shortfall === 0) continue;
+      const proposals: readonly AssignmentDraft[] = this.assignments.filter(
+        (row: AssignmentDraft): boolean =>
+          row.resource.kind === capacity.kind &&
+          row.status === AssignmentStatus.Proposed &&
+          row.resource.is_active &&
+          row.resource.venue_matches,
+      );
+      const toConfirm: number = Math.min(proposals.length, capacity.shortfall);
+      const toArrange: number = capacity.shortfall - toConfirm;
+      const action: CapacityAction = { kind: capacity.kind, toConfirm, toArrange };
+      actions.push(action);
+      if (toArrange > 0) usesComparableRates = true;
+      if (extraCostMinor !== null) {
+        const cost: number | null = this.shortfallCost(action, proposals);
+        extraCostMinor = cost === null ? null : extraCostMinor + cost;
+      }
+    }
+    if (!actions.length) return null;
+    if (!Number.isSafeInteger(extraCostMinor)) extraCostMinor = null;
+    const targetPlayers: number | null = this.lessonCapacity(capacities, true);
+    const confirmedPlaces: number | null = this.lessonCapacity(capacities, false);
+    return {
+      actions,
+      targetPlayers,
+      placesToFill:
+        targetPlayers === null ? null : targetPlayers - this.saved.lesson.participant_count,
+      extraCostMinor,
+      usesComparableRates: extraCostMinor !== null && usesComparableRates,
+      trialCoverage: this.trialCoverage(participants, confirmedPlaces, extraCostMinor),
+    };
+  }
+
+  private lessonCapacity(
+    capacities: readonly ResourceCapacity[],
+    afterExpansion: boolean,
+  ): number | null {
+    let places: number = Infinity;
+    for (const capacity of capacities) {
+      if (capacity.required === null || capacity.players_per_resource === null) return null;
+      const units: number = afterExpansion
+        ? Math.max(capacity.required, capacity.confirmed)
+        : capacity.confirmed;
+      places = Math.min(places, units * capacity.players_per_resource);
+    }
+    return Number.isSafeInteger(places) ? places : null;
+  }
+
+  private shortfallCost(
+    action: CapacityAction,
+    proposals: readonly AssignmentDraft[],
+  ): number | null {
+    try {
+      const proposedCosts: (number | null)[] = proposals.map(
+        (row: AssignmentDraft): number | null => this.assignmentCost(row),
+      );
+      // If more alternatives were proposed than needed, don't silently choose the cheapest or first.
+      if (proposals.length > action.toConfirm && new Set(proposedCosts).size > 1) return null;
+      let estimate: number = 0;
+      for (const cost of proposedCosts.slice(0, action.toConfirm)) {
+        if (cost === null) return null;
+        estimate += cost;
+      }
+      if (!action.toArrange) return estimate;
+      const comparableCosts: Set<number> = new Set();
+      for (const row of this.assignments) {
+        if (row.resource.kind !== action.kind || row.status !== AssignmentStatus.Confirmed)
+          continue;
+        const cost: number | null = this.assignmentCost(row);
+        if (cost !== null) comparableCosts.add(cost);
+      }
+      if (comparableCosts.size !== 1) return null;
+      const [cost] = comparableCosts;
+      return estimate + action.toArrange * cost;
+    } catch {
+      // A rate being edited can be invalid; capacity guidance is still useful without a quote.
+      return null;
+    }
+  }
+
+  private trialCoverage(
+    participants: readonly AttendanceParticipant[] | null,
+    confirmedPlaces: number | null,
+    extraCostMinor: number | null,
+  ): TrialCoverage | null {
+    if (participants === null || confirmedPlaces === null || extraCostMinor === null) return null;
+    const booked: readonly AttendanceParticipant[] = participants.filter(
+      (row: AttendanceParticipant): boolean => row.effective_included,
+    );
+    if (booked.length !== this.saved.lesson.participant_count) return null;
+    const trials: readonly AttendanceParticipant[] = booked.filter(
+      (row: AttendanceParticipant): boolean => row.kind === ParticipationKind.Trial,
+    );
+    // Only attribute the excess to trials when the other bookings exactly fill confirmed capacity.
+    if (booked.length - trials.length !== confirmedPlaces || trials.length === 0) return null;
+    const feeMinor: number | null = trials[0].fee_amount_minor;
+    if (feeMinor === null || !Number.isSafeInteger(feeMinor) || feeMinor <= 0) return null;
+    const sameFee: boolean = trials.every(
+      (row: AttendanceParticipant): boolean =>
+        row.attendance_status !== AttendanceStatus.Absent &&
+        row.root_participant_id === row.id &&
+        row.operational_added &&
+        row.fee_scope === FeeScope.Student &&
+        row.fee_unit === RateUnit.Lesson &&
+        row.fee_currency === this.saved.lesson.currency &&
+        row.fee_amount_minor === feeMinor,
+    );
+    if (!sameFee) return null;
+    const fee: bigint = BigInt(feeMinor);
+    const gap: bigint = BigInt(extraCostMinor) - fee * BigInt(trials.length);
+    const remaining: bigint = gap > 0n ? gap : 0n;
+    return {
+      feeMinor,
+      remainingCostMinor: Number(remaining),
+      additionalTrials: Number((remaining + fee - 1n) / fee),
+    };
   }
 
   costs(): ResourceCosts {

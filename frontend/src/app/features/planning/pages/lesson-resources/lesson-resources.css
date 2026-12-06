@@ -22,6 +22,20 @@
 .capacity-fields {
   margin-top: 1rem;
 }
+.coach-advice {
+  margin: 0 0 1.5rem;
+  padding: 1rem 1.25rem;
+  border-inline-start: 0.25rem solid var(--green);
+  background: var(--surface);
+}
+.coach-advice p,
+.coach-advice ul {
+  margin: 0.6rem 0 0;
+  line-height: 1.6;
+}
+.coach-advice ul {
+  padding-inline-start: 1.25rem;
+}
 .capacity-grid,
 .cost-grid,
 .suggestion-list {
