@@ -15,6 +15,7 @@ import {
   uniqueCatalogSuffix,
   type CatalogRecord,
 } from './catalog.js';
+import { openMoreDestination } from './navigation.js';
 
 export enum PlanningScenario {
   Lifecycle = 'lifecycle',
@@ -369,7 +370,7 @@ export async function createPlanningFixture(
 }
 
 export async function openPlanningMonth(page: Page, month: string): Promise<void> {
-  await page.getByRole('button', { name: 'Monthly planning', exact: true }).click();
+  await openMoreDestination(page, 'Monthly planning');
   await expect(page.getByRole('heading', { name: 'Monthly planning', exact: true })).toBeVisible();
   const responsePromise: Promise<Response> = page.waitForResponse(
     (response: Response): boolean =>

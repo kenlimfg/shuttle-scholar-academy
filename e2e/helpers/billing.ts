@@ -1,3 +1,4 @@
+import { openMoreDestination } from './navigation.js';
 import {
   expect,
   type APIRequestContext,
@@ -164,7 +165,7 @@ export async function readBillingMonth(
 }
 
 export async function openBillingMonth(page: Page, month: string): Promise<void> {
-  await page.getByRole('button', { name: 'Billing', exact: true }).click();
+  await openMoreDestination(page, 'Billing');
   await expect(page.getByRole('heading', { name: 'Billing', exact: true })).toBeVisible();
   await expect(page.getByLabel('Month', { exact: true })).toBeEnabled();
   const responsePromise: Promise<Response> = page.waitForResponse((response: Response): boolean => {
@@ -245,6 +246,19 @@ export async function prepareBillingMonth(
     expect(selected.status()).toBe(200);
     const selectedPayload: unknown = await selected.json();
     draft = parseMonthlyPlan(selectedPayload);
+  }
+  for (const student of fixture.students) {
+    const reply: APIResponse = await request.put(`/api/v1/monthly-plans/${month}/replies`, {
+      headers,
+      data: {
+        version: draft.version,
+        recurring_slot_id: fixture.slot.id,
+        student_id: student.id,
+        confirmed: true,
+      },
+    });
+    expect(reply.status()).toBe(200);
+    draft = parseMonthlyPlan(await reply.json());
   }
   const confirmed: APIResponse = await request.post(`/api/v1/monthly-plans/${month}/confirm`, {
     headers,

@@ -1,0 +1,61 @@
+<button type="button" class="back" [disabled]="saving() || edits().size > 0" (click)="back.emit()">
+  ← Back to day
+</button>
+<h2>Courts and coaches</h2>
+@if (data(); as record) {
+<p>
+  <strong>{{record.lesson.title}}</strong> · {{record.lesson.participant_count}} expected<br />{{record.lesson.venue_name
+  ?? 'Venue not set'}}
+</p>
+<p>
+  Tick the courts and coaches you have booked for this lesson. This records your arrangements; it
+  does not contact the venue.
+</p>
+@for (capacity of record.capacity; track capacity.kind) {
+<fieldset [disabled]="saving() || stale()">
+  <legend>
+    {{capacity.kind === court ? 'Courts' : 'Coaches'}} · {{capacity.required === null ? 'Capacity
+    not set' : capacity.required + ' needed'}}
+  </legend>
+  @for (choice of choicesFor(capacity.kind); track choice.key) {
+  <label
+    ><input
+      type="checkbox"
+      [checked]="selected(choice)"
+      [disabled]="!choice.eligible && !selected(choice)"
+      (change)="toggle(choice)"
+    />
+    <span
+      >{{choice.name}} @if (!choice.eligible) { <small>Not active at this venue</small> } @for
+      (conflict of choice.conflicts; track conflict.lesson_id) {
+      <small>Also assigned to {{conflict.title}} at this time</small> }
+    </span>
+  </label>
+  } @empty {
+  <p>
+    No {{ capacity.kind === court ? 'courts at this venue' : 'coaches' }} to choose from. Add them
+    in Settings first.
+  </p>
+  }
+</fieldset>
+}
+<div class="actions">
+  <button
+    type="button"
+    class="primary"
+    [disabled]="!edits().size || saving() || stale()"
+    (click)="save()"
+  >
+    {{ saving() ? 'Saving…' : 'Save assignments' }}
+  </button>
+  @if (edits().size) {
+  <button type="button" [disabled]="saving()" (click)="load()">
+    {{ stale() ? 'Discard and reload' : 'Discard changes' }}
+  </button>
+  }
+</div>
+} @else if (!error()) {
+<p role="status">Loading bookings…</p>
+} @if(error()) {
+<p role="alert">{{error()}}</p>
+@if(!data()) { <button type="button" (click)="load()">Retry</button> } }

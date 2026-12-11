@@ -1,0 +1,96 @@
+:host {
+  display: block;
+}
+h3 {
+  margin: 0.65rem 0 0.3rem;
+  font-size: 1.4rem;
+  color: var(--green);
+}
+p {
+  margin: 0.4rem 0 0.75rem;
+  line-height: 1.45;
+}
+.subtle,
+small {
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+}
+.roster-toolbar,
+.feedback,
+.actions,
+.person-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.6rem;
+}
+.roster-toolbar {
+  justify-content: space-between;
+}
+.roster-toolbar p {
+  margin: 0.25rem 0;
+}
+article {
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+article:first-of-type {
+  margin-top: 0.75rem;
+}
+.actions {
+  margin-top: 0.4rem;
+}
+.notice-actions {
+  gap: 0.65rem;
+}
+.notice-actions > button {
+  flex: 1 1 13rem;
+}
+button,
+select {
+  min-height: 44px;
+  border: 1px solid #b7c6b6;
+  border-radius: 0.55rem;
+  padding: 0.45rem 0.75rem;
+  background: white;
+  color: var(--green);
+  font: inherit;
+}
+button {
+  font-weight: 600;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+button.primary,
+button[aria-pressed='true'] {
+  background: var(--green);
+  color: white;
+}
+.text-action,
+.back {
+  background: none;
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 0.2rem;
+}
+.back {
+  padding-left: 0;
+}
+.feedback {
+  padding: 0.45rem 0.7rem;
+  margin-top: 0.65rem;
+  background: #edf4e4;
+}
+label,
+select {
+  display: block;
+  width: 100%;
+  margin: 0.45rem 0;
+}
+[role='alert'] {
+  color: #88371a;
+}

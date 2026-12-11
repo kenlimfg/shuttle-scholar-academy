@@ -1,3 +1,4 @@
+import { AvailableCarryover } from '../../reconciliation/data-access/reconciliation.models';
 import { BillingFrequency, FeeScope, RateUnit } from '../../academy/data-access/catalog.models';
 
 export enum MonthlyPlanStatus {
@@ -18,6 +19,9 @@ export interface PlannedParticipant {
   readonly source_active: boolean;
   readonly included: boolean;
   readonly effective_included: boolean;
+  readonly reply_confirmed: boolean;
+  readonly is_regular_enrolment: boolean;
+  readonly late_selection_editable?: boolean;
 }
 
 export interface PlannedLesson {
@@ -50,6 +54,7 @@ export interface MonthlyPlan {
   readonly created_at: string;
   readonly updated_at: string;
   readonly lessons: readonly PlannedLesson[];
+  readonly carried_lessons: readonly AvailableCarryover[];
 }
 
 export interface StudentSelection {

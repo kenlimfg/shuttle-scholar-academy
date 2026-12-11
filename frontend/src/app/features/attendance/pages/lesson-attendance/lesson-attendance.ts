@@ -109,6 +109,14 @@ export class LessonAttendance {
   protected readonly lessons: WritableSignal<readonly ResourceLesson[]> = signal([]);
   protected readonly selectedLesson: WritableSignal<string> = signal('');
   protected readonly roster: WritableSignal<AttendanceRoster | null> = signal(null);
+  protected readonly unmarkedCount: Signal<number> = computed(
+    (): number =>
+      this.roster()?.participants.filter(
+        (participant: AttendanceParticipant): boolean =>
+          participant.effective_included &&
+          participant.attendance_status === AttendanceStatus.Unmarked,
+      ).length ?? 0,
+  );
   protected readonly students: WritableSignal<readonly StudentRecord[]> = signal([]);
   protected readonly participationTypes: WritableSignal<readonly ParticipationTypeRecord[]> =
     signal([]);

@@ -1,6 +1,5 @@
 @import '../../../academy/ui/catalog.css';
 
-.payment-note,
 .draft-notice {
   padding: 1rem;
   margin: 0 0 1.5rem;
@@ -25,12 +24,23 @@
 .editor-panel {
   margin-bottom: 1.25rem;
 }
-.participant-heading {
+.participant-heading,
+.roster-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
+}
+.roster-heading {
+  margin-bottom: 1rem;
+}
+.roster-heading h2 {
+  margin: 0;
+}
+.roster-heading span {
+  color: var(--green);
+  font-weight: 600;
 }
 .status-badge {
   background: #eef3e8;
@@ -43,13 +53,15 @@
   max-width: 24rem;
   margin-top: 1rem;
 }
-.history {
+.history,
+.booking-details {
   margin-top: 1rem;
   line-height: 1.6;
   font-size: 0.9rem;
   overflow-wrap: anywhere;
 }
-.history summary {
+.history summary,
+.booking-details summary {
   min-height: 2.75rem;
   padding-block: 0.6rem;
   cursor: pointer;

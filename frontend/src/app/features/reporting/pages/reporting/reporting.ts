@@ -13,6 +13,7 @@ import {
   signal,
   WritableSignal,
 } from '@angular/core';
+import { WorkspaceNavigation } from '../../../../workspace-navigation';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, Observable } from 'rxjs';
 
@@ -39,7 +40,9 @@ export class Reporting {
   readonly pendingChangesChange: OutputEmitterRef<boolean> = output<boolean>();
   private readonly api: ReportingApi = inject(ReportingApi);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
-  protected readonly month: WritableSignal<string> = signal(this.currentMonth());
+  protected readonly month: WritableSignal<string> = signal(
+    inject(WorkspaceNavigation).calendarMonth() ?? this.currentMonth(),
+  );
   protected readonly data: WritableSignal<Report | null> = signal(null);
   protected readonly loading: WritableSignal<boolean> = signal(false);
   protected readonly saving: WritableSignal<boolean> = signal(false);

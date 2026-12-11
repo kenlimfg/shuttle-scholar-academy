@@ -44,6 +44,7 @@ function isDecemberCalendarResponse(response: Response): boolean {
 }
 
 async function selectDecember(page: Page): Promise<Response> {
+  await page.locator('.month-options summary').click();
   const monthInput: Locator = page.getByLabel('Month', { exact: true });
   await expect(monthInput).toBeEnabled();
   const responsePromise: Promise<Response> = page.waitForResponse(isDecemberCalendarResponse);
@@ -51,7 +52,6 @@ async function selectDecember(page: Page): Promise<Response> {
     await page.getByRole('button', { name: 'Refresh calendar', exact: true }).click();
   } else {
     await monthInput.fill('2026-12');
-    await monthInput.press('Tab');
   }
   return responsePromise;
 }
@@ -86,22 +86,21 @@ test('serves the production application and displays the API lesson in Singapore
     lessons: expect.arrayContaining([expect.objectContaining({ ...expectedLesson })]),
   });
 
-  await expect(page.getByRole('heading', { name: 'Lesson schedule', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Calendar', exact: true })).toBeVisible();
   await expect(page.getByText('Sample data', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('Month', { exact: true })).toHaveValue('2026-12');
-  await expect(page.getByRole('article')).toHaveCount(0);
+  await expect(page.locator('#schedule-month')).toHaveValue('2026-12');
   await page.locator('button[data-date="2026-12-05"]').click();
   const dayLabel: RegExp = /^Saturday,? 5 December 2026$/;
-  const popup: Locator = page.getByRole('dialog', { name: dayLabel });
+  const popup: Locator = page.getByRole('region', { name: 'Selected day' });
   await expect(popup.getByRole('heading', { name: dayLabel })).toBeVisible();
   expect((await popup.innerText()).match(/Saturday,? 5 December 2026/g)).toHaveLength(1);
   const lesson: Locator = popup.getByRole('article', { name: expectedLesson.title });
   await expect(lesson).toBeVisible();
-  await expect(lesson.getByText(expectedLesson.venue_name, { exact: true })).toBeVisible();
-  await expect(lesson.getByText(`${expectedLesson.participant_count} players`)).toBeVisible();
+  await expect(lesson.getByText(expectedLesson.venue_name, { exact: false })).toBeVisible();
+  await expect(lesson.getByText(`${expectedLesson.participant_count} students`)).toBeVisible();
   await expect(lesson.locator('time').filter({ hasText: /^9:00\s*am$/i })).toBeVisible();
   await expect(lesson.locator('time').filter({ hasText: /^10:00\s*am$/i })).toBeVisible();
-  await expect(lesson.getByText('Singapore Standard Time', { exact: true })).toBeVisible();
+  await expect(page.getByText('Singapore Standard Time', { exact: true })).toBeVisible();
   expect(await page.evaluate((): string => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe(
     'America/Los_Angeles',
   );
@@ -125,6 +124,7 @@ test('recovers from a failed calendar request without changing the selected mont
   await page.route(calendarEndpoint, (route: Route): Promise<void> =>
     route.fulfill({ status: 503, json: { detail: 'Temporarily unavailable' } }),
   );
+  await page.locator('.month-options summary').click();
   await page.getByRole('button', { name: 'Refresh calendar', exact: true }).click();
 
   const errorMessage: Locator = page.getByRole('alert');
@@ -138,7 +138,7 @@ test('recovers from a failed calendar request without changing the selected mont
   await errorMessage.getByRole('button', { name: 'Retry', exact: true }).click();
   expect((await calendarResponsePromise).status()).toBe(200);
 
-  await expect(page.locator('button[data-date="2026-12-05"]')).toContainText(expectedLesson.title);
+  await expect(page.locator('button[data-date="2026-12-05"]')).toContainText('1 lesson');
   await expect(errorMessage).toHaveCount(0);
 });
 
@@ -146,15 +146,17 @@ test('shows an empty calendar month without leaking lessons from other months', 
   page,
 }: Pick<PlaywrightTestArgs, 'page'>): Promise<void> => {
   await page.goto('/');
+  await page.locator('.month-options summary').click();
   await page.getByLabel('Month', { exact: true }).fill('2099-12');
-  await page.getByLabel('Month', { exact: true }).press('Tab');
 
-  await expect(
-    page.getByRole('status').getByRole('heading', { name: 'No lessons scheduled' }),
-  ).toBeVisible();
+  const day: Locator = page.locator('[data-date="2099-12-01"]');
+  await expect(day).toHaveAccessibleName(/0 lessons/);
+  await day.click();
+  await expect(page.getByText('No lessons scheduled', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add lesson', exact: true })).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByLabel('Month', { exact: true })).toHaveValue('2099-12');
+  await expect(page.locator('#schedule-month')).toHaveValue('2099-12');
 });
 
 test('opens the current Singapore month and allows selecting another month', async ({
@@ -166,9 +168,9 @@ test('opens the current Singapore month and allows selecting another month', asy
     year: 'numeric',
     month: '2-digit',
   }).format(new Date());
-  await expect(page.getByLabel('Month', { exact: true })).toHaveValue(currentMonth);
+  await expect(page.locator('#schedule-month')).toHaveValue(currentMonth);
   expect((await selectDecember(page)).status()).toBe(200);
-  await expect(page.locator('button[data-date="2026-12-05"]')).toContainText(expectedLesson.title);
+  await expect(page.locator('button[data-date="2026-12-05"]')).toContainText('1 lesson');
   await page.reload();
-  await expect(page.getByLabel('Month', { exact: true })).toHaveValue(currentMonth);
+  await expect(page.locator('#schedule-month')).toHaveValue(currentMonth);
 });

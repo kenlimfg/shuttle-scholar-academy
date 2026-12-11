@@ -1,3 +1,4 @@
+import { openMoreDestination } from './helpers/navigation.js';
 import {
   expect,
   test,
@@ -296,10 +297,10 @@ test('retries a committed settlement after a lost response without recording ano
   )[0];
   expect(committed).toMatchObject({ received_minor: 26000, balance_minor: 0 });
   expect(committed.receipts).toHaveLength(1);
-  await expect(page.getByRole('button', { name: 'Schedule', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Calendar', exact: true })).toBeDisabled();
   await expect(page.getByLabel('Month', { exact: true })).toBeDisabled();
   await page.reload();
-  await page.getByRole('button', { name: 'Billing', exact: true }).click();
+  await openMoreDestination(page, 'Billing');
   await expect(page.getByLabel('Month', { exact: true })).toHaveValue(month);
   await expect(page.getByLabel('Month', { exact: true })).toBeDisabled();
   const retryPromise: Promise<Response> = page.waitForResponse(
@@ -317,7 +318,7 @@ test('retries a committed settlement after a lost response without recording ano
     committed,
   ]);
   await expect(paidCheckbox(page, committed)).toBeChecked();
-  await expect(page.getByRole('button', { name: 'Schedule', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Calendar', exact: true })).toBeEnabled();
   await expect(page.getByLabel('Month', { exact: true })).toBeEnabled();
   await expectNoHorizontalOverflow(page);
 });

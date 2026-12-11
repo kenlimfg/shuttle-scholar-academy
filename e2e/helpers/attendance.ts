@@ -1,3 +1,4 @@
+import { openMoreDestination } from './navigation.js';
 import {
   expect,
   type APIRequestContext,
@@ -200,7 +201,7 @@ export async function openAttendanceLesson(
   month: string,
   lessonId: string,
 ): Promise<void> {
-  await page.getByRole('button', { name: 'Attendance', exact: true }).click();
+  await openMoreDestination(page, 'Attendance');
   await expect(page.getByLabel('Attendance month', { exact: true })).toBeEnabled();
   const listingPromise: Promise<Response> = page.waitForResponse((response: Response): boolean => {
     const url: URL = new URL(response.url());

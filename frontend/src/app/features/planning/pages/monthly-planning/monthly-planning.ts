@@ -6,6 +6,7 @@ import {
   DestroyRef,
   effect,
   inject,
+  HostListener,
   output,
   OutputEmitterRef,
   Signal,
@@ -64,6 +65,32 @@ interface LessonView {
   readonly hasUnsavedSelections: boolean;
 }
 
+interface MemberDate {
+  readonly view: LessonView;
+  readonly participant: PlannedParticipant;
+}
+
+interface MemberReview {
+  readonly id: string;
+  readonly name: string;
+  readonly dates: MemberDate[];
+  confirmed: boolean;
+  includedCount: number;
+}
+
+interface ClassReview {
+  readonly id: string;
+  readonly name: string;
+  readonly dates: LessonView[];
+  readonly members: Map<string, MemberReview>;
+  confirmedCount: number;
+}
+
+interface ReplyMember {
+  readonly slotId: string;
+  readonly studentId: string;
+}
+
 @Component({
   selector: 'app-monthly-planning',
   imports: [ReactiveFormsModule],
@@ -77,6 +104,7 @@ export class MonthlyPlanning {
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly navigation: WorkspaceNavigation = inject(WorkspaceNavigation);
   private readSubscription: Subscription | null = null;
+  private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
   protected readonly loadStatus: typeof PlanningLoadStatus = PlanningLoadStatus;
   protected readonly planStatus: typeof MonthlyPlanStatus = MonthlyPlanStatus;
   protected readonly selectedMonth: WritableSignal<string> = signal(
@@ -94,6 +122,7 @@ export class MonthlyPlanning {
   protected readonly changes: WritableSignal<ReadonlyMap<string, StudentSelection>> = signal(
     new Map(),
   );
+  protected readonly lateReply: WritableSignal<ReplyMember | null> = signal(null);
   protected readonly hasChanges: Signal<boolean> = computed((): boolean => this.changes().size > 0);
   protected readonly busy: Signal<boolean> = computed(
     (): boolean => this.saving() || this.status() === PlanningLoadStatus.Loading,
@@ -109,6 +138,57 @@ export class MonthlyPlanning {
   );
   protected readonly lessons: Signal<readonly LessonView[]> = computed((): readonly LessonView[] =>
     this.buildLessonViews(),
+  );
+  protected readonly classReviews: Signal<readonly ClassReview[]> = computed(
+    (): readonly ClassReview[] => {
+      const groups: Map<string, ClassReview> = new Map();
+      for (const view of this.lessons()) {
+        const lesson: PlannedLesson = view.lesson;
+        if (!lesson.source_active) continue;
+        let group: ClassReview | undefined = groups.get(lesson.recurring_slot_id);
+        if (!group) {
+          group = {
+            id: lesson.recurring_slot_id,
+            name: lesson.title,
+            dates: [],
+            members: new Map(),
+            confirmedCount: 0,
+          };
+          groups.set(group.id, group);
+        }
+        group.dates.push(view);
+        for (const participant of lesson.participants) {
+          if (!participant.source_active || !participant.is_regular_enrolment) continue;
+          let member: MemberReview | undefined = group.members.get(participant.student_id);
+          if (!member) {
+            member = {
+              id: participant.student_id,
+              name: participant.student_name,
+              dates: [],
+              confirmed: true,
+              includedCount: 0,
+            };
+            group.members.set(member.id, member);
+          }
+          member.dates.push({ view, participant });
+          member.confirmed &&= participant.reply_confirmed;
+          if (!lesson.is_closed && this.selectionIncluded(participant)) member.includedCount++;
+        }
+      }
+      for (const group of groups.values()) {
+        group.confirmedCount = Array.from(group.members.values()).filter(
+          (member: MemberReview): boolean => member.confirmed,
+        ).length;
+      }
+      return Array.from(groups.values());
+    },
+  );
+  protected readonly monthLabel: Signal<string> = computed((): string =>
+    this.validMonth(this.selectedMonth())
+      ? new Intl.DateTimeFormat('en-SG', { month: 'long', timeZone: 'UTC' }).format(
+          new Date(this.selectedMonth() + '-01T12:00:00Z'),
+        )
+      : '',
   );
   protected readonly inactiveCount: Signal<number> = computed(
     (): number =>
@@ -159,7 +239,13 @@ export class MonthlyPlanning {
 
   constructor() {
     effect((): void => this.pendingSelectionsChange.emit(this.hasChanges() || this.saving()));
-    this.loadMonth();
+    this.destroyRef.onDestroy((): void => this.clearAutosave());
+    this.loadMonth(this.navigation.request()?.view === WorkspaceView.MonthlyPlanning);
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  protected protectPending(event: BeforeUnloadEvent): void {
+    if (this.hasChanges() || this.saving()) event.preventDefault();
   }
 
   protected changeMonth(event: Event): void {
@@ -175,19 +261,24 @@ export class MonthlyPlanning {
     this.loadMonth();
   }
 
-  protected loadMonth(): void {
+  protected loadMonth(prepareMissing: boolean = false): void {
+    this.clearAutosave();
     this.readSubscription?.unsubscribe();
     this.error.set(null);
     this.notice.set(null);
     this.stale.set(false);
     this.changes.set(new Map());
-    this.plan.set(null);
+    this.lateReply.set(null);
+    // Keep the current view mounted during a same-month refresh: a stale edit can
+    // be reloaded without closing the coach's class, student or tools disclosure.
+    if (this.plan()?.month !== this.selectedMonth()) this.plan.set(null);
     if (!this.validMonth(this.selectedMonth())) {
       this.status.set(PlanningLoadStatus.Error);
       this.error.set('Choose a valid month.');
       return;
     }
     this.navigation.planningMonth.set(this.selectedMonth());
+    this.navigation.calendarMonth.set(this.selectedMonth());
     this.status.set(PlanningLoadStatus.Loading);
     this.readSubscription = this.api
       .get(this.selectedMonth())
@@ -196,7 +287,9 @@ export class MonthlyPlanning {
         next: (plan: MonthlyPlan): void => this.acceptPlan(plan),
         error: (error: unknown): void => {
           if (error instanceof HttpErrorResponse && error.status === 404) {
+            this.plan.set(null);
             this.status.set(PlanningLoadStatus.Unprepared);
+            if (prepareMissing) this.prepare();
           } else {
             this.status.set(PlanningLoadStatus.Error);
             this.error.set(this.errorMessage(error, 'Unable to load this month. Try again.'));
@@ -209,7 +302,7 @@ export class MonthlyPlanning {
     if (this.busy() || this.status() !== PlanningLoadStatus.Unprepared) return;
     this.mutate(
       this.api.generate(this.selectedMonth(), null),
-      'Draft prepared. Next: review Lesson dates below, save any student selection changes, then arrange courts and coaches before confirming the month.',
+      'Draft prepared. Usual dates are selected; student replies are still outstanding.',
     );
   }
 
@@ -218,7 +311,7 @@ export class MonthlyPlanning {
     if (!plan || this.hasChanges()) return;
     this.mutate(
       this.api.generate(plan.month, plan.version),
-      'Draft rebuilt from current defaults. Saved exclusions have been kept. Next: review Lesson dates below, save any selection changes, then arrange courts and coaches before confirming the month.',
+      'Draft rebuilt. Saved exclusions have been kept.',
     );
   }
 
@@ -232,6 +325,12 @@ export class MonthlyPlanning {
     event: Event,
   ): void {
     if (!this.canEdit() || !lesson.source_active || !participant.source_active) return;
+    this.stageDate(lesson, participant, event);
+    this.clearAutosave();
+    if (this.hasChanges()) this.autosaveTimer = setTimeout((): void => this.saveSelections(), 350);
+  }
+
+  private stageDate(lesson: PlannedLesson, participant: PlannedParticipant, event: Event): void {
     const included: boolean = (event.target as HTMLInputElement).checked;
     const changes: Map<string, StudentSelection> = new Map(this.changes());
     if (included === participant.included) changes.delete(participant.id);
@@ -245,18 +344,91 @@ export class MonthlyPlanning {
     this.notice.set(null);
   }
 
+  protected isEditingReply(group: ClassReview, member: MemberReview): boolean {
+    const reply: ReplyMember | null = this.lateReply();
+    return reply?.slotId === group.id && reply.studentId === member.id;
+  }
+
+  protected canRecordReply(group: ClassReview, member: MemberReview): boolean {
+    return (
+      !this.busy() && !this.stale() && (!this.hasChanges() || this.isEditingReply(group, member))
+    );
+  }
+
+  protected canChangeMemberDate(
+    group: ClassReview,
+    member: MemberReview,
+    date: MemberDate,
+  ): boolean {
+    if (date.view.lesson.is_closed) return false;
+    return (
+      this.canEdit() ||
+      (date.participant.late_selection_editable === true && this.canRecordReply(group, member))
+    );
+  }
+
+  protected changeMemberDate(
+    group: ClassReview,
+    member: MemberReview,
+    date: MemberDate,
+    event: Event,
+  ): void {
+    if (!this.canChangeMemberDate(group, member, date)) return;
+    if (this.canEdit()) {
+      this.changeSelection(date.view.lesson, date.participant, event);
+      return;
+    }
+    this.stageDate(date.view.lesson, date.participant, event);
+    this.lateReply.set(this.hasChanges() ? { slotId: group.id, studentId: member.id } : null);
+  }
+
+  private clearAutosave(): void {
+    if (this.autosaveTimer !== null) clearTimeout(this.autosaveTimer);
+    this.autosaveTimer = null;
+  }
+
   protected discardSelections(): void {
     if (this.busy()) return;
+    this.clearAutosave();
     this.changes.set(new Map());
+    this.lateReply.set(null);
   }
 
   protected saveSelections(): void {
+    this.clearAutosave();
     const plan: MonthlyPlan | null = this.editablePlan();
     if (!plan || !this.hasChanges()) return;
     const selections: readonly StudentSelection[] = Array.from(this.changes().values());
+    this.mutate(this.api.saveSelections(plan.month, plan.version, selections), 'Draft saved.');
+  }
+
+  protected recordReply(
+    group: ClassReview,
+    member: MemberReview,
+    confirmed: boolean,
+    includeAll?: boolean,
+  ): void {
+    const plan: MonthlyPlan | null = this.plan();
+    if (!plan || !this.canRecordReply(group, member)) return;
+    const expected: readonly string[] | undefined = this.isEditingReply(group, member)
+      ? member.dates
+          .filter(
+            (date: MemberDate): boolean =>
+              !date.view.lesson.is_closed && this.selectionIncluded(date.participant),
+          )
+          .map((date: MemberDate): string => date.view.lesson.id)
+      : undefined;
     this.mutate(
-      this.api.saveSelections(plan.month, plan.version, selections),
-      'Student date selections saved. Next: arrange courts and coaches in Lesson resources, then return here to confirm the month.',
+      this.api.recordReply(
+        plan.month,
+        plan.version,
+        group.id,
+        member.id,
+        confirmed,
+        includeAll,
+        expected,
+      ),
+      confirmed ? `Dates confirmed for ${member.name}.` : `Awaiting reply from ${member.name}.`,
     );
   }
 
@@ -295,7 +467,7 @@ export class MonthlyPlanning {
     if (!plan || this.hasChanges()) return;
     this.mutate(
       this.api.confirm(plan.month, plan.version),
-      'Month confirmed. These snapshots are now frozen; no charges were created.',
+      'Month confirmed. Lessons are on the calendar; no charges were created.',
     );
   }
 
@@ -323,7 +495,7 @@ export class MonthlyPlanning {
         return participant.included
           ? 'Currently booked'
           : 'Added after confirmation; planned exclusion retained';
-      return participant.included ? 'Moved out; planned selection retained' : 'Excluded';
+      return participant.included ? 'No longer booked; planned selection retained' : 'Excluded';
     }
     return this.selectionIncluded(participant) ? 'Included' : 'Excluded';
   }
@@ -363,6 +535,7 @@ export class MonthlyPlanning {
   private acceptPlan(plan: MonthlyPlan): void {
     this.plan.set(plan);
     this.changes.set(new Map());
+    this.lateReply.set(null);
     this.stale.set(false);
     this.status.set(PlanningLoadStatus.Ready);
   }

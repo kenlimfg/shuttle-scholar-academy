@@ -22,9 +22,18 @@ import { UserRole } from '../../../accounts/data-access/auth.models';
 import { AuthService } from '../../../accounts/data-access/auth.service';
 import { AttendanceRoster } from '../../../attendance/data-access/attendance.models';
 import { LessonParticipantAddition } from '../../../attendance/ui/lesson-participant-addition';
+import { CalendarRoster } from '../../../attendance/ui/calendar-roster';
+import { MonthlyPlanStatus } from '../../../planning/data-access/monthly-plan.models';
+import { DatedLessonEditor } from './dated-lesson-editor';
+import { CalendarAssignments } from '../../ui/calendar-assignments';
 import { CurrencyFigures, LessonFigures } from '../../../reporting/data-access/reporting.models';
 import { CalendarDay, CalendarLesson, CalendarResponse } from '../../data-access/calendar.models';
 import { LessonApi } from '../../data-access/lesson-api';
+
+enum CalendarEditor {
+  Student = 'student',
+  Lesson = 'lesson',
+}
 
 enum ScheduleStatus {
   Loading = 'loading',
@@ -54,6 +63,7 @@ interface LessonViewModel extends CalendarLesson {
   readonly endTimeLabel: string;
   readonly timeZoneLabel: string;
   readonly participantLabel: string;
+  readonly shortageLabel: string;
 }
 
 interface CalendarDayViewModel {
@@ -62,20 +72,24 @@ interface CalendarDayViewModel {
   readonly dateLabel: string;
   readonly summary: CalendarDay | null;
   readonly lessons: readonly LessonViewModel[];
+  readonly hasShortage: boolean;
+  readonly currentWeek: boolean;
 }
 
 interface ScheduleViewModel {
   readonly monthLabel: string;
   readonly timeZoneLabel: string;
-  readonly lessonCount: number;
   readonly leadingDays: readonly number[];
   readonly days: readonly CalendarDayViewModel[];
-  readonly lessons: readonly LessonViewModel[];
+  readonly bookableLessons: readonly LessonViewModel[];
+  readonly today: string;
+  readonly planningLabel: string;
+  readonly hasShortages: boolean;
 }
 
 @Component({
   selector: 'app-lesson-schedule',
-  imports: [LessonParticipantAddition],
+  imports: [LessonParticipantAddition, CalendarRoster, CalendarAssignments, DatedLessonEditor],
   templateUrl: './lesson-schedule.html',
   styleUrl: './lesson-schedule.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -106,9 +120,16 @@ export class LessonSchedule {
     'Sun',
   ];
   protected readonly month: WritableSignal<string> = signal(this.navigation.calendarMonth() ?? '');
-  protected readonly selectedDate: WritableSignal<string | null> = signal(null);
-  protected readonly dialogOpen: WritableSignal<boolean> = signal(false);
-  protected readonly addingStudent: WritableSignal<boolean> = signal(false);
+  protected readonly selectedDate: WritableSignal<string | null> = signal(
+    this.navigation.calendarDay(),
+  );
+  protected readonly dayOpen: WritableSignal<boolean> = this.navigation.calendarDayOpen;
+  protected readonly rosterLessonId: WritableSignal<string> = signal('');
+  protected readonly assignmentLessonId: WritableSignal<string> = signal('');
+  protected readonly panelBusy: WritableSignal<boolean> = signal(false);
+  protected readonly dayNotice: WritableSignal<string> = signal('');
+  protected readonly editorKind: typeof CalendarEditor = CalendarEditor;
+  protected readonly editor: WritableSignal<CalendarEditor | null> = signal(null);
   protected readonly additionLessonId: WritableSignal<string> = signal('');
   protected readonly pendingAddition: WritableSignal<boolean> = signal(false);
   protected readonly savingAddition: WritableSignal<boolean> = signal(false);
@@ -132,7 +153,7 @@ export class LessonSchedule {
   );
   protected readonly additionLesson: Signal<LessonViewModel | null> = computed(
     (): LessonViewModel | null =>
-      this.schedule()?.lessons.find(
+      this.schedule()?.bookableLessons.find(
         (lesson: LessonViewModel): boolean => lesson.id === this.additionLessonId(),
       ) ?? null,
   );
@@ -149,10 +170,12 @@ export class LessonSchedule {
     });
     effect((): void => {
       const dialog: HTMLDialogElement | undefined = this.dialogElement()?.nativeElement;
-      if (this.dialogOpen() && dialog && !dialog.open) dialog.showModal();
+      if (this.editor() && dialog && !dialog.open) dialog.showModal();
     });
     effect((): void =>
-      this.pendingChangesChange.emit(this.pendingAddition() || this.savingAddition()),
+      this.pendingChangesChange.emit(
+        this.pendingAddition() || this.savingAddition() || this.panelBusy(),
+      ),
     );
     this.loadLessons();
   }
@@ -166,9 +189,7 @@ export class LessonSchedule {
       input.value = this.month();
       return;
     }
-    this.month.set(input.value);
-    this.selectedDate.set(null);
-    this.loadLessons();
+    this.openMonth(input.value);
   }
 
   protected moveMonth(offset: number): void {
@@ -177,15 +198,25 @@ export class LessonSchedule {
     date.setUTCMonth(date.getUTCMonth() + offset);
     const year: number = date.getUTCFullYear();
     if (year < 1 || year > 9999) return;
-    this.month.set(
+    this.openMonth(
       `${year.toString().padStart(4, '0')}-${(date.getUTCMonth() + 1).toString().padStart(2, '0')}`,
     );
+  }
+
+  protected openMonth(month: string): void {
+    if (this.panelBusy()) return;
+    this.month.set(month);
     this.selectedDate.set(null);
+    this.navigation.calendarDay.set(null);
+    this.dayOpen.set(false);
+    this.rosterLessonId.set('');
+    this.assignmentLessonId.set('');
     this.loadLessons();
   }
 
   protected loadLessons(): void {
     this.calendarRefreshSubscription?.unsubscribe();
+    this.dayNotice.set('');
     this.refreshError.set(null);
     this.state.set({ status: ScheduleStatus.Loading });
     this.lessonApi
@@ -195,6 +226,13 @@ export class LessonSchedule {
         next: (response: CalendarResponse): void => {
           this.month.set(response.month);
           this.navigation.calendarMonth.set(response.month);
+          if (this.selectedDate()?.slice(0, 7) !== response.month) {
+            this.navigation.calendarDay.set(null);
+            this.dayOpen.set(false);
+            this.selectedDate.set(
+              response.today?.startsWith(response.month) ? response.today : response.month + '-01',
+            );
+          }
           this.state.set({ status: ScheduleStatus.Ready, response });
         },
         error: (): void => this.state.set({ status: ScheduleStatus.Error }),
@@ -202,26 +240,102 @@ export class LessonSchedule {
   }
 
   protected selectDay(date: string): void {
-    if (this.pendingAddition() || this.savingAddition()) return;
+    if (this.pendingAddition() || this.savingAddition() || this.panelBusy()) return;
     this.selectedDate.set(date);
-    this.additionLessonId.set('');
-    this.addingStudent.set(false);
-    this.openDialog();
+    this.dayNotice.set('');
+    this.navigation.calendarDay.set(date);
+    this.dayOpen.set(true);
+    this.rosterLessonId.set('');
+    this.assignmentLessonId.set('');
+    this.focusAfterRender('day-title');
+  }
+
+  protected backToCalendar(): void {
+    this.dayOpen.set(false);
+    this.focusAfterRender('day-' + this.selectedDate());
+  }
+
+  protected openRoster(lesson: LessonViewModel): void {
+    if (!this.owner() || !lesson.workflow_month || this.panelBusy()) return;
+    this.rosterLessonId.set(lesson.id);
+    this.dayOpen.set(true);
+    this.navigation.calendarDay.set(lesson.local_date);
+    this.focusAfterRender('calendar-detail');
+  }
+
+  protected openAssignments(lesson: LessonViewModel): void {
+    if (!this.owner() || !lesson.workflow_month || this.panelBusy()) return;
+    this.dayOpen.set(true);
+    this.navigation.calendarDay.set(lesson.local_date);
+    this.assignmentLessonId.set(lesson.id);
+    this.focusAfterRender('calendar-detail');
+  }
+
+  protected backFromAssignments(saved: boolean): void {
+    const id: string = this.assignmentLessonId();
+    this.panelBusy.set(false);
+    this.assignmentLessonId.set('');
+    if (saved) {
+      this.dayNotice.set('Court and coach assignments saved.');
+      this.refreshFigures();
+    }
+    this.focusAfterRender('open-lesson-' + id);
+  }
+
+  protected openRosterAddition(id: string): void {
+    const lesson: LessonViewModel | undefined = this.selectedDay()?.lessons.find(
+      (item) => item.id === id,
+    );
+    if (lesson) this.openAddition(lesson);
+  }
+
+  protected backFromRoster(): void {
+    if (this.panelBusy()) return;
+    const id: string = this.rosterLessonId();
+    this.rosterLessonId.set('');
+    this.focusAfterRender('open-lesson-' + id);
+  }
+
+  protected openDatedLesson(): void {
+    if (!this.owner() || !this.selectedDate()) return;
+    this.openDialog(CalendarEditor.Lesson);
+  }
+
+  protected datedLessonCreated(date: string): void {
+    this.pendingAddition.set(false);
+    this.savingAddition.set(false);
+    this.finishClose();
+    this.selectedDate.set(date);
+    this.navigation.calendarDay.set(date);
+    this.dayOpen.set(true);
+    this.month.set(date.slice(0, 7));
+    this.loadLessons();
+    this.dayNotice.set('Lesson added.');
+  }
+
+  private focusAfterRender(id: string): void {
+    requestAnimationFrame((): void => document.getElementById(id)?.focus());
   }
 
   protected openWorkspace(view: WorkspaceView, lesson: LessonViewModel): void {
     if (!this.owner() || this.pendingAddition() || this.savingAddition() || !lesson.workflow_month)
       return;
+    this.navigation.calendarDay.set(lesson.local_date);
+    this.dayOpen.set(true);
     this.navigation.navigate(view, { month: lesson.workflow_month, lessonId: lesson.id });
+  }
+
+  protected planThisMonth(): void {
+    this.navigation.planningMonth.set(this.month());
+    this.navigation.navigate(WorkspaceView.MonthlyPlanning);
   }
 
   protected openAddition(lesson?: LessonViewModel): void {
     if (!this.owner() || this.pendingAddition() || this.savingAddition()) return;
     if (lesson && !lesson.workflow_month) return;
-    this.addingStudent.set(true);
-    this.selectedDate.set(lesson?.local_date ?? null);
+    if (lesson) this.selectedDate.set(lesson.local_date);
     this.additionLessonId.set(lesson?.id ?? '');
-    this.openDialog();
+    this.openDialog(CalendarEditor.Student);
   }
 
   protected chooseAdditionLesson(event: Event): void {
@@ -305,23 +419,26 @@ export class LessonSchedule {
       });
   }
 
-  private openDialog(): void {
-    if (!this.dialogOpen())
+  private openDialog(kind: CalendarEditor): void {
+    if (!this.editor())
       this.dialogOpener =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.closeRequested.set(false);
-    this.dialogOpen.set(true);
+    this.editor.set(kind);
   }
 
   private finishClose(): void {
     this.discardOpener = null;
     this.dialogElement()?.nativeElement.close();
-    this.dialogOpen.set(false);
+    this.editor.set(null);
     this.closeRequested.set(false);
     this.additionLessonId.set('');
-    this.addingStudent.set(false);
-    this.selectedDate.set(null);
     this.dialogOpener?.focus();
+    if (this.rosterLessonId()) {
+      requestAnimationFrame((): void =>
+        document.querySelector<HTMLElement>('app-calendar-roster button')?.focus(),
+      );
+    }
     this.dialogOpener = null;
   }
 
@@ -373,14 +490,31 @@ export class LessonSchedule {
       startTimeLabel: formatter.format(start),
       endTimeLabel: formatter.format(new Date(lesson.ends_at)),
       timeZoneLabel: this.timeZoneLabel(lesson.time_zone, start),
-      participantLabel: `${lesson.participant_count} ${lesson.participant_count === 1 ? 'player' : 'players'}`,
+      participantLabel: `${lesson.participant_count} ${lesson.participant_count === 1 ? 'student' : 'students'}`,
+      shortageLabel: this.shortageLabel(lesson),
     };
+  }
+
+  private shortageLabel(lesson: CalendarLesson): string {
+    if (!lesson.workflow_month) return '';
+    const missing: string[] = [];
+    if (lesson.courts_short)
+      missing.push(`${lesson.courts_short} more ${lesson.courts_short === 1 ? 'court' : 'courts'}`);
+    if (lesson.coaches_short)
+      missing.push(
+        `${lesson.coaches_short} more ${lesson.coaches_short === 1 ? 'coach' : 'coaches'}`,
+      );
+    return missing.length ? 'Needs ' + missing.join(' and ') : '';
   }
 
   private buildScheduleViewModel(): ScheduleViewModel | null {
     const state: ScheduleState = this.state();
     if (state.status !== ScheduleStatus.Ready) return null;
     const response: CalendarResponse = state.response;
+    const monday: Date = new Date(response.today + 'T12:00:00Z');
+    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    const sunday: Date = new Date(monday);
+    sunday.setUTCDate(sunday.getUTCDate() + 6);
     const start: Date = new Date(`${response.month}-01T12:00:00Z`);
     const end: Date = new Date(start);
     end.setUTCMonth(end.getUTCMonth() + 1, 0);
@@ -391,29 +525,47 @@ export class LessonSchedule {
       { length: end.getUTCDate() },
       (_value: unknown, index: number): CalendarDayViewModel => {
         const date: string = `${response.month}-${(index + 1).toString().padStart(2, '0')}`;
+        const dateLessons: readonly LessonViewModel[] = lessons.filter(
+          (lesson: LessonViewModel): boolean => lesson.local_date === date,
+        );
+        const noon: Date = new Date(date + 'T12:00:00Z');
         return {
           date,
           dayNumber: index + 1,
           dateLabel: this.dateLabel(date),
           summary: response.days.find((day: CalendarDay): boolean => day.date === date) ?? null,
-          lessons: lessons.filter((lesson: LessonViewModel): boolean => lesson.local_date === date),
+          lessons: dateLessons,
+          currentWeek: noon >= monday && noon <= sunday,
+          hasShortage:
+            this.owner() &&
+            dateLessons.some((lesson: LessonViewModel): boolean => !!lesson.shortageLabel),
         };
       },
     );
     return {
+      today: response.today,
+      planningLabel:
+        response.plan_status === MonthlyPlanStatus.Draft
+          ? 'Continue planning'
+          : response.plan_status === MonthlyPlanStatus.Confirmed
+            ? 'View plan'
+            : 'Plan ' +
+              new Intl.DateTimeFormat('en-SG', { month: 'long', timeZone: 'UTC' }).format(start),
+      hasShortages: days.some((day: CalendarDayViewModel): boolean => day.hasShortage),
       monthLabel: new Intl.DateTimeFormat('en-SG', {
         month: 'long',
         year: 'numeric',
         timeZone: 'UTC',
       }).format(start),
       timeZoneLabel: this.timeZoneLabel(response.business_timezone, start),
-      lessonCount: response.lesson_count,
       leadingDays: Array.from(
         { length: (start.getUTCDay() + 6) % 7 },
         (_value: unknown, index: number): number => index,
       ),
       days,
-      lessons,
+      bookableLessons: lessons.filter(
+        (lesson: LessonViewModel): boolean => lesson.workflow_month !== null,
+      ),
     };
   }
 }

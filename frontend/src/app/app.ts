@@ -1,10 +1,13 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   effect,
+  HostListener,
   inject,
   signal,
+  Signal,
   untracked,
   WritableSignal,
 } from '@angular/core';
@@ -27,6 +30,17 @@ import { Reconciliation } from './features/reconciliation/pages/reconciliation/r
 import { Reporting } from './features/reporting/pages/reporting/reporting';
 import type { LessonSchedule } from './features/scheduling/pages/lesson-schedule/lesson-schedule';
 import { WorkspaceNavigation, WorkspaceRequest, WorkspaceView } from './workspace-navigation';
+
+interface NavigationItem {
+  readonly view: WorkspaceView;
+  readonly label: string;
+  readonly description?: string;
+}
+
+interface NavigationGroup {
+  readonly label: string;
+  readonly items: readonly NavigationItem[];
+}
 
 @Component({
   selector: 'app-root',
@@ -55,7 +69,52 @@ export class App {
   protected readonly dataMode: typeof DataMode = DataMode;
   protected readonly userRole: typeof UserRole = UserRole;
   protected readonly workspaceView: typeof WorkspaceView = WorkspaceView;
+  protected readonly everydayItems: readonly NavigationItem[] = [
+    { view: WorkspaceView.Schedule, label: 'Calendar' },
+    { view: WorkspaceView.RegularClasses, label: 'Regular classes' },
+    { view: WorkspaceView.Resources, label: 'Settings' },
+  ];
+  protected readonly moreGroups: readonly NavigationGroup[] = [
+    {
+      label: 'Lessons',
+      items: [
+        { view: WorkspaceView.MonthlyPlanning, label: 'Monthly planning' },
+        { view: WorkspaceView.Attendance, label: 'Attendance' },
+        { view: WorkspaceView.Reconciliation, label: 'Missed lessons' },
+      ],
+    },
+    {
+      label: 'Academy',
+      items: [
+        { view: WorkspaceView.Billing, label: 'Billing' },
+        {
+          view: WorkspaceView.Reporting,
+          label: 'Figures',
+          description: 'Income, costs and profit',
+        },
+        { view: WorkspaceView.Accounts, label: 'Manage accounts' },
+      ],
+    },
+  ];
   protected readonly activeView: WritableSignal<WorkspaceView> = signal(WorkspaceView.Schedule);
+  protected readonly activeSection: Signal<WorkspaceView> = computed((): WorkspaceView => {
+    const view: WorkspaceView = this.activeView();
+    if (view === WorkspaceView.Students) return WorkspaceView.Resources;
+    if (view === WorkspaceView.LessonResources) return WorkspaceView.MonthlyPlanning;
+    return view;
+  });
+  protected readonly inMoreSection: Signal<boolean> = computed(
+    (): boolean =>
+      !this.everydayItems.some(
+        (item: NavigationItem): boolean => item.view === this.activeSection(),
+      ),
+  );
+  protected readonly activeTab: Signal<WorkspaceView> = computed((): WorkspaceView => {
+    const section: WorkspaceView = this.activeSection();
+    if (section === WorkspaceView.Accounts) return WorkspaceView.Resources;
+    return this.inMoreSection() ? WorkspaceView.Schedule : section;
+  });
+  protected readonly moreOpen: WritableSignal<boolean> = signal(false);
   protected readonly signingOut: WritableSignal<boolean> = signal(false);
   protected readonly signOutError: WritableSignal<string | null> = signal(null);
   protected readonly pendingWorkspaceChanges: WritableSignal<boolean> = signal(false);
@@ -64,6 +123,7 @@ export class App {
     effect((): void => {
       if (this.auth.state().status !== AuthStatus.SignedIn) {
         this.activeView.set(WorkspaceView.Schedule);
+        this.moreOpen.set(false);
         this.signOutError.set(null);
         this.pendingWorkspaceChanges.set(false);
         this.navigation.reset();
@@ -78,23 +138,26 @@ export class App {
           return;
         }
         this.activeView.set(request.view);
+        this.moreOpen.set(false);
       });
     });
     this.auth.restoreSession();
   }
 
-  protected toggleAccounts(): void {
-    this.navigateTo(
-      this.activeView() === WorkspaceView.Accounts
-        ? WorkspaceView.Schedule
-        : WorkspaceView.Accounts,
-    );
+  protected toggleMore(): void {
+    if (!this.pendingWorkspaceChanges()) this.moreOpen.update((open: boolean): boolean => !open);
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  protected protectPendingChanges(event: BeforeUnloadEvent): void {
+    if (this.pendingWorkspaceChanges()) event.preventDefault();
   }
 
   protected navigateTo(view: WorkspaceView): void {
     if (this.pendingWorkspaceChanges()) return;
     this.navigation.clearRequest();
     this.activeView.set(view);
+    this.moreOpen.set(false);
   }
 
   protected onScheduleActivated(schedule: LessonSchedule): void {

@@ -1,5 +1,97 @@
 @import '../../../academy/ui/catalog.css';
 
+.reply-list {
+  display: grid;
+  gap: 0.8rem;
+  margin: 1.2rem 0;
+}
+.reply-class,
+.carryovers {
+  border: 1px solid var(--border);
+  border-radius: 0.8rem;
+  background: var(--surface);
+  padding: 0 1rem;
+}
+.carryovers {
+  padding: 1rem;
+  margin-block: 1rem;
+}
+.reply-class summary,
+.plan-tools > summary {
+  cursor: pointer;
+  padding-block: 0.8rem;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.group-reply-count {
+  margin-inline-start: 0.65rem;
+}
+.group-reply-count,
+.reply-date-count {
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+}
+.reply-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+  width: calc(100% - 1.5rem);
+  vertical-align: middle;
+}
+.reply-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-inline-start: auto;
+  padding: 0.22rem 0.6rem;
+  border-radius: 2rem;
+  color: #684b20;
+  background: #fff3d6;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.reply-status.confirmed {
+  color: #22513a;
+  background: #e5f1e6;
+}
+.return-to-awaiting {
+  color: #684b20;
+  border-color: #977339;
+  background: #fff9ed;
+}
+.reply-student {
+  border-top: 1px solid var(--border);
+  padding-inline: 0.35rem;
+}
+.reply-body {
+  padding: 0.2rem 0 1rem;
+}
+.date-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.date-choices .checkbox-label {
+  border: 1px solid var(--border);
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.5rem;
+}
+.arrange-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 0.75rem;
+}
+.plan-tools > summary {
+  font-weight: 600;
+}
+.plan-tools > button {
+  margin: 0.4rem 0 1rem;
+}
+
 .month-field {
   min-width: 12rem;
 }
@@ -28,32 +120,6 @@
   color: var(--green);
   background: #eef3e8;
   font-size: 0.875rem;
-  font-weight: 650;
-}
-.planning-help {
-  margin: 1rem 0;
-}
-.workflow-guide {
-  margin-top: 1.25rem;
-  padding: 1.25rem;
-  border: 1px solid #c8d8ae;
-  border-radius: 0.8rem;
-  background: #f2f6e9;
-}
-.workflow-guide h2 {
-  margin-bottom: 0.75rem;
-}
-.workflow-guide ol {
-  padding-left: 1.35rem;
-  line-height: 1.65;
-}
-.workflow-guide li + li {
-  margin-top: 0.65rem;
-}
-.review-dates-link {
-  display: inline-block;
-  margin-top: 0.85rem;
-  color: var(--green);
   font-weight: 650;
 }
 .closure-panel {

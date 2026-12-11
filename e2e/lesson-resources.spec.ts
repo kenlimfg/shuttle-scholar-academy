@@ -22,6 +22,7 @@ import {
   type ResourceDetail,
   type ResourceFixture,
 } from './helpers/lesson-resources.js';
+import { ownerNavigationLabels } from './helpers/navigation.js';
 import {
   PlanAction,
   PlanningScenario,
@@ -79,14 +80,9 @@ async function expectCapacity(
 
 async function expectResourceNavigation(page: Page, disabled: boolean): Promise<void> {
   const labels: readonly string[] = [
-    'Schedule',
-    'Resources',
-    'Regular classes',
-    'Monthly planning',
+    ...ownerNavigationLabels,
+    'Dates & students',
     'Lesson resources',
-    'Attendance',
-    'Manage accounts',
-    'Sign out',
   ];
   const controls: Locator[] = labels.map((label: string): Locator =>
     page.getByRole('button', { name: label, exact: true }),
@@ -148,6 +144,7 @@ test('the seventh student needs another court and coach, with proposals, costs, 
 
   await enrollSeventhStudent(page.request, fixture);
   await openPlanningMonth(page, month);
+  await page.getByText('Lesson details and planning tools', { exact: true }).click();
   const rebuilt: MonthlyPlan = await performPlanAction(
     page,
     month,

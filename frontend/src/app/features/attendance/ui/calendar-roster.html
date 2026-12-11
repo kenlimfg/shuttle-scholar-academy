@@ -1,0 +1,157 @@
+@if (roster(); as roster) { @if (selected(); as student) {
+<button class="back" type="button" [disabled]="busy()" (click)="clearOptions()">
+  ← Back to students
+</button>
+<h3>{{ student.student_name }} can't attend</h3>
+<p>{{ roster.lesson.title }} · {{ dateText(roster.lesson) }}</p>
+@if (options(); as options) {
+<p>{{ options.payment_note }}</p>
+@if (options.reply_month; as month) {
+<button class="primary" type="button" (click)="reviewDates(month)">
+  Review dates in month plan
+</button>
+} @else { @if (showMoves()) { @if (options.lessons.length) {
+<label for="weekly-replacement">Replacement lesson</label>
+<select
+  id="weekly-replacement"
+  #replacement
+  [disabled]="busy()"
+  (change)="targetId.set(replacement.value)"
+>
+  <option value="">Choose a lesson</option>
+  @for (target of options.lessons; track target.lesson.id) {
+  <option [value]="target.lesson.id">
+    {{ dateText(target.lesson) }} · {{ timeText(target.lesson) }} · {{ target.lesson.title }} @if
+    (target.lesson.venue_name) { · {{ target.lesson.venue_name }} } · {{
+    target.lesson.participant_count }} booked
+  </option>
+  }
+</select>
+} @else {
+<p>No other lessons without a booking conflict were found for this student this week.</p>
+} }
+<div class="actions notice-actions">
+  @if (showMoves()) { @if (options.lessons.length) {
+  <button
+    class="primary"
+    type="button"
+    [disabled]="busy() || error() || !targetId()"
+    (click)="move(targetId())"
+  >
+    Move student
+  </button>
+  } } @else {
+  <button
+    class="primary"
+    type="button"
+    [disabled]="busy() || error()"
+    (click)="showMoves.set(true)"
+  >
+    Find a lesson this week
+  </button>
+  }
+  <button type="button" [disabled]="busy() || error()" (click)="recordNotice()">
+    {{ options.can_carry_over ? 'Carry over to next month' : 'Mark as not coming' }}
+  </button>
+</div>
+} } @else if (!error()) {
+<p role="status">Checking bookings…</p>
+} } @else {
+<button class="back" type="button" [disabled]="busy()" (click)="back.emit()">
+  ← Back to {{ dateText(roster.lesson) }}
+</button>
+<h3>{{ roster.lesson.title }}</h3>
+<p class="subtle">
+  {{ dateText(roster.lesson) }} · {{ timeText(roster.lesson) }} · {{ roster.lesson.venue_name ??
+  'Venue not set' }}
+</p>
+<div class="roster-toolbar">
+  <div>
+    <strong>Students</strong>
+    <p class="subtle">
+      {{ roster.lesson.participant_count }} expected@if (roster.lesson.participant_count) { · {{
+      unmarked().length ? unmarked().length + ' left to mark' : 'Attendance complete' }} }
+    </p>
+  </div>
+  <button
+    type="button"
+    [disabled]="!unmarked().length || busy() || error()"
+    (click)="mark(unmarked(), status.Present)"
+  >
+    All Present
+  </button>
+</div>
+@if (message()) {
+<div class="feedback">
+  <span role="status">{{ message() }}</span> @if (undo()) {
+  <button type="button" class="text-action" [disabled]="busy()" (click)="undoMarks()">Undo</button>
+  }
+</div>
+} @for (student of visible(); track student.id) {
+<article [attr.aria-label]="student.student_name">
+  <div class="person-title">
+    <strong>{{ student.student_name }}</strong> @if (student.kind !== 'regular') {<small
+      >{{ student.participation_type_name }}</small
+    >}
+  </div>
+  @if (student.effective_included) {
+  <div class="actions">
+    <button
+      type="button"
+      [disabled]="busy() || error()"
+      [attr.aria-pressed]="student.attendance_status === status.Present"
+      (click)="mark([student], status.Present)"
+    >
+      Present
+    </button>
+    <button
+      type="button"
+      [disabled]="busy() || error()"
+      [attr.aria-pressed]="student.attendance_status === status.Absent"
+      (click)="mark([student], status.Absent)"
+    >
+      Absent
+    </button>
+    @if (student.attendance_status !== status.Present) {
+    <button
+      class="text-action"
+      type="button"
+      [disabled]="busy() || error()"
+      (click)="openOptions(student)"
+    >
+      Can't attend
+    </button>
+    }
+  </div>
+  } @else if (student.advance_notice) {
+  <p class="subtle">
+    {{ student.paid_rollover ? 'Not coming · Paid lesson carried forward' : 'Not coming' }}
+  </p>
+  <button
+    class="text-action"
+    type="button"
+    [disabled]="busy() || error()"
+    (click)="restorePlace(student)"
+  >
+    Undo notice
+  </button>
+  } @else {
+  <p class="subtle">Moved to another lesson</p>
+  }
+</article>
+} @empty {
+<p>No students are booked for this lesson.</p>
+}
+<button type="button" [disabled]="busy()" (click)="addStudent.emit()">
+  Add student to this lesson
+</button>
+} } @else {
+<button class="back" type="button" (click)="back.emit()">← Back to day</button>
+@if (!error()) {
+<p role="status">Loading students…</p>
+} } @if (busy()) {
+<p role="status">Saving…</p>
+} @if (error(); as message) {
+<p role="alert">{{ message }}</p>
+<button type="button" [disabled]="busy()" (click)="reload()">Reload roster</button>
+}

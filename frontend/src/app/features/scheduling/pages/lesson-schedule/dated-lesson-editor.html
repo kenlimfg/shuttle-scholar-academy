@@ -1,0 +1,88 @@
+@if (error(); as message) {
+<p class="error" role="alert">{{message}}</p>
+} @if (choices(); as options) { @if (!options.types.length) {
+<p>Create a class type in Settings → Class types before adding a lesson.</p>
+} @else {
+<form (submit)="save($event)">
+  <fieldset [disabled]="saving() || !!retry()">
+    <label>Date<input type="date" [value]="date()" readonly /></label>
+    <label
+      >Start with<select
+        #sourceSelect
+        [value]="source()"
+        (change)="changeSource(sourceSelect.value)"
+        required
+      >
+        <option value="" disabled>Choose a regular class or start from scratch</option>
+        @for (slot of options.slots; track slot.id) {
+        <option [value]="slot.id">{{slot.name}}</option>
+        }
+        <option value="scratch">Start from scratch</option>
+      </select></label
+    >
+    @if (source()) {
+    <label
+      >Lesson name<input #name [value]="title" (input)="title=name.value" maxlength="120" required
+    /></label>
+    <div class="times">
+      <label
+        >Start time<input #time type="time" [value]="start" (input)="start=time.value" required
+      /></label>
+      <label
+        >Duration (minutes)<input
+          #length
+          type="number"
+          min="1"
+          max="1440"
+          step="1"
+          [value]="duration"
+          (input)="duration=length.valueAsNumber"
+          required
+      /></label>
+    </div>
+    <label
+      >Class type<select #type (change)="typeId=type.value" required>
+        <option value="" [selected]="!typeId" disabled>Choose a class type</option>
+        @for (item of options.types; track item.id) {
+        <option [value]="item.id" [selected]="item.id===typeId">{{item.name}}</option>
+        }
+      </select></label
+    >
+    <label
+      >Venue<select #venue (change)="venueId=venue.value">
+        <option value="" [selected]="!venueId">Venue not set</option>
+        @for (item of options.venues; track item.id) {
+        <option [value]="item.id" [selected]="item.id===venueId">{{item.name}}</option>
+        }
+      </select></label
+    >
+    <details>
+      <summary>Students ({{chosenStudents().size}})</summary>
+      @for (item of options.students; track item.id) {
+      <label class="student"
+        ><input
+          #included
+          type="checkbox"
+          [checked]="chosenStudents().has(item.id)"
+          (change)="toggleStudent(item.id,included.checked)"
+        />
+        {{item.name}}</label
+      >
+      } @empty {
+      <p>No registered students. You can add one after saving this lesson.</p>
+      }
+    </details>
+    }
+  </fieldset>
+  @if(source()) {
+  <p>
+    This adds one lesson to the calendar. It does not change a regular class or generate a bill.
+  </p>
+  <button type="submit" [disabled]="saving()">
+    {{saving() ? 'Saving…' : retry() ? 'Retry save' : 'Save lesson'}}
+  </button>
+  }
+</form>
+} } @else if (error()) { <button type="button" (click)="load()">Try again</button> } @else {
+<p role="status">Loading lesson options…</p>
+}

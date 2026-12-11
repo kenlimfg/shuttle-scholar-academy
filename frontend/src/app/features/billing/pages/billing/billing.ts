@@ -20,6 +20,8 @@ import {
   WorkspaceView,
 } from '../../../../workspace-navigation';
 import { finalize, Observable, Subscription } from 'rxjs';
+import { ReconciliationApi } from '../../../reconciliation/data-access/reconciliation-api';
+import { AvailableCarryover } from '../../../reconciliation/data-access/reconciliation.models';
 
 import { BillingFrequency, FeeScope, RateUnit } from '../../../academy/data-access/catalog.models';
 import { amountInput, parseAmountMinor } from '../../../academy/ui/field-values';
@@ -73,6 +75,7 @@ interface CurrencyBalance {
 export class Billing {
   readonly pendingChangesChange: OutputEmitterRef<boolean> = output<boolean>();
   private readonly api: BillingApi = inject(BillingApi);
+  private readonly reconciliation: ReconciliationApi = inject(ReconciliationApi);
   private readonly payments: PendingPaymentStore = inject(PendingPaymentStore);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly entryLesson: LessonContext | null = inject(WorkspaceNavigation).lessonFor(
@@ -82,10 +85,16 @@ export class Billing {
   protected readonly loadStatus: typeof BillingLoadStatus = BillingLoadStatus;
   protected readonly frequency: typeof BillingFrequency = BillingFrequency;
   protected readonly selectedMonth: WritableSignal<string> = signal(
-    this.entryLesson?.month ?? this.currentMonth(),
+    this.entryLesson?.month ?? inject(WorkspaceNavigation).calendarMonth() ?? this.currentMonth(),
   );
   protected readonly status: WritableSignal<BillingLoadStatus> = signal(BillingLoadStatus.Loading);
   protected readonly data: WritableSignal<BillingResponse | null> = signal(null);
+  protected readonly heldBookings: Signal<number> = computed(
+    (): number =>
+      this.data()?.bookings.filter(
+        (booking: BillingBooking): boolean => booking.awaiting_reply === true,
+      ).length ?? 0,
+  );
   protected readonly saving: WritableSignal<boolean> = signal(false);
   protected readonly stale: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
@@ -184,8 +193,49 @@ export class Billing {
     if (!this.canEdit()) return;
     this.mutate(
       this.api.generate(this.selectedMonth(), this.includeCourtCosts()),
-      'Charges generated from the saved bookings. Existing charges and receipts have been kept.',
+      'Charges generated for eligible bookings. Existing charges and receipts have been kept.',
     );
+  }
+
+  protected carryoversFor(bill: Bill): readonly AvailableCarryover[] {
+    return (
+      this.data()?.carryovers?.filter(
+        (credit: AvailableCarryover): boolean =>
+          credit.student_id === bill.student_id && credit.currency === bill.currency,
+      ) ?? []
+    );
+  }
+
+  protected applyCarryover(bill: Bill, credit: AvailableCarryover): void {
+    if (!this.canEdit() || bill.balance_minor < credit.amount_minor) return;
+    this.saving.set(true);
+    this.error.set(null);
+    this.notice.set(null);
+    this.reconciliation
+      .applyCredit(credit.id, {
+        version: credit.version,
+        target_bill_id: bill.id,
+        bill_version: bill.version,
+        note: 'Applied carried lesson to this bill.',
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (): void => {
+          this.saving.set(false);
+          this.loadMonth();
+          this.notice.set('Carried lesson applied. No payment was recorded.');
+        },
+        error: (error: unknown): void => {
+          this.saving.set(false);
+          this.loadMonth();
+          this.error.set(
+            this.errorMessage(
+              error,
+              'The credit result could not be confirmed. Check the refreshed bill before trying again.',
+            ),
+          );
+        },
+      });
   }
 
   protected editBooking(booking: BillingBooking): void {

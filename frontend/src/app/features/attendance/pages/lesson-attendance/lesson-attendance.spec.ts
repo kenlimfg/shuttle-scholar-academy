@@ -347,7 +347,7 @@ describe('Attendance', (): void => {
       'Shortfall1',
     );
     expect(element.textContent).toContain(
-      'Use Billing for payments and Missed lessons for approved makeups or credits',
+      'Use More tools → Billing for payments and More tools → Missed lessons for makeups or credits',
     );
     expect(pending).toBe(false);
   });
@@ -391,14 +391,17 @@ describe('Attendance', (): void => {
       participants: [{ ...participant(), attendance_status: AttendanceStatus.Present }],
     };
     await load();
+    expect(element.textContent).toContain('Attendance complete');
     expect(button('Move student').disabled).toBe(true);
     await change('attendance-participant-1', 'unmarked');
+    expect(element.textContent).toContain('Attendance complete');
     button('Save attendance').click();
     http
       .expectOne('/api/v1/participants/participant-1/attendance')
       .flush({ ...saved, version: 2, participants: [participant()] });
     http.expectOne('/api/v1/lessons/lesson-1/resources').flush(resourceResponse(saved.lesson));
     await fixture.whenStable();
+    expect(element.textContent).toContain('1 left to mark');
     expect(button('Move student').disabled).toBe(false);
     expect(element.textContent).toContain('Attendance saved. Payment has not changed.');
     http.expectNone((request: HttpRequest<unknown>): boolean =>
@@ -561,7 +564,7 @@ describe('Attendance', (): void => {
     };
     await load();
     expect(element.textContent).toContain('Saved note: Original note');
-    button('Edit attendance or note').click();
+    button('Edit note').click();
     await fixture.whenStable();
     await change('attendance-note', 'Corrected reason', 'input');
     button('Save attendance').click();

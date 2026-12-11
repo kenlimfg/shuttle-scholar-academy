@@ -5,6 +5,8 @@ import { Observable } from 'rxjs';
 import { ResourceLessonList } from '../../planning/data-access/lesson-resource.models';
 import {
   AdditionInput,
+  AdvanceNoticeOptions,
+  AttendanceMark,
   AttendanceInput,
   AttendanceRoster,
   MoveInput,
@@ -43,6 +45,41 @@ export class AttendanceApi {
     return this.http.post<MoveResult>(
       `/api/v1/participants/${encodeURIComponent(participantId)}/move`,
       input,
+    );
+  }
+
+  markRoster(
+    lessonId: string,
+    version: number,
+    marks: readonly AttendanceMark[],
+  ): Observable<AttendanceRoster> {
+    return this.http.put<AttendanceRoster>(
+      `/api/v1/lessons/${encodeURIComponent(lessonId)}/attendance-marks`,
+      { version, marks },
+    );
+  }
+
+  noticeOptions(participantId: string): Observable<AdvanceNoticeOptions> {
+    return this.http.get<AdvanceNoticeOptions>(
+      `/api/v1/participants/${encodeURIComponent(participantId)}/advance-notice`,
+    );
+  }
+
+  recordNotice(participantId: string, options: AdvanceNoticeOptions): Observable<AttendanceRoster> {
+    return this.http.post<AttendanceRoster>(
+      `/api/v1/participants/${encodeURIComponent(participantId)}/advance-notice`,
+      {
+        version: options.version,
+        bill_version: options.bill_version,
+        carry_over: options.can_carry_over,
+      },
+    );
+  }
+
+  restorePlace(participantId: string, version: number): Observable<AttendanceRoster> {
+    return this.http.post<AttendanceRoster>(
+      `/api/v1/participants/${encodeURIComponent(participantId)}/restore-place`,
+      { version },
     );
   }
 }

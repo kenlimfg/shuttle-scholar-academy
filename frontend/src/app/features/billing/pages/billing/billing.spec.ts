@@ -145,6 +145,47 @@ describe('Billing', (): void => {
     vi.restoreAllMocks();
   });
 
+  it('displays available carryover without deducting it until the owner chooses the bill', async (): Promise<void> => {
+    saved = {
+      ...saved,
+      carryovers: [
+        {
+          id: 'credit',
+          version: 4,
+          student_id: 'student-1',
+          student_name: 'Ana',
+          lesson_title: 'Adults group',
+          source_month: '2026-11',
+          starts_at: '2026-11-11T10:00:00Z',
+          amount_minor: 6500,
+          currency: 'SGD',
+        },
+      ],
+    };
+    await load();
+    expect(element.textContent).toContain('This credit has not been deducted.');
+    const card: HTMLElement = element.querySelector('[data-bill-id="bill-monthly"]')!;
+    card.querySelector('summary')!.click();
+    button('Apply credit to this bill', card).click();
+    const write: TestRequest = http.expectOne('/api/v1/reconciliation/credit/apply-credit');
+    expect(write.request.body).toMatchObject({
+      version: 4,
+      target_bill_id: 'bill-monthly',
+      bill_version: 1,
+    });
+    write.flush({});
+    read().flush({}, { status: 503, statusText: 'Unavailable' });
+    await fixture.whenStable();
+    expect(element.textContent).toContain('Carried lesson applied. No payment was recorded.');
+    expect(element.querySelector('[data-bill-id]')).toBeNull();
+    button('Retry').click();
+    read().flush({ ...saved, carryovers: [] });
+    await fixture.whenStable();
+    expect(element.textContent).not.toContain('This credit has not been deducted.');
+    expect(element.querySelector('[data-bill-id="bill-monthly"]')).not.toBeNull();
+    expect(store.attempt).toBeNull();
+  });
+
   function createComponent(): void {
     fixture = TestBed.createComponent(Billing);
     element = fixture.nativeElement as HTMLElement;
