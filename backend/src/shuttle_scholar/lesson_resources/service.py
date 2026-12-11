@@ -3,7 +3,12 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
-from shuttle_scholar.lesson_resources.domain import AssignmentStatus, ResourceCost, ResourceKind
+from shuttle_scholar.lesson_resources.domain import (
+    AssignmentStatus,
+    ResourceCost,
+    ResourceKind,
+    required_resources,
+)
 from shuttle_scholar.lesson_resources.schemas import (
     AssignmentRequest,
     AssignmentResponse,
@@ -146,7 +151,9 @@ class LessonResourcesService(OwnerCatalogAccess):
             venue_id=lesson.venue_id,
             venue_name=lesson.venue_name,
             participant_count=lesson.participant_count,
-            plan_status=PlanStatus(plan.status) if plan is not None else PlanStatus.CONFIRMED,
+            plan_status=PlanStatus(plan.status)
+            if plan is not None and not lesson.is_one_off
+            else PlanStatus.CONFIRMED,
             currency=plan.currency if plan is not None else business.currency,
             business_timezone=plan.business_timezone if plan is not None else business.timezone,
         )
@@ -342,7 +349,7 @@ class LessonResourcesService(OwnerCatalogAccess):
         matching = [row for row in assignments if row.kind == kind]
         confirmed = sum(row.status == AssignmentStatus.CONFIRMED for row in matching)
         proposed = len(matching) - confirmed
-        required = (participants + threshold - 1) // threshold if threshold is not None else None
+        required = required_resources(participants, threshold)
         return CapacityResponse(
             kind=kind,
             players_per_resource=threshold,

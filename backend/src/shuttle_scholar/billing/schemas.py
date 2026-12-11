@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from shuttle_scholar.management.domain import BillingFrequency, FeeScope, RateUnit
 from shuttle_scholar.management.schemas import Amount, Notes, PositiveNumber, ReferenceId
+from shuttle_scholar.reconciliation.schemas import AvailableCarryover
 
 
 class GenerateChargesRequest(BaseModel):
@@ -64,6 +65,7 @@ class BookingBilling(BaseModel):
     amount_minor: int | None
     pricing_issue: str | None
     charge_id: str | None
+    awaiting_reply: bool = False
 
 
 class ChargeResponse(BaseModel):
@@ -113,3 +115,4 @@ class BillingResponse(BaseModel):
     business_timezone: str
     bookings: list[BookingBilling]
     bills: list[BillResponse]
+    carryovers: list[AvailableCarryover] = Field(default_factory=list)

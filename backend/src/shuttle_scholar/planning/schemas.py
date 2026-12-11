@@ -1,11 +1,13 @@
 from datetime import date, datetime
 from typing import Annotated
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from shuttle_scholar.management.domain import BillingFrequency, FeeScope, RateUnit
-from shuttle_scholar.management.schemas import PositiveNumber
+from shuttle_scholar.management.schemas import Name, PositiveNumber, ReferenceId
 from shuttle_scholar.planning.domain import PlanStatus
+from shuttle_scholar.reconciliation.schemas import AvailableCarryover
 
 
 class PlanningRequest(BaseModel):
@@ -45,6 +47,39 @@ class ClosuresRequest(VersionRequest):
     closed: Annotated[bool, Field(strict=True)]
 
 
+class ReplyRequest(VersionRequest):
+    recurring_slot_id: ReferenceId
+    student_id: ReferenceId
+    confirmed: Annotated[bool, Field(strict=True)]
+    include_all: Annotated[bool, Field(strict=True)] | None = None
+    expected_lesson_ids: (
+        list[Annotated[str, StringConstraints(min_length=1, max_length=64)]] | None
+    ) = None
+
+
+class OneDateRequest(PlanningRequest):
+    request_id: UUID
+    local_date: date
+    title: Name
+    start_time: Annotated[str, StringConstraints(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
+    duration_minutes: Annotated[int, Field(strict=True, ge=1, le=1440)]
+    venue_id: ReferenceId | None
+    class_type_id: ReferenceId
+    student_ids: list[ReferenceId]
+
+    @field_validator("student_ids")
+    @classmethod
+    def distinct_students(cls, ids: list[str]) -> list[str]:
+        if len(set(ids)) != len(ids):
+            raise ValueError("Choose each student only once.")
+        return ids
+
+
+class OneDateResponse(BaseModel):
+    id: str
+    local_date: date
+
+
 class ParticipantResponse(BaseModel):
     id: str
     student_id: str
@@ -53,6 +88,9 @@ class ParticipantResponse(BaseModel):
     source_active: bool
     included: bool
     effective_included: bool
+    reply_confirmed: bool
+    is_regular_enrolment: bool
+    late_selection_editable: bool
 
 
 class MonthlyLessonResponse(BaseModel):
@@ -89,3 +127,4 @@ class MonthlyPlanResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     lessons: list[MonthlyLessonResponse] = Field(default_factory=list)
+    carried_lessons: list[AvailableCarryover] = Field(default_factory=list)

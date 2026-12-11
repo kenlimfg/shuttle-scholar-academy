@@ -29,12 +29,33 @@ from tests.test_monthly_planning import Planner
 
 
 class AttendanceClient:
-    def __init__(self, catalog: CatalogClient) -> None:
+    def __init__(self, catalog: CatalogClient, *, confirm_replies: bool = False) -> None:
         self.catalog = catalog
+        self.confirm_replies = confirm_replies
         self.planner = Planner(catalog)
         self.client = catalog.client
 
     def confirm(self, plan: MonthlyPlanResponse) -> MonthlyPlanResponse:
+        if self.confirm_replies:
+            members = {
+                (lesson.recurring_slot_id, participant.student_id)
+                for lesson in plan.lessons
+                for participant in lesson.participants
+                if participant.is_regular_enrolment and not participant.reply_confirmed
+            }
+            for slot_id, student_id in sorted(members):
+                plan = self.planner.plan(
+                    self.client.put(
+                        f"/api/v1/monthly-plans/{plan.month}/replies",
+                        json={
+                            "version": plan.version,
+                            "recurring_slot_id": slot_id,
+                            "student_id": student_id,
+                            "confirmed": True,
+                        },
+                        headers=self.catalog.headers,
+                    )
+                )
         return self.planner.plan(
             self.planner.request(plan.month, "confirm", {"version": plan.version})
         )
@@ -87,6 +108,167 @@ class AttendanceClient:
 @pytest.fixture
 def attendance(client: TestClient, owner: SessionResponse) -> AttendanceClient:
     return AttendanceClient(CatalogClient(client, owner))
+
+
+def test_calendar_marks_are_atomic_versioned_and_leave_notes_alone(
+    attendance: AttendanceClient,
+) -> None:
+    attendance.planner.source()
+    plan = attendance.confirm(attendance.planner.generate("2026-12"))
+    roster = attendance.read(plan.lessons[0].id)
+    absent = attendance.roster(attendance.mark(roster, "absent", note="Called ahead"))
+    first, second = absent.participants
+    url = f"/api/v1/lessons/{roster.lesson.id}/attendance-marks"
+    headers = attendance.catalog.headers
+    invalid = attendance.client.put(
+        url,
+        headers=headers,
+        json={
+            "version": absent.version,
+            "marks": [
+                {"participant_id": second.id, "status": "present"},
+                {"participant_id": "another-booking", "status": "present"},
+            ],
+        },
+    )
+    assert invalid.status_code == 409 and attendance.read(roster.lesson.id) == absent
+    marks = {
+        "version": absent.version,
+        "marks": [{"participant_id": second.id, "status": "present"}],
+    }
+    marked = attendance.roster(attendance.client.put(url, headers=headers, json=marks))
+    assert marked.participants[0] == first
+    assert marked.participants[1].attendance_status == AttendanceStatus.PRESENT
+    assert attendance.client.put(url, headers=headers, json=marks).status_code == 409
+    undone = attendance.roster(
+        attendance.client.put(
+            url,
+            headers=headers,
+            json={
+                "version": marked.version,
+                "marks": [{"participant_id": second.id, "status": "unmarked"}],
+            },
+        )
+    )
+    assert undone.participants == absent.participants
+
+
+def test_calendar_move_checks_the_complete_duration_of_a_sunday_replacement(
+    attendance: AttendanceClient,
+) -> None:
+    source = attendance.planner.source(weekday=1, start="00:15")
+    replacement = attendance.catalog.create(
+        "recurring-slots",
+        name="Sunday late class",
+        class_type_id=record_id(source.class_type),
+        weekday=7,
+        start_time="23:30",
+        duration_minutes=60,
+    )
+    attendance.confirm_replies = True
+    plan = attendance.confirm(attendance.planner.generate("2092-01"))
+    mondays = [row for row in plan.lessons if row.recurring_slot_id == record_id(source.slot)]
+    sunday = next(
+        row
+        for row in plan.lessons
+        if row.recurring_slot_id == record_id(replacement)
+        and row.starts_at < mondays[1].starts_at < row.ends_at
+    )
+    roster = attendance.read(mondays[0].id)
+    url = f"/api/v1/participants/{roster.participants[0].id}"
+    options = attendance.client.get(url + "/advance-notice").json()
+    assert sunday.id not in {item["lesson"]["id"] for item in options["lessons"]}
+    refused = attendance.client.post(
+        url + "/move",
+        headers=attendance.catalog.headers,
+        json={
+            "version": roster.version,
+            "target_version": attendance.read(sunday.id).version,
+            "target_lesson_id": sunday.id,
+            "same_week": True,
+        },
+    )
+    assert refused.status_code == 409
+
+
+def test_calendar_move_handles_the_last_supported_week(attendance: AttendanceClient) -> None:
+    source = attendance.planner.source(weekday=1)
+    attendance.catalog.create(
+        "recurring-slots",
+        name="Friday group",
+        class_type_id=record_id(source.class_type),
+        weekday=5,
+        start_time="14:00",
+        duration_minutes=60,
+    )
+    attendance.confirm_replies = True
+    plan = attendance.confirm(attendance.planner.generate("9999-12"))
+    monday = next(item for item in plan.lessons if item.local_date.isoformat() == "9999-12-27")
+    friday = next(item for item in plan.lessons if item.local_date.isoformat() == "9999-12-31")
+    student = attendance.read(monday.id).participants[0]
+    options = attendance.client.get(f"/api/v1/participants/{student.id}/advance-notice")
+    assert options.status_code == 200, options.text
+    assert [item["lesson"]["id"] for item in options.json()["lessons"]] == [friday.id]
+
+
+def test_calendar_move_crosses_month_but_not_week(attendance: AttendanceClient) -> None:
+    # Monday in Singapore starts on Sunday in UTC. Week boundaries must remain local.
+    source = attendance.planner.source(weekday=1, start="00:15", fee=6500)
+    attendance.catalog.create(
+        "recurring-slots",
+        name="Replacement group",
+        class_type_id=record_id(source.class_type),
+        weekday=3,
+        start_time="14:00",
+        duration_minutes=60,
+    )
+    december = attendance.confirm(attendance.planner.generate("2091-12"))
+    january = attendance.confirm(attendance.planner.generate("2092-01"))
+    source_lesson = next(
+        item for item in december.lessons if item.local_date.isoformat() == "2091-12-31"
+    )
+    roster = attendance.read(source_lesson.id)
+    student = roster.participants[0]
+    url = f"/api/v1/participants/{student.id}"
+    waiting = attendance.client.get(url + "/advance-notice").json()
+    assert waiting["reply_month"] == "2091-12" and waiting["lessons"] == []
+    early = attendance.client.post(
+        url + "/advance-notice",
+        headers=attendance.catalog.headers,
+        json={"version": roster.version, "bill_version": None, "carry_over": False},
+    )
+    assert early.status_code == 409 and "month plan" in early.json()["detail"]
+    confirmed = attendance.client.put(
+        "/api/v1/monthly-plans/2091-12/replies",
+        headers=attendance.catalog.headers,
+        json={
+            "version": december.version,
+            "recurring_slot_id": source_lesson.recurring_slot_id,
+            "student_id": student.student_id,
+            "confirmed": True,
+        },
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    roster = attendance.read(source_lesson.id)
+    options = attendance.client.get(url + "/advance-notice")
+    assert options.status_code == 200, options.text
+    assert "eligible for billing" in options.json()["payment_note"]
+    targets = options.json()["lessons"]
+    assert [item["lesson"]["id"] for item in targets] == [january.lessons[0].id]
+    body = {"version": roster.version, "target_version": targets[0]["version"], "same_week": True}
+    refused = attendance.client.post(
+        url + "/move",
+        headers=attendance.catalog.headers,
+        json={**body, "target_lesson_id": january.lessons[-1].id},
+    )
+    assert refused.status_code == 409
+    moved = attendance.client.post(
+        url + "/move",
+        headers=attendance.catalog.headers,
+        json={**body, "target_lesson_id": january.lessons[0].id},
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["target"]["participants"][0]["root_participant_id"] == student.id
 
 
 def test_absence_and_corrections_preserve_booked_count_and_do_not_record_payment(

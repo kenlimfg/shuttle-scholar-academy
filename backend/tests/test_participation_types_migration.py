@@ -5,7 +5,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from pwdlib import PasswordHash
-from sqlalchemy import inspect, text
+from sqlalchemy import MetaData, inspect, select, text
 
 from shuttle_scholar.config import Settings
 from shuttle_scholar.main import create_app
@@ -15,9 +15,6 @@ from shuttle_scholar.persistence.models import (
     BusinessRecord,
     ClassTypeRecord,
     InstallationRecord,
-    LessonParticipantRecord,
-    LessonRecord,
-    MonthlyPlanRecord,
     RecurringSlotRecord,
     StudentRecord,
     UserRecord,
@@ -36,6 +33,8 @@ def test_v0008_upgrade_preserves_bookings_and_resolves_renamed_default_labels(
         with database.engine.execution_options(write=True).begin() as connection:
             config.attributes["connection"] = connection
             command.upgrade(config, "0008_lesson_figures")
+        prior = MetaData()
+        prior.reflect(bind=database.engine)
         with database.session_factory.begin() as session:
             session.add(BusinessRecord(id="academy", name="Academy", timezone="Asia/Singapore"))
             session.flush()
@@ -59,9 +58,14 @@ def test_v0008_upgrade_preserves_bookings_and_resolves_renamed_default_labels(
                     fee_scope="student",
                 )
             )
-            session.add(
-                MonthlyPlanRecord(
+            session.execute(
+                prior.tables["monthly_plans"]
+                .insert()
+                .values(
+                    created_at=datetime.now(UTC),
+                    updated_at=datetime.now(UTC),
                     id="plan",
+                    version=1,
                     business_id="academy",
                     month="2026-12",
                     status="confirmed",
@@ -85,8 +89,11 @@ def test_v0008_upgrade_preserves_bookings_and_resolves_renamed_default_labels(
             )
             session.flush()
             starts_at = datetime(2026, 12, 7, 11, tzinfo=UTC)
-            session.add(
-                LessonRecord(
+            session.flush()
+            session.execute(
+                prior.tables["lessons"]
+                .insert()
+                .values(
                     id="lesson",
                     business_id="academy",
                     title="Class",
@@ -103,8 +110,13 @@ def test_v0008_upgrade_preserves_bookings_and_resolves_renamed_default_labels(
             )
             session.flush()
             for kind, fee in (("regular", 6500), ("ad_hoc", 7200), ("trial", 0)):
-                session.add(
-                    LessonParticipantRecord(
+                session.flush()
+                session.execute(
+                    prior.tables["lesson_participants"]
+                    .insert()
+                    .values(
+                        source_active=True,
+                        included=True,
                         id=kind,
                         business_id="academy",
                         lesson_id="lesson",
@@ -123,14 +135,12 @@ def test_v0008_upgrade_preserves_bookings_and_resolves_renamed_default_labels(
             if table != "alembic_version"
         ]
         with database.open_session() as session:
-            before = {
-                table: list(session.execute(text(f"SELECT * FROM {table}"))) for table in tables
-            }
+            before = {table: list(session.execute(select(prior.tables[table]))) for table in tables}
         database.initialize()
         database.initialize()
         with database.open_session() as session:
             for table in tables:
-                assert list(session.execute(text(f"SELECT * FROM {table}"))) == before[table]
+                assert list(session.execute(select(prior.tables[table]))) == before[table]
             assert session.scalar(text("SELECT count(*) FROM participation_types")) == 3
             assert session.scalar(text("PRAGMA foreign_key_check")) is None
     finally:

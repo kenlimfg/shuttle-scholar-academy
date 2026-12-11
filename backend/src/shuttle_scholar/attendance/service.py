@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import uuid4
 
 from sqlalchemy import or_, select
@@ -10,6 +10,8 @@ from shuttle_scholar.attendance.schemas import (
     AttendanceParticipant,
     AttendanceRequest,
     AttendanceResponse,
+    CalendarMarksRequest,
+    MoveOption,
     MoveRequest,
     MoveResponse,
 )
@@ -52,7 +54,9 @@ class AttendanceService(OwnerCatalogAccess):
                 LessonRecord.business_id == self.business_id,
                 LessonRecord.source_active.is_(True),
                 LessonRecord.is_closed.is_(False),
-                MonthlyPlanRecord.status == PlanStatus.CONFIRMED.value,
+                or_(
+                    MonthlyPlanRecord.status == PlanStatus.CONFIRMED.value, LessonRecord.is_one_off
+                ),
             )
             .order_by(LessonRecord.starts_at, LessonRecord.id)
         )
@@ -112,6 +116,7 @@ class AttendanceService(OwnerCatalogAccess):
             else student.billing_frequency
         )
         participant.kind = request.kind.value
+        participant.reply_confirmed = True
         participant.operational_added = True
         participant.fee_amount_minor = (
             request.fee_amount_minor if explicit_fee else lesson.fee_amount_minor
@@ -136,7 +141,7 @@ class AttendanceService(OwnerCatalogAccess):
         participant = self._participant(participant_id)
         lesson = self._lesson(participant.lesson_id)
         self._check_version(lesson, request.version)
-        self._check_reconciliation(participant)
+        self.check_reconciliation(participant)
         if participant.booking_status == BookingStatus.MOVED.value:
             if request.attendance_status == AttendanceStatus.PRESENT:
                 raise CatalogConflict("A moved booking cannot be marked present at its old lesson.")
@@ -149,13 +154,106 @@ class AttendanceService(OwnerCatalogAccess):
         self.commit()
         return response
 
+    def calendar_marks(self, lesson_id: str, request: CalendarMarksRequest) -> AttendanceResponse:
+        lesson = self._lesson(lesson_id)
+        self._check_version(lesson, request.version)
+        participants = {row.id: row for row in self._participants(lesson)}
+        updates = {mark.participant_id: mark.status.value for mark in request.marks}
+        if len(updates) != len(request.marks):
+            raise CatalogConflict("Choose only one attendance mark per student.")
+        for participant_id in updates:
+            participant = participants.get(participant_id)
+            if participant is None or not self._effective(participant):
+                raise CatalogConflict("This student is not expected at the selected lesson.")
+            self.check_reconciliation(participant)
+        for participant_id, status in updates.items():
+            participants[participant_id].attendance_status = status
+        self._finish([lesson])
+        response = self._response(lesson)
+        self.commit()
+        return response
+
+    def same_week_options(self, participant_id: str) -> list[MoveOption]:
+        source = self._participant(participant_id)
+        lesson = self._lesson(source.lesson_id)
+        zone = LessonClock(self._plan(lesson).business_timezone).timezone
+        day = lesson.starts_at.astimezone(zone).date()
+        monday = day - timedelta(days=day.weekday())
+        beginning = datetime.combine(monday, time.min, zone)
+        end = (
+            beginning + timedelta(days=7)
+            if (date.max - monday).days >= 7
+            else datetime.max.replace(tzinfo=UTC)
+        )
+        rows = self.session.execute(
+            select(LessonRecord, MonthlyPlanRecord)
+            .join(
+                MonthlyPlanRecord,
+                (MonthlyPlanRecord.id == LessonRecord.monthly_plan_id)
+                & (MonthlyPlanRecord.business_id == LessonRecord.business_id),
+            )
+            .where(
+                LessonRecord.business_id == self.business_id,
+                LessonRecord.starts_at >= max(beginning, datetime.now(UTC)),
+                LessonRecord.starts_at < end,
+                LessonRecord.source_active.is_(True),
+                LessonRecord.is_closed.is_(False),
+                or_(
+                    MonthlyPlanRecord.status == PlanStatus.CONFIRMED.value, LessonRecord.is_one_off
+                ),
+                LessonRecord.id != lesson.id,
+            )
+            .order_by(LessonRecord.starts_at, LessonRecord.id)
+        ).all()
+        if not rows:
+            return []
+        # A Sunday replacement can still overlap an existing booking on Monday.
+        first_start = min(target.starts_at for target, _plan in rows)
+        last_end = max(target.ends_at for target, _plan in rows)
+        bookings = self.session.execute(
+            select(LessonParticipantRecord, LessonRecord)
+            .join(
+                LessonRecord,
+                (LessonRecord.id == LessonParticipantRecord.lesson_id)
+                & (LessonRecord.business_id == LessonParticipantRecord.business_id),
+            )
+            .join(
+                MonthlyPlanRecord,
+                (MonthlyPlanRecord.id == LessonRecord.monthly_plan_id)
+                & (MonthlyPlanRecord.business_id == LessonRecord.business_id),
+            )
+            .where(
+                LessonParticipantRecord.business_id == self.business_id,
+                LessonParticipantRecord.student_id == source.student_id,
+                LessonRecord.id != lesson.id,
+                LessonRecord.ends_at > first_start,
+                LessonRecord.starts_at < last_end,
+                LessonRecord.source_active.is_(True),
+                LessonRecord.is_closed.is_(False),
+                or_(
+                    MonthlyPlanRecord.status == PlanStatus.CONFIRMED.value, LessonRecord.is_one_off
+                ),
+            )
+        ).all()
+        existing = {other.id: booking for booking, other in bookings}
+        occupied = [other for booking, other in bookings if self._effective(booking)]
+        return [
+            MoveOption(lesson=self._summary(target, plan), version=target.attendance_version)
+            for target, plan in rows
+            if (target.id not in existing or self._unused_exclusion(existing[target.id]))
+            and not any(
+                other.starts_at < target.ends_at and target.starts_at < other.ends_at
+                for other in occupied
+            )
+        ]
+
     def move(
         self, participant_id: str, request: MoveRequest, *, commit: bool = True
     ) -> MoveResponse:
         source = self._participant(participant_id)
         source_lesson = self._lesson(source.lesson_id)
         self._check_version(source_lesson, request.version)
-        self._check_reconciliation(source)
+        self.check_reconciliation(source)
         if not self._effective(source):
             raise CatalogConflict("Only an included booking that has not moved can be rescheduled.")
         if source.attendance_status == AttendanceStatus.PRESENT.value:
@@ -164,6 +262,10 @@ class AttendanceService(OwnerCatalogAccess):
             raise CatalogConflict("Choose a different lesson for the move.")
         target_lesson = self._lesson(request.target_lesson_id)
         self._check_version(target_lesson, request.target_version)
+        if request.same_week and not any(
+            option.lesson.id == target_lesson.id for option in self.same_week_options(source.id)
+        ):
+            raise CatalogConflict("Choose a remaining lesson this week without a booking conflict.")
         target = self._student_booking(target_lesson, source.student_id)
         if target is None:
             target = LessonParticipantRecord(
@@ -181,6 +283,7 @@ class AttendanceService(OwnerCatalogAccess):
             )
         root_id = source.root_participant_id or source.id
         target.student_name = source.student_name
+        target.reply_confirmed = source.reply_confirmed
         target.billing_frequency = source.billing_frequency
         target.kind = source.kind
         target.operational_added = True
@@ -230,7 +333,7 @@ class AttendanceService(OwnerCatalogAccess):
         else:
             assignment.participation_type_id = type_id
 
-    def _check_reconciliation(self, participant: LessonParticipantRecord) -> None:
+    def check_reconciliation(self, participant: LessonParticipantRecord) -> None:
         root_id = participant.root_participant_id or participant.id
         entitlement = self.session.scalar(
             select(LessonEntitlementRecord)
@@ -268,7 +371,7 @@ class AttendanceService(OwnerCatalogAccess):
             raise CatalogNotFound("Lesson not found.")
         if not lesson.source_active or lesson.is_closed:
             raise CatalogConflict("Choose an active lesson that is not closed.")
-        if self._plan(lesson).status != PlanStatus.CONFIRMED.value:
+        if not lesson.is_one_off and self._plan(lesson).status != PlanStatus.CONFIRMED.value:
             raise CatalogConflict("Confirm the monthly plan before recording attendance or moves.")
         return lesson
 
@@ -308,6 +411,7 @@ class AttendanceService(OwnerCatalogAccess):
             participant.included
             or not participant.source_active
             or participant.operational_added
+            or participant.advance_notice
             or participant.booking_status != BookingStatus.BOOKED.value
             or participant.attendance_status != AttendanceStatus.UNMARKED.value
             or participant.attendance_note
@@ -336,6 +440,7 @@ class AttendanceService(OwnerCatalogAccess):
     def _effective(participant: LessonParticipantRecord) -> bool:
         return (
             participant.source_active
+            and not participant.advance_notice
             and (participant.included or participant.operational_added)
             and participant.booking_status == BookingStatus.BOOKED.value
         )
@@ -365,13 +470,32 @@ class AttendanceService(OwnerCatalogAccess):
             venue_id=lesson.venue_id,
             venue_name=lesson.venue_name,
             participant_count=lesson.participant_count,
-            plan_status=PlanStatus(plan.status),
+            plan_status=PlanStatus.CONFIRMED if lesson.is_one_off else PlanStatus(plan.status),
             currency=plan.currency,
             business_timezone=plan.business_timezone,
         )
 
     def _response(self, lesson: LessonRecord) -> AttendanceResponse:
         participants = self._participants(lesson)
+        notices = [row.id for row in participants if row.advance_notice]
+        carryovers = (
+            set(
+                self.session.scalars(
+                    select(LessonEntitlementRecord.participant_id).where(
+                        LessonEntitlementRecord.business_id == self.business_id,
+                        LessonEntitlementRecord.participant_id.in_(notices),
+                        LessonEntitlementRecord.status.in_(
+                            [
+                                EntitlementStatus.AVAILABLE.value,
+                                EntitlementStatus.CREDIT_APPLIED.value,
+                            ]
+                        ),
+                    )
+                )
+            )
+            if notices
+            else set()
+        )
         roots = {row.root_participant_id or row.id for row in participants}
         history_rows = list(
             self.session.execute(
@@ -439,6 +563,8 @@ class AttendanceService(OwnerCatalogAccess):
                     included=row.included,
                     source_active=row.source_active,
                     operational_added=row.operational_added,
+                    advance_notice=row.advance_notice,
+                    paid_rollover=row.id in carryovers,
                     effective_included=self._effective(row),
                     fee_amount_minor=row.fee_amount_minor,
                     fee_unit=RateUnit(row.fee_unit),

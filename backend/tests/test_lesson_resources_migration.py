@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import text
+from sqlalchemy import MetaData, text
 
 from shuttle_scholar.config import Settings
 from shuttle_scholar.migrations import __file__ as migration_path
@@ -34,6 +34,8 @@ def test_upgrade_preserves_existing_p05_lessons_participants_and_plan_snapshots(
         with database.engine.execution_options(write=True).begin() as connection:
             config.attributes["connection"] = connection
             command.upgrade(config, initial_revision)
+        prior = MetaData()
+        prior.reflect(bind=database.engine)
         with database.session_factory.begin() as session:
             session.add(BusinessRecord(id="business", name="Existing academy", timezone="UTC"))
             session.flush()
@@ -50,9 +52,14 @@ def test_upgrade_preserves_existing_p05_lessons_participants_and_plan_snapshots(
             )
             session.add(VenueRecord(id="venue", business_id="business", name="Saved hall"))
             session.add(StudentRecord(id="student", business_id="business", name="Current name"))
-            session.add(
-                MonthlyPlanRecord(
+            session.execute(
+                prior.tables["monthly_plans"]
+                .insert()
+                .values(
+                    created_at=datetime.now(UTC),
+                    updated_at=datetime.now(UTC),
                     id="plan",
+                    version=1,
                     business_id="business",
                     month="2026-12",
                     status=status,

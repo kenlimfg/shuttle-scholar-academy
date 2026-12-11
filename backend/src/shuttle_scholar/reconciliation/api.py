@@ -2,8 +2,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from shuttle_scholar.attendance.schemas import AttendanceResponse, RosterRequest
 from shuttle_scholar.auth.dependencies import CurrentIdentity, DatabaseSession
 from shuttle_scholar.reconciliation.schemas import (
+    AdvanceNoticeOptions,
+    AdvanceNoticeRequest,
     ApprovalRequest,
     CreditRequest,
     EntitlementResponse,
@@ -23,6 +26,25 @@ def get_reconciliation_service(
 
 
 Reconciliation = Annotated[ReconciliationService, Depends(get_reconciliation_service)]
+
+
+@router.get("/participants/{participant_id}/advance-notice")
+def advance_notice_options(participant_id: str, service: Reconciliation) -> AdvanceNoticeOptions:
+    return service.notice_options(participant_id)
+
+
+@router.post("/participants/{participant_id}/advance-notice")
+def record_advance_notice(
+    participant_id: str, body: AdvanceNoticeRequest, service: Reconciliation
+) -> AttendanceResponse:
+    return service.record_notice(participant_id, body)
+
+
+@router.post("/participants/{participant_id}/restore-place")
+def restore_place(
+    participant_id: str, body: RosterRequest, service: Reconciliation
+) -> AttendanceResponse:
+    return service.restore_place(participant_id, body)
 
 
 @router.get("/reconciliation")

@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from shuttle_scholar.auth.api import SessionResponse
+from shuttle_scholar.lesson_resources.domain import ResourceKind
 from shuttle_scholar.persistence.database import Database
 from shuttle_scholar.persistence.models import BusinessRecord, LessonRecord, UserRecord
 from shuttle_scholar.scheduling.calendar import CalendarResponse
@@ -60,6 +61,7 @@ def test_default_month_uses_business_local_clock(
         response = calendar.client.get("/api/v1/calendar")
     assert response.status_code == 200
     assert response.json()["month"] == "2026-12"
+    assert response.json()["today"] == "2026-12-01"
     assert response.json()["business_timezone"] == "Pacific/Kiritimati"
 
 
@@ -128,6 +130,37 @@ def test_planned_dates_keep_snapshot_timezone_and_exclude_drafts_closed_and_inac
     assert all(lesson.workflow_month == "2026-12" for lesson in planned)
     assert response.business_timezone == "UTC"
     assert calendar.read("2026-11").lesson_count == calendar.read("2027-01").lesson_count == 0
+
+
+def test_calendar_reports_confirmed_coverage_using_the_same_thresholds_as_assignments(
+    calendar: CalendarClient, owner: SessionResponse
+) -> None:
+    biller = calendar.reporter.biller
+    source = biller.planner.source(with_venue=True)
+    allocator = Allocator(calendar.client, owner)
+    court = allocator.court(source)
+    confirmed = allocator.coach(name="Mei Lin")
+    proposed = allocator.coach(name="Pending coach")
+    plan = biller.planner.generate("2026-12")
+    assert calendar.read().plan_status == "draft"
+    allocator.save(
+        allocator.read(plan.lessons[0].id),
+        players_per_court_override=1,
+        players_per_coach_override=1,
+        assignments=[
+            assignment("court", court),
+            assignment("coach", confirmed),
+            assignment("coach", proposed, "proposed"),
+        ],
+    )
+    plan = biller.attendance.confirm(biller.planner.read(plan.month))
+    response = calendar.read()
+    assert response.plan_status == "confirmed"
+    lesson = next(item for item in response.lessons if item.id == plan.lessons[0].id)
+    capacities = {item.kind: item.shortfall for item in allocator.read(lesson.id).capacity}
+    assert lesson.coach_names == ["Mei Lin"]
+    assert lesson.courts_short == capacities[ResourceKind.COURT] == 1
+    assert lesson.coaches_short == capacities[ResourceKind.COACH] == 1
 
 
 def test_calendar_reuses_reporting_figures_and_updates_operational_headcounts(
@@ -204,6 +237,10 @@ def test_coaches_can_read_calendar_without_financials_and_businesses_are_isolate
     response = calendar.read()
     assert response.lesson_count == 5
     assert all(lesson.figures is None for lesson in response.lessons)
+    assert response.plan_status is None
+    assert all(
+        lesson.courts_short is None and lesson.coaches_short is None for lesson in response.lessons
+    )
     assert all(day.figures is None for day in response.days)
     with database.session_factory.begin() as session:
         session.add(BusinessRecord(id="other", name="Other academy", timezone="UTC"))

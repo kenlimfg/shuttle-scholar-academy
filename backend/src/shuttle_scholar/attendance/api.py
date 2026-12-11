@@ -6,6 +6,7 @@ from shuttle_scholar.attendance.schemas import (
     AddParticipantRequest,
     AttendanceRequest,
     AttendanceResponse,
+    CalendarMarksRequest,
     MoveRequest,
     MoveResponse,
 )
@@ -36,6 +37,13 @@ def list_lessons(
 @router.get("/lessons/{lesson_id}/attendance")
 def read_attendance(lesson_id: str, service: Attendance) -> AttendanceResponse:
     return service.read(lesson_id)
+
+
+@router.put("/lessons/{lesson_id}/attendance-marks")
+def save_calendar_marks(
+    lesson_id: str, body: CalendarMarksRequest, service: Attendance
+) -> AttendanceResponse:
+    return service.calendar_marks(lesson_id, body)
 
 
 @router.post("/lessons/{lesson_id}/participants", status_code=201)

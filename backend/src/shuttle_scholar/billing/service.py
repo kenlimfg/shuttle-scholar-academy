@@ -67,6 +67,7 @@ class BillingService(OwnerCatalogAccess):
     def read(self, month: str) -> BillingResponse:
         roots = self._roots(month)
         charges = self._charges_by_participant()
+        awaiting = self._awaiting_replies(roots)
         bookings: list[BookingBilling] = []
         for source in roots:
             participant, lesson = source.participant, source.lesson
@@ -97,6 +98,7 @@ class BillingService(OwnerCatalogAccess):
                     amount_minor=amount,
                     pricing_issue=issue,
                     charge_id=charge.id if charge is not None else None,
+                    awaiting_reply=charge is None and participant.id in awaiting,
                 )
             )
         business = self.session.get(BusinessRecord, self.business_id)
@@ -119,12 +121,18 @@ class BillingService(OwnerCatalogAccess):
             business_timezone=plans.business_timezone if plans is not None else business.timezone,
             bookings=bookings,
             bills=[self._bill_response(bill) for bill in bills],
+            carryovers=ReconciliationLedger(self.session, self.business_id).available_before(month),
         )
 
     def generate(self, month: str, request: GenerateChargesRequest) -> BillingResponse:
         roots = self._roots(month)
         charges = self._charges_by_participant()
-        pending = [row for row in roots if row.participant.id not in charges]
+        awaiting = self._awaiting_replies(roots)
+        pending = [
+            row
+            for row in roots
+            if row.participant.id not in charges and row.participant.id not in awaiting
+        ]
         # Price the entire batch before adding financial records; a missing fee is never zero.
         prices = {
             row.participant.id: self._price(row, roots, charges, request.include_court_costs)
@@ -327,7 +335,10 @@ class BillingService(OwnerCatalogAccess):
                 ),
                 LessonRecord.source_active.is_(True),
                 LessonRecord.is_closed.is_(False),
-                MonthlyPlanRecord.status == PlanStatus.CONFIRMED.value,
+                or_(
+                    MonthlyPlanRecord.status == PlanStatus.CONFIRMED.value,
+                    LessonRecord.is_one_off.is_(True),
+                ),
                 MonthlyPlanRecord.month == month,
             )
             .order_by(
@@ -337,6 +348,27 @@ class BillingService(OwnerCatalogAccess):
             )
         )
         return [BookingSource(participant, lesson, plan) for participant, lesson, plan in rows]
+
+    @staticmethod
+    def _awaiting_replies(roots: list[BookingSource]) -> set[str]:
+        awaiting = {
+            row.participant.id
+            for row in roots
+            if not row.participant.reply_confirmed and not row.participant.operational_added
+        }
+        # Freeze a shared fee only after its entire group has replied; otherwise early
+        # charges would permanently set a split before the final participants are known.
+        waiting_shared_lessons = {
+            row.lesson.id
+            for row in roots
+            if row.participant.id in awaiting and row.participant.fee_scope == FeeScope.LESSON.value
+        }
+        return awaiting | {
+            row.participant.id
+            for row in roots
+            if row.lesson.id in waiting_shared_lessons
+            and row.participant.fee_scope == FeeScope.LESSON.value
+        }
 
     def _charges_by_participant(self) -> dict[str, ChargeRecord]:
         return {

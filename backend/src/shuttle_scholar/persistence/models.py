@@ -104,8 +104,9 @@ class LessonRecord(Base):
             "business_id", "recurring_slot_id", "local_date", name="lesson_source_date"
         ),
         CheckConstraint(
-            "monthly_plan_id IS NULL OR (recurring_slot_id IS NOT NULL AND local_date IS NOT NULL "
-            "AND class_type_name IS NOT NULL AND fee_unit IS NOT NULL AND fee_scope IS NOT NULL)",
+            "monthly_plan_id IS NULL OR ((recurring_slot_id IS NOT NULL OR is_one_off = 1) "
+            "AND local_date IS NOT NULL AND class_type_name IS NOT NULL "
+            "AND fee_unit IS NOT NULL AND fee_scope IS NOT NULL)",
             name="lesson_plan_snapshot",
         ),
     )
@@ -118,6 +119,8 @@ class LessonRecord(Base):
     venue_name: Mapped[str | None] = mapped_column(String(120))
     participant_count: Mapped[int] = mapped_column(Integer)
     monthly_plan_id: Mapped[str | None] = mapped_column(String(36))
+    is_one_off: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    creation_fingerprint: Mapped[str | None] = mapped_column(String(64))
     recurring_slot_id: Mapped[str | None] = mapped_column(String(36))
     local_date: Mapped[date | None] = mapped_column(Date)
     class_type_name: Mapped[str | None] = mapped_column(String(120))
@@ -336,6 +339,7 @@ class MonthlyPlanRecord(Base):
     month: Mapped[str] = mapped_column(String(7))
     version: Mapped[int] = mapped_column(Integer, default=1)
     status: Mapped[str] = mapped_column(String(12), default="draft")
+    draft_prepared: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     business_timezone: Mapped[str] = mapped_column(String(64))
     currency: Mapped[str] = mapped_column(String(3))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))
@@ -381,6 +385,8 @@ class LessonParticipantRecord(Base):
     source_active: Mapped[bool] = mapped_column(Boolean, default=True)
     included: Mapped[bool] = mapped_column(Boolean, default=True)
     operational_added: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    reply_confirmed: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    advance_notice: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     kind: Mapped[str] = mapped_column(String(12), default="regular", server_default="regular")
     attendance_status: Mapped[str] = mapped_column(
         String(12), default="unmarked", server_default="unmarked"

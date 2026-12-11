@@ -32,7 +32,10 @@ def list_lessons(session: Session, business_id: str, data_mode: DataMode) -> Les
             or_(
                 LessonRecord.monthly_plan_id.is_(None),
                 and_(
-                    MonthlyPlanRecord.status == PlanStatus.CONFIRMED.value,
+                    or_(
+                        MonthlyPlanRecord.status == PlanStatus.CONFIRMED.value,
+                        LessonRecord.is_one_off.is_(True),
+                    ),
                     LessonRecord.source_active.is_(True),
                     LessonRecord.is_closed.is_(False),
                 ),

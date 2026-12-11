@@ -1,3 +1,4 @@
+from calendar import monthrange
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
@@ -7,8 +8,14 @@ from sqlalchemy.orm import Session
 
 from shuttle_scholar.auth.domain import SessionIdentity, UserRole
 from shuttle_scholar.config import DataMode
+from shuttle_scholar.lesson_resources.domain import AssignmentStatus, required_resources
 from shuttle_scholar.management.domain import CatalogNotFound
-from shuttle_scholar.persistence.models import BusinessRecord, LessonRecord, MonthlyPlanRecord
+from shuttle_scholar.persistence.models import (
+    BusinessRecord,
+    LessonRecord,
+    LessonResourceRecord,
+    MonthlyPlanRecord,
+)
 from shuttle_scholar.planning.domain import PlanningMonth, PlanStatus
 from shuttle_scholar.reporting.schemas import CurrencyFigures, LessonFigures
 from shuttle_scholar.reporting.service import ReportingService
@@ -25,6 +32,9 @@ class CalendarLesson(BaseModel):
     time_zone: str
     workflow_month: str | None
     figures: list[LessonFigures] | None
+    coach_names: list[str]
+    courts_short: int | None
+    coaches_short: int | None
 
 
 class CalendarDay(BaseModel):
@@ -37,6 +47,8 @@ class CalendarDay(BaseModel):
 
 class CalendarResponse(BaseModel):
     month: str
+    today: date
+    plan_status: PlanStatus | None
     data_mode: DataMode
     business_timezone: str
     lesson_count: int
@@ -54,12 +66,12 @@ class CalendarService:
         business = self.session.get(BusinessRecord, self.identity.user.business_id)
         if business is None:
             raise CatalogNotFound("Business not found.")
-        selected_month = (
-            datetime.now(UTC).astimezone(ZoneInfo(business.timezone)).date().isoformat()[:7]
-            if month is None
-            else month
-        )
+        today = datetime.now(UTC).astimezone(ZoneInfo(business.timezone)).date()
+        selected_month = today.isoformat()[:7] if month is None else month
         planning_month = PlanningMonth.parse(selected_month)
+        first = date(planning_month.year, planning_month.month, 1)
+        last = first.replace(day=monthrange(first.year, first.month)[1])
+        owner = self.identity.user.role == UserRole.OWNER
         records = self.session.execute(
             select(LessonRecord, MonthlyPlanRecord)
             .outerjoin(
@@ -72,7 +84,11 @@ class CalendarService:
                 or_(
                     LessonRecord.monthly_plan_id.is_(None),
                     and_(
-                        MonthlyPlanRecord.status == PlanStatus.CONFIRMED.value,
+                        or_(
+                            MonthlyPlanRecord.status == PlanStatus.CONFIRMED.value,
+                            LessonRecord.is_one_off.is_(True),
+                        ),
+                        LessonRecord.local_date.between(first, last),
                         LessonRecord.source_active.is_(True),
                         LessonRecord.is_closed.is_(False),
                     ),
@@ -81,6 +97,7 @@ class CalendarService:
             .order_by(LessonRecord.starts_at, LessonRecord.id)
         )
         lessons: list[CalendarLesson] = []
+        planned: dict[str, LessonRecord] = {}
         for record, plan in records:
             time_zone = plan.business_timezone if plan is not None else business.timezone
             local_date = (
@@ -89,6 +106,8 @@ class CalendarService:
                 else record.starts_at.astimezone(ZoneInfo(time_zone)).date()
             )
             if planning_month.contains(local_date):
+                if plan is not None:
+                    planned[record.id] = record
                 lessons.append(
                     CalendarLesson(
                         id=record.id,
@@ -101,12 +120,15 @@ class CalendarService:
                         time_zone=time_zone,
                         workflow_month=plan.month if plan is not None else None,
                         figures=None,
+                        coach_names=[],
+                        courts_short=None,
+                        coaches_short=None,
                     )
                 )
         day_figures: dict[date, list[CurrencyFigures]] = {}
-        if self.identity.user.role == UserRole.OWNER and any(
-            lesson.workflow_month is not None for lesson in lessons
-        ):
+        if planned:
+            self._add_resource_summaries(lessons, planned, owner)
+        if owner and planned:
             report = ReportingService(self.session, self.identity).read(selected_month)
             lesson_figures: dict[str, list[LessonFigures]] = {}
             for figure in report.lessons:
@@ -117,8 +139,21 @@ class CalendarService:
         lessons_by_date: dict[date, list[CalendarLesson]] = {}
         for lesson in lessons:
             lessons_by_date.setdefault(lesson.local_date, []).append(lesson)
+        status = (
+            self.session.scalar(
+                select(MonthlyPlanRecord.status).where(
+                    MonthlyPlanRecord.business_id == business.id,
+                    MonthlyPlanRecord.month == selected_month,
+                    MonthlyPlanRecord.draft_prepared.is_(True),
+                )
+            )
+            if owner
+            else None
+        )
         return CalendarResponse(
             month=selected_month,
+            today=today,
+            plan_status=PlanStatus(status) if status else None,
             data_mode=self.data_mode,
             business_timezone=business.timezone,
             lesson_count=len(lessons),
@@ -137,3 +172,45 @@ class CalendarService:
                 for day, day_lessons in sorted(lessons_by_date.items())
             ],
         )
+
+    def _add_resource_summaries(
+        self, lessons: list[CalendarLesson], planned: dict[str, LessonRecord], owner: bool
+    ) -> None:
+        assignments = self.session.execute(
+            select(
+                LessonResourceRecord.lesson_id,
+                LessonResourceRecord.coach_id,
+                LessonResourceRecord.name,
+            )
+            .where(
+                LessonResourceRecord.business_id == self.identity.user.business_id,
+                LessonResourceRecord.lesson_id.in_(planned.keys()),
+                LessonResourceRecord.status == AssignmentStatus.CONFIRMED.value,
+            )
+            .order_by(LessonResourceRecord.name, LessonResourceRecord.id)
+        )
+        coaches: dict[str, list[str]] = {}
+        courts: dict[str, int] = {}
+        for lesson_id, coach_id, name in assignments:
+            if coach_id is not None:
+                coaches.setdefault(lesson_id, []).append(name)
+            else:
+                courts[lesson_id] = courts.get(lesson_id, 0) + 1
+        for lesson in lessons:
+            source = planned.get(lesson.id)
+            if source is None:
+                continue
+            lesson.coach_names = coaches.get(lesson.id, [])
+            if owner:
+                required_courts = required_resources(
+                    lesson.participant_count,
+                    source.players_per_court_override or source.players_per_court,
+                )
+                required_coaches = required_resources(
+                    lesson.participant_count,
+                    source.players_per_coach_override or source.players_per_coach,
+                )
+                if required_courts is not None:
+                    lesson.courts_short = max(0, required_courts - courts.get(lesson.id, 0))
+                if required_coaches is not None:
+                    lesson.coaches_short = max(0, required_coaches - len(lesson.coach_names))

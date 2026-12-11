@@ -3,6 +3,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import cast
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -69,7 +70,7 @@ class Planner:
         return Source(class_type, slot, students, venue)
 
     def request(self, month: str, suffix: str, body: dict[str, object]) -> httpx.Response:
-        method = "PUT" if suffix in {"selections", "closures"} else "POST"
+        method = "PUT" if suffix in {"selections", "closures", "replies"} else "POST"
         response: httpx.Response = self.client.request(
             method,
             f"/api/v1/monthly-plans/{month}/{suffix}",
@@ -140,6 +141,168 @@ def catalog(client: TestClient, owner: SessionResponse) -> CatalogClient:
 @pytest.fixture
 def planner(catalog: CatalogClient) -> Planner:
     return Planner(catalog)
+
+
+def test_monthly_replies_are_per_student_survive_rebuild_and_can_arrive_after_publication(
+    planner: Planner,
+) -> None:
+    source = planner.source()
+    month = "2026-12"
+    plan = planner.generate(month)
+    assert all(not row.reply_confirmed for lesson in plan.lessons for row in lesson.participants)
+    reply = {
+        "version": plan.version,
+        "student_id": record_id(source.students[0]),
+        "recurring_slot_id": record_id(source.slot),
+        "confirmed": True,
+    }
+    skipped = planner.plan(planner.request(month, "replies", {**reply, "include_all": False}))
+    assert all(lesson.participant_count == 1 for lesson in skipped.lessons)
+    assert all(lesson.participants[0].reply_confirmed for lesson in skipped.lessons)
+    assert planner.request(month, "replies", reply).status_code == 409
+    rebuilt = planner.generate(month, skipped.version)
+    published = planner.plan(planner.request(month, "confirm", {"version": rebuilt.version}))
+    assert all(not lesson.participants[0].included for lesson in published.lessons)
+    assert all(not lesson.participants[1].reply_confirmed for lesson in published.lessons)
+    late = planner.plan(
+        planner.request(
+            month,
+            "replies",
+            {**reply, "version": published.version, "student_id": record_id(source.students[1])},
+        )
+    )
+    assert all(lesson.participants[1].reply_confirmed for lesson in late.lessons)
+    assert all(lesson.participant_count == 1 for lesson in late.lessons)
+    assert (
+        planner.request(
+            month, "replies", {**reply, "version": late.version, "include_all": True}
+        ).status_code
+        == 409
+    )
+    january = planner.generate("2027-01")
+    assert all(lesson.participant_count == 2 for lesson in january.lessons)
+    assert not any(row.reply_confirmed for lesson in january.lessons for row in lesson.participants)
+
+
+def test_unanswered_student_confirms_three_of_four_published_dates_and_is_billed_for_three(
+    planner: Planner,
+) -> None:
+    source = planner.source(fee=6500)
+    month = "2026-12"
+    draft = planner.generate(month)
+    plan = planner.plan(planner.request(month, "confirm", {"version": draft.version}))
+    assert len(plan.lessons) == 4
+    student_id = record_id(source.students[0])
+    reply: dict[str, object] = {
+        "student_id": student_id,
+        "recurring_slot_id": record_id(source.slot),
+        "version": plan.version,
+        "confirmed": True,
+        "expected_lesson_ids": [lesson.id for lesson in plan.lessons[1:]],
+    }
+    first, second = plan.lessons[:2]
+    assert all(
+        row.late_selection_editable for lesson in plan.lessons for row in lesson.participants
+    )
+    plan = planner.plan(planner.request(month, "replies", reply))
+    assert [lesson.participant_count for lesson in plan.lessons] == [1, 2, 2, 2]
+    assert all(
+        lesson.participants[1].included and not lesson.participants[1].reply_confirmed
+        for lesson in plan.lessons
+    )
+    billing = planner.client.post(
+        f"/api/v1/billing/{month}/generate",
+        headers=planner.catalog.headers,
+        json={"include_court_costs": False},
+    )
+    assert billing.status_code == 200, billing.text
+    assert [(bill["student_id"], bill["balance_minor"]) for bill in billing.json()["bills"]] == [
+        (student_id, 19500)
+    ]
+    # Reopening a reply cannot let the operator silently erase an issued charge.
+    opened = planner.plan(
+        planner.request(
+            month,
+            "replies",
+            {
+                **reply,
+                "version": planner.read(month).version,
+                "confirmed": False,
+                "expected_lesson_ids": None,
+            },
+        )
+    )
+    assert not opened.lessons[1].participants[0].late_selection_editable
+    invalid = planner.request(
+        month, "replies", {**reply, "version": opened.version, "expected_lesson_ids": [first.id]}
+    )
+    assert invalid.status_code == 409
+    assert planner.read(month) == opened
+    # An attendance mark also protects the saved date, even for an unbilled student.
+    other = second.participants[1]
+    roster = planner.client.get(f"/api/v1/lessons/{second.id}/attendance").json()
+    marked = planner.client.put(
+        f"/api/v1/participants/{other.id}/attendance",
+        headers=planner.catalog.headers,
+        json={"version": roster["version"], "attendance_status": "present", "attendance_note": ""},
+    )
+    assert marked.status_code == 200
+    current = planner.read(month)
+    removed = planner.request(
+        month,
+        "replies",
+        {
+            **reply,
+            "student_id": other.student_id,
+            "version": current.version,
+            "expected_lesson_ids": [],
+        },
+    )
+    assert removed.status_code == 409
+    assert planner.read(month) == current
+
+
+def test_one_date_lesson_publishes_only_that_date_and_retries_without_duplicate_records(
+    planner: Planner,
+) -> None:
+    source = planner.source(fee=6500)
+    month = "2026-12"
+    body: dict[str, object] = {
+        "request_id": str(uuid4()),
+        "local_date": "2026-12-03",
+        "title": "One-off Thursday",
+        "start_time": "10:00",
+        "duration_minutes": 60,
+        "class_type_id": record_id(source.class_type),
+        "venue_id": None,
+        "student_ids": [record_id(source.students[0])],
+    }
+    first = planner.request(month, "lessons", body)
+    assert first.status_code == 201, first.text
+    lesson_id = first.json()["id"]
+    retry = planner.request(month, "lessons", body)
+    assert retry.status_code == 201 and retry.json() == first.json()
+    assert planner.request(month, "lessons", {**body, "title": "Changed"}).status_code == 409
+    assert planner.client.get(f"/api/v1/monthly-plans/{month}").status_code == 404
+    draft = planner.generate(month)
+    assert draft.status == PlanStatus.DRAFT
+    assert lesson_id not in [lesson.id for lesson in draft.lessons]
+    planner.generate(month, draft.version)
+    calendar = planner.client.get(f"/api/v1/calendar?month={month}").json()
+    assert [lesson["id"] for lesson in calendar["lessons"] if lesson["workflow_month"]] == [
+        lesson_id
+    ]
+    assert (
+        planner.client.get(f"/api/v1/lessons/{lesson_id}/resources").json()["lesson"]["plan_status"]
+        == "confirmed"
+    )
+    roster = planner.client.get(f"/api/v1/lessons/{lesson_id}/attendance").json()
+    assert [row["student_id"] for row in roster["participants"]] == body["student_ids"]
+    assert (
+        planner.client.get(f"/api/v1/attendance-lessons?month={month}").json()["items"][0]["id"]
+        == lesson_id
+    )
+    assert planner.request("2027-01", "lessons", body).status_code == 422
 
 
 @pytest.mark.parametrize(

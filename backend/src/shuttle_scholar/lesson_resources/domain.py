@@ -17,6 +17,12 @@ class AssignmentStatus(StrEnum):
     CONFIRMED = "confirmed"
 
 
+def required_resources(participants: int, per_resource: int | None) -> int | None:
+    if per_resource is None:
+        return None
+    return (participants + per_resource - 1) // per_resource
+
+
 class ResourceCost:
     @staticmethod
     def estimate(amount: int | None, unit: RateUnit, duration: timedelta) -> int | None:
