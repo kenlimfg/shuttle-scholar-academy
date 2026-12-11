@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { DataMode } from '../../accounts/data-access/auth.models';
-import { CalendarResponse } from './calendar.models';
+import { CalendarResponse, CreatedDatedLesson, DatedLessonRequest } from './calendar.models';
 
 export interface Lesson {
   readonly id: string;
@@ -32,5 +32,10 @@ export class LessonApi {
     return this.http.get<CalendarResponse>('/api/v1/calendar', {
       params: month ? { month } : {},
     });
+  }
+
+  addDatedLesson(request: DatedLessonRequest): Observable<CreatedDatedLesson> {
+    const month: string = request.local_date.slice(0, 7);
+    return this.http.post<CreatedDatedLesson>(`/api/v1/monthly-plans/${month}/lessons`, request);
   }
 }

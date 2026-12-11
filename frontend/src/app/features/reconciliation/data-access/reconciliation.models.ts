@@ -62,6 +62,18 @@ export interface ReconciliationResponse {
   readonly entitlements: readonly Entitlement[];
 }
 
+export interface AvailableCarryover {
+  readonly id: string;
+  readonly version: number;
+  readonly student_id: string;
+  readonly student_name: string;
+  readonly lesson_title: string;
+  readonly source_month: string;
+  readonly starts_at: string;
+  readonly amount_minor: number;
+  readonly currency: string;
+}
+
 export interface ReconciliationInput {
   readonly version: number;
   readonly note: string;

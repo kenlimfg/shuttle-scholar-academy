@@ -47,7 +47,6 @@ class ReportingService(OwnerCatalogAccess):
             for row in self.session.scalars(
                 select(MonthlyPlanRecord).where(
                     MonthlyPlanRecord.business_id == self.business_id,
-                    MonthlyPlanRecord.status == "confirmed",
                 )
             )
         }
@@ -64,6 +63,7 @@ class ReportingService(OwnerCatalogAccess):
             for row in lessons.values()
             if row.monthly_plan_id in plans
             and plans[row.monthly_plan_id].month == month
+            and (row.is_one_off or plans[row.monthly_plan_id].status == "confirmed")
             and row.source_active
             and not row.is_closed
         }
@@ -183,6 +183,7 @@ class ReportingService(OwnerCatalogAccess):
             if (
                 origin is None
                 or origin.monthly_plan_id not in plans
+                or (not origin.is_one_off and plans[origin.monthly_plan_id].status != "confirmed")
                 or not origin.source_active
                 or origin.is_closed
                 or not lesson.source_active

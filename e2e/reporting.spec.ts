@@ -11,6 +11,7 @@ import {
 
 import { signIn } from './helpers/accounts.js';
 import { generateCharges, openBillingMonth, prepareBillingMonth } from './helpers/billing.js';
+import { openMoreDestination } from './helpers/navigation.js';
 import {
   createPlanningFixture,
   lessonsForSlot,
@@ -24,7 +25,7 @@ test.beforeEach(async ({ page }: Pick<PlaywrightTestArgs, 'page'>): Promise<void
 });
 
 async function openFigures(page: Page, month: string): Promise<void> {
-  await page.getByRole('button', { name: 'Figures', exact: true }).click();
+  await openMoreDestination(page, 'Figures');
   await expect(
     page.getByRole('heading', { name: 'Lesson and period figures', exact: true }),
   ).toBeVisible();
@@ -48,7 +49,7 @@ async function saveExpense(
   await page.getByLabel('Expense description', { exact: true }).fill(description);
   await page.getByLabel('Expense amount', { exact: true }).fill(amount);
   if (lessonId) await page.getByLabel('Assign expense to', { exact: true }).selectOption(lessonId);
-  await expect(page.getByRole('button', { name: 'Billing', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'More tools', exact: true })).toBeDisabled();
   const saved: Promise<Response> = page.waitForResponse(
     (response: Response): boolean =>
       new URL(response.url()).pathname === '/api/v1/expenses' &&

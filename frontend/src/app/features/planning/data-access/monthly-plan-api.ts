@@ -35,6 +35,25 @@ export class MonthlyPlanApi {
     return this.http.post<MonthlyPlan>(`${this.endpoint(month)}/confirm`, { version });
   }
 
+  recordReply(
+    month: string,
+    version: number,
+    slotId: string,
+    studentId: string,
+    confirmed: boolean,
+    includeAll?: boolean,
+    expectedLessonIds?: readonly string[],
+  ): Observable<MonthlyPlan> {
+    return this.http.put<MonthlyPlan>(`${this.endpoint(month)}/replies`, {
+      version,
+      recurring_slot_id: slotId,
+      student_id: studentId,
+      confirmed,
+      include_all: includeAll,
+      expected_lesson_ids: expectedLessonIds,
+    });
+  }
+
   private endpoint(month: string): string {
     return `/api/v1/monthly-plans/${encodeURIComponent(month)}`;
   }

@@ -26,6 +26,8 @@ const ana: PlannedParticipant = {
   source_active: true,
   included: true,
   effective_included: true,
+  is_regular_enrolment: true,
+  reply_confirmed: false,
 };
 const ben: PlannedParticipant = {
   id: 'participant-ben',
@@ -35,6 +37,8 @@ const ben: PlannedParticipant = {
   source_active: true,
   included: true,
   effective_included: true,
+  is_regular_enrolment: true,
+  reply_confirmed: false,
 };
 const lesson: PlannedLesson = {
   id: 'lesson-1',
@@ -65,6 +69,7 @@ const draft: MonthlyPlan = {
   created_at: '2026-11-28T01:00:00Z',
   updated_at: '2026-11-28T01:00:00Z',
   lessons: [lesson],
+  carried_lessons: [],
 };
 
 describe('Monthly planning', (): void => {
@@ -131,6 +136,44 @@ describe('Monthly planning', (): void => {
     return element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
   }
 
+  it('autosaves an exception without treating selected dates as a reply', async (): Promise<void> => {
+    request().flush(draft);
+    await fixture.whenStable();
+    const field: HTMLInputElement = element.querySelector('.reply-student input')!;
+    field.click();
+    await new Promise<void>((resolve): void => {
+      setTimeout(resolve, 400);
+    });
+    const save: TestRequest = request('/selections', 'PUT');
+    expect(save.request.body.selections).toEqual([
+      { lesson_id: lesson.id, student_id: ana.student_id, included: false },
+    ]);
+    save.flush({
+      ...draft,
+      version: 2,
+      lessons: [{ ...lesson, participants: [{ ...ana, included: false }, ben] }],
+    });
+    await fixture.whenStable();
+    expect(text()).toContain('2 awaiting reply');
+    button('Confirm listed dates').click();
+    const reply: TestRequest = request('/replies', 'PUT');
+    expect(reply.request.body).toMatchObject({
+      version: 2,
+      recurring_slot_id: lesson.recurring_slot_id,
+      student_id: ana.student_id,
+      confirmed: true,
+    });
+    reply.flush({
+      ...draft,
+      version: 3,
+      lessons: [
+        { ...lesson, participants: [{ ...ana, reply_confirmed: true, included: false }, ben] },
+      ],
+    });
+    await fixture.whenStable();
+    expect(text()).toContain('1 confirmed · 1 awaiting reply');
+  });
+
   it('prepares a missing month once, then requires an explicit versioned rebuild', async (): Promise<void> => {
     request().flush({ detail: 'Not prepared' }, { status: 404, statusText: 'Not Found' });
     await fixture.whenStable();
@@ -150,11 +193,8 @@ describe('Monthly planning', (): void => {
     rebuild.flush({ ...draft, version: 2 });
     await fixture.whenStable();
     expect(text()).toContain('Saved exclusions have been kept');
-    expect(text()).toContain('Next: review Lesson dates below');
-    expect(text()).toContain('A rebuild does not publish the month');
-    expect(text()).toContain('Save selections.');
-    expect(text()).toContain('Arrange resources.');
-    expect(text()).toContain('Confirm month.');
+    expect(text()).toContain('2 awaiting reply');
+    expect(text()).toContain('Confirm listed dates');
   });
 
   it('keeps the last valid month for Lesson resources when the planning month is cleared', async (): Promise<void> => {
@@ -164,6 +204,54 @@ describe('Monthly planning', (): void => {
     await fixture.whenStable();
     expect(text()).toContain('Choose a valid month.');
     expect(TestBed.inject(WorkspaceNavigation).planningMonth()).toBe('2026-12');
+  });
+
+  it('saves a pending student’s exact late dates together with their reply', async (): Promise<void> => {
+    const first: PlannedLesson = {
+      ...lesson,
+      participants: [{ ...ana, late_selection_editable: true }],
+    };
+    const second: PlannedLesson = {
+      ...first,
+      id: 'lesson-2',
+      local_date: '2026-12-12',
+      participants: [{ ...ana, id: 'ana-2', late_selection_editable: true }],
+    };
+    const published: MonthlyPlan = {
+      ...draft,
+      status: MonthlyPlanStatus.Confirmed,
+      lessons: [first, second],
+    };
+    request().flush(published);
+    await fixture.whenStable();
+    const dates: NodeListOf<HTMLInputElement> = element.querySelectorAll('.reply-student input');
+    expect(dates[0].disabled).toBe(false);
+    dates[0].click();
+    fixture.detectChanges();
+    http.expectNone('/api/v1/monthly-plans/2026-12/selections');
+    button('Confirm listed dates').click();
+    const save: TestRequest = request('/replies', 'PUT');
+    expect(save.request.body).toMatchObject({
+      student_id: ana.student_id,
+      confirmed: true,
+      expected_lesson_ids: ['lesson-2'],
+    });
+    save.flush({
+      ...published,
+      version: 2,
+      lessons: [
+        { ...first, participants: [{ ...ana, included: false, reply_confirmed: true }] },
+        {
+          ...second,
+          participants: [
+            { ...second.participants[0], reply_confirmed: true, late_selection_editable: false },
+          ],
+        },
+      ],
+    });
+    await fixture.whenStable();
+    expect(text()).toContain('1 confirmed');
+    expect(element.querySelector<HTMLInputElement>('.reply-student input')?.checked).toBe(false);
   });
 
   it('opens resource planning for a saved lesson and blocks leaving with unsaved selections', async (): Promise<void> => {
@@ -201,7 +289,7 @@ describe('Monthly planning', (): void => {
     request().flush(draft);
     await fixture.whenStable();
     setIncluded(ana.id, false);
-    expect(button('Confirm month').disabled).toBe(true);
+    expect(button('Confirm December').disabled).toBe(true);
     expect(button('Rebuild from current defaults').disabled).toBe(true);
     expect(element.querySelector('form fieldset')?.hasAttribute('disabled')).toBe(true);
     expect(text()).toContain('1 included (unsaved)');
@@ -225,7 +313,7 @@ describe('Monthly planning', (): void => {
     await fixture.whenStable();
     expect(checkbox(ana.id).checked).toBe(false);
     expect(checkbox(ben.id).checked).toBe(true);
-    expect(button('Confirm month').disabled).toBe(false);
+    expect(button('Confirm December').disabled).toBe(false);
     expect(text()).not.toContain('Student date changes are not saved yet');
   });
 
@@ -328,14 +416,14 @@ describe('Monthly planning', (): void => {
     expect(checkbox(ana.id).checked).toBe(false);
     expect(element.querySelector<HTMLInputElement>('#closure-start')?.value).toBe('2026-12-20');
     expect(button('Save selections').disabled).toBe(true);
-    expect(button('Confirm month').disabled).toBe(true);
+    expect(button('Confirm December').disabled).toBe(true);
     expect(text()).toContain('Reloading replaces your unsaved student selections');
     button('Reload latest').click();
     request().flush({ ...draft, version: 4 });
     await fixture.whenStable();
     expect(checkbox(ana.id).checked).toBe(true);
     expect(element.querySelector<HTMLInputElement>('#closure-start')?.value).toBe('2026-12-20');
-    button('Confirm month').click();
+    button('Confirm December').click();
     const confirm: TestRequest = request('/confirm', 'POST');
     expect(confirm.request.body as unknown).toEqual({ version: 4 });
     confirm.flush({ ...draft, version: 5, status: MonthlyPlanStatus.Confirmed });
@@ -372,16 +460,16 @@ describe('Monthly planning', (): void => {
     });
     await fixture.whenStable();
     expect(text()).toContain('SGD 0.00 · whole lesson · per hour');
-    button('Confirm month').click();
+    button('Confirm December').click();
     fixture.detectChanges();
-    expect(button('Confirm month').disabled).toBe(true);
+    expect(button('Confirm December').disabled).toBe(true);
     expect(checkbox(ana.id).disabled).toBe(true);
     const confirm: TestRequest = request('/confirm', 'POST');
     expect(confirm.request.body as unknown).toEqual({ version: 1 });
     confirm.flush({ ...draft, version: 2, status: MonthlyPlanStatus.Confirmed });
     await fixture.whenStable();
     expect(text()).toContain('Confirmed');
-    expect(text()).toContain('No charges were created');
+    expect(text()).toContain('did not generate bills');
     expect(element.querySelector('form')).toBeNull();
     expect(button('Rebuild from current defaults').disabled).toBe(true);
     expect(checkbox(ana.id).disabled).toBe(true);
@@ -488,7 +576,7 @@ describe('Monthly planning', (): void => {
     });
     await fixture.whenStable();
     expect(text()).toContain('1 currently booked');
-    expect(text()).toContain('Moved out; planned selection retained');
+    expect(text()).toContain('No longer booked; planned selection retained');
     expect(text()).toContain('Added after confirmation; planned exclusion retained');
     expect(checkbox(ana.id).checked).toBe(true);
     expect(checkbox(ben.id).checked).toBe(false);

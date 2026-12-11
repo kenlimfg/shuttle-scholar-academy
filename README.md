@@ -2,7 +2,7 @@
 
 A badminton coaching management application built with Angular 22 and FastAPI.
 
-The application serves Angular through FastAPI with SQLite storage and local accounts. Owners can manage students and coaching resources, prepare and confirm monthly lesson drafts, arrange courts and coaches, add trials or ad hoc participants, record attendance, move individual bookings, and record monthly or per-lesson charges and receipts. Missed-lesson reconciliation links makeups and later credits to their original bookings; financial figures separate lesson income, cash, balances, credits, and expenses. A monthly calendar and phone agenda bring lesson counts, details, figures, and workflow access together.
+The application serves Angular through FastAPI with SQLite storage and local accounts. Owners can manage students and coaching resources, prepare and confirm monthly lesson drafts, arrange courts and coaches, add trials or ad hoc participants, record attendance, move individual bookings, and record monthly or per-lesson charges and receipts. Missed-lesson reconciliation links makeups and later credits to their original bookings; financial figures separate lesson income, cash, balances, credits, and expenses. The month calendar is the home screen on desktops and phones.
 
 ## Development setup
 
@@ -71,45 +71,45 @@ See [P01 verification](docs/verification-p01.md), [P02/P03 verification](docs/ve
 
 ## Students and resources
 
-Sign in as an owner and open **Resources** to define class types, venues, courts, and coaches. Rates can be left unset; an explicit zero means no charge. Class fees distinguish per-student and whole-lesson amounts, charged per lesson or hour. Generate bills separately after confirming the monthly plan.
+Sign in as an owner and open **Settings** to define class types, venues, courts, and coaches. Rates can be left unset; an explicit zero means no charge. Class fees distinguish per-student and whole-lesson amounts, charged per lesson or hour. Generate bills separately after confirming the monthly plan.
 
-Use **Resources → Participation types** to add and rename the ways students join lessons. A rename updates labels on existing bookings and attendance history after you acknowledge the warning; saved fees and payments stay unchanged. Each custom type uses either the lesson fee or an explicit fee. Deactivate a custom type to stop offering it for new bookings while retaining its history.
+Use **Settings → Participation types** to add and rename the ways students join lessons. A rename updates labels on existing bookings and attendance history after you acknowledge the warning; saved fees and payments stay unchanged. Each custom type uses either the lesson fee or an explicit fee. Deactivate a custom type to stop offering it for new bookings while retaining its history.
 
-Use **Regular classes** for weekly times and **Resources → Students** for contact details, billing preference, and usual classes. These supply defaults for monthly planning. Archive records instead of deleting them; **Show inactive** exposes archived records for editing and restoration. Active catalog dependants must be moved or archived before their resource can be archived. Saved lesson assignments retain an inactive-resource warning. If another operator saves first, your draft remains visible until you choose **Reload latest**.
+Use **Regular classes** for weekly times and each class’s **Usual students** list. Use **Settings → Students** for contact details, billing preference, and usual classes. These supply defaults for monthly planning. Archive records instead of deleting them; **Show inactive** exposes archived records for editing and restoration. Active catalog dependants must be moved or archived before their resource can be archived. Saved lesson assignments retain an inactive-resource warning. If another operator saves first, your draft remains visible until you choose **Reload latest**.
 
 ## Calendar and phone access
 
-**Schedule** opens the current business month. Select a day on the calendar or phone agenda to see its lessons, times, and headcounts. Owners also see the day's **Financial metrics**. On each confirmed lesson card, choose **Add student to this lesson**, **Attendance**, **Billing**, or **Lesson resources**. To start a one-date booking without selecting a day, use **Add student** and choose the lesson. The chosen month stays selected when returning from a workspace. Use **Refresh calendar** to load another operator's updates. Earlier standalone sample lessons have unavailable financial figures. See the [calendar and phone workflow details](docs/calendar.md).
+**Calendar** opens the current business month. Choose a date for its lessons, then a lesson for the student list. Owners can record attendance, undo a mark, add a student, or handle advance notice directly. Select a shortage warning to record booked courts or coaches; these actions do not make external reservations. **Add lesson** creates one dated lesson without changing the weekly schedule. Other options, including billing and finances, remain available. See the [calendar and phone workflow details](docs/calendar.md).
 
 ## Monthly planning
 
-Open **Monthly planning → Dates & students**, select a month, and choose **Prepare draft**. Review the generated lessons, uncheck unavailable student dates, and **Save selections** if you made changes. Use **Close dates** for holidays or a final-week closure; reopening preserves each student's exclusions. **Rebuild from current defaults** applies changes to usual classes while retaining saved selections and stable lesson IDs. After rebuilding, review new dates and students, save any selection changes, and open **Lesson resources** to arrange courts and coaches. Return to **Dates & students** to confirm the reviewed month.
+Use **Plan [month]** beside the calendar month heading. The app prepares a draft from regular classes, with usual dates preselected and student replies tracked separately. Untick unavailable dates or skip the month for one student; confirm their listed dates once they reply. The main checklist saves changes as you go. Use **Continue planning** to return to the draft. Date closures, rebuilding the draft, and detailed selections remain available under planning tools.
 
-**Confirm month** publishes active, open lessons to Schedule and freezes this draft against further rebuilding. It does not create charges or record attendance. Plans use current defaults rather than reconstructing historical enrolments. See the [monthly planning details](docs/monthly-planning.md).
+**Confirm [month]** publishes active, open lessons to Calendar and freezes this draft against further rebuilding. It does not create charges or record attendance. Plans use current defaults rather than reconstructing historical enrolments. See the [monthly planning details](docs/monthly-planning.md).
 
 ## Lesson resources
 
-Open **Monthly planning → Lesson resources**, choose a month and lesson, and review its court and coaching requirements. You can also use **Arrange resources** beside a planned lesson or open its resources from Schedule. Add resources as proposals, check availability and arrange bookings manually, then mark them confirmed and save. Recorded overlaps remain visible; suggestions do not verify external availability.
+Open **More tools → Monthly planning → Lesson resources**, choose a month and lesson, and review its court and coaching requirements. You can also use **Arrange resources** beside a planned lesson or open its resources from Calendar. Add resources as proposals, check availability and arrange bookings manually, then mark them confirmed and save. Recorded overlaps remain visible; suggestions do not verify external availability.
 
 Capacity and rate overrides apply to the selected lesson. Cost estimates distinguish confirmed arrangements, proposals, and unknown rates. Saved rates remain separate from later catalog changes. See the [lesson resources details](docs/lesson-resources.md).
 
 ## Attendance
 
-For last-minute joiners, use **Add student** in Schedule or open a day and add a student to a confirmed lesson. Register a new student inline when needed. **Attendance** also lets you add an existing student for one date and mark attendance. Trials require an explicit fee; enter zero for a free trial. An ad hoc booking can use the lesson's saved fee. These actions do not change usual classes or record payment.
+For last-minute joiners, open a lesson in Calendar and choose **Add student** on the roster. Register a new student inline when needed. **Attendance** also lets you add an existing student for one date and mark attendance. Trials require an explicit fee; enter zero for a free trial. An ad hoc booking can use the lesson's saved fee. These actions do not change usual classes or record payment.
 
-Use **Move student** to choose another confirmed lesson, including a date in another month. The original booking and its missed-lesson status remain linked to the replacement. An unused excluded date can receive a move without losing the original planning exclusion. Review class suitability and resource capacity before moving. See the [attendance details](docs/attendance.md).
+Open the student's **Booking details → Move student** to choose another confirmed lesson, including a date in another month. The original booking and its missed-lesson status remain linked to the replacement. An unused excluded date can receive a move without losing the original planning exclusion. Review class suitability and resource capacity before moving. See the [attendance details](docs/attendance.md).
 
 ## Charges and receipts
 
-Open **Billing**, choose a confirmed month, review the saved fees and billing preferences, and generate charges. Each monthly student has a combined bill; after-lesson students have a separate bill for each booking. Override an individual booking before charging when needed. Moving a booking retains one charge in its original month.
+Open **More tools → Billing**, choose a month, review the saved fees and billing preferences, and generate charges. Students awaiting a reply are not charged; a shared-fee group waits until all its included students have replied. Carried lessons are shown separately and never automatically deducted. Each monthly student has a combined bill; after-lesson students have a separate bill for each booking. Override an individual booking before charging when needed. Moving a booking retains one charge in its original month.
 
 Use **Paid** to settle the relevant outstanding balance. **Advanced** shows individual charges and allocations and lets you record a partial receipt. Attendance remains separate from payment, and retries cannot record the same receipt twice. See the [billing details](docs/billing.md) for shared lesson fees, optional court costs, and correction boundaries.
 
 ## Missed lessons and figures
 
-Open **Missed lessons** after recording an absence and generating its charge. Approve a paid absence for one makeup or a deduction from a later bill; cancelling an unpaid lesson creates no paid credit. Reverse mistaken decisions explicitly while retaining their history. See the [missed-lesson details](docs/missed-lessons.md) for eligibility, partial-payment boundaries, and version protection.
+Open **More tools → Missed lessons** after recording an absence and generating its charge. Approve a paid absence for one makeup or a deduction from a later bill; cancelling an unpaid lesson creates no paid credit. Reverse mistaken decisions explicitly while retaining their history. See the [missed-lesson details](docs/missed-lessons.md) for eligibility, partial-payment boundaries, and version protection.
 
-Open **Figures** to inspect confirmed lessons, daily estimates, and monthly totals by currency. Income, cash received, outstanding fees, and unused credits stay separate. Add expenses to a lesson or the month; general monthly costs are not spread across lessons or days. Unknown prices make profit incomplete, and proposed resources remain separate from booked costs. See the [figures and expense details](docs/lesson-figures.md).
+Open **More tools → Figures** to inspect confirmed lessons, daily estimates, and monthly totals by currency. Income, cash received, outstanding fees, and unused credits stay separate. Add expenses to a lesson or the month; general monthly costs are not spread across lessons or days. Unknown prices make profit incomplete, and proposed resources remain separate from booked costs. See the [figures and expense details](docs/lesson-figures.md).
 
 ## Backup and recovery
 

@@ -1,16 +1,9 @@
 <div class="page-heading">
   <div>
     <h1>Attendance</h1>
-    <p class="page-copy">
-      Record what happened, add a student for one date, or move a booking. Weekly enrolments stay as
-      planned.
-    </p>
+    <p class="page-copy">Choose a lesson, then mark each student present or absent.</p>
   </div>
 </div>
-<p class="payment-note">
-  Attendance is separate from payment. These actions do not collect money, settle bills or issue
-  credits. Use Billing for payments and Missed lessons for approved makeups or credits.
-</p>
 <div class="field-row">
   <div class="field">
     <label for="attendance-month">Attendance month</label>
@@ -74,10 +67,6 @@
       >{{ roster.lesson.participant_count }} booked {{ roster.lesson.participant_count === 1 ?
       'student' : 'students' }}</strong
     >
-  </p>
-  <p class="field-help">
-    Headcount includes absent students with a booking. Moving a student changes the booked
-    headcount; marking attendance does not.
   </p>
   <div class="form-actions">
     <button
@@ -227,7 +216,7 @@
     </div>
   </fieldset>
 </section>
-} @if (hasChanges()) {
+} @if (additionDraft() || moveDraft()) {
 <div class="draft-notice" role="status">
   <p>Changes are unsaved. Save or discard before changing lesson or leaving this workspace.</p>
   <button class="secondary-button" type="button" [disabled]="busy()" (click)="discard()">
@@ -236,7 +225,14 @@
 </div>
 }
 <section class="roster-section" aria-label="Student attendance">
-  <h2>Students</h2>
+  <div class="roster-heading">
+    <h2>Students</h2>
+    @if (roster.lesson.participant_count > 0) {
+    <span role="status">
+      {{ unmarkedCount() === 0 ? 'Attendance complete' : unmarkedCount() + ' left to mark' }}
+    </span>
+    }
+  </div>
   <div class="record-list">
     @for (participant of roster.participants; track participant.id) {
     <article class="record-card" [attr.aria-label]="participant.student_name + ' attendance'">
@@ -244,11 +240,15 @@
         <h3>{{ participant.student_name }}</h3>
         <span class="status-badge">{{ participant.participation_type_name }}</span>
       </div>
-      <p>Saved fee: {{ feeLabel(participant) }}</p>
       @if (participant.booking_status === bookingStatus.Moved) {
       <p class="booking-note">
         <strong>Moved to another lesson.</strong> Original attendance: {{
         attendanceLabel(participant.attendance_status) }}.
+      </p>
+      } @else if (participant.advance_notice) {
+      <p class="booking-note">
+        {{ participant.paid_rollover ? 'Not coming · Paid lesson carried forward.' : 'Not coming ·
+        Advance notice recorded.' }}
       </p>
       } @else if (!participant.effective_included) {
       <p class="booking-note">
@@ -280,7 +280,7 @@
         [disabled]="!canStart()"
         (click)="editAttendance(participant)"
       >
-        Edit attendance or note
+        Edit note
       </button>
       } @if (attendanceDraft(); as draft) { @if (draft.participantId === participant.id) {
       <div class="field">
@@ -293,35 +293,49 @@
           (input)="changeNote($event)"
         ></textarea>
       </div>
-      <button
-        class="primary-button"
-        type="button"
-        [disabled]="busy() || stale()"
-        (click)="saveAttendance()"
-      >
-        {{ saving() ? 'Saving attendance…' : 'Save attendance' }}
-      </button>
-      } } @if (participant.attendance_note) {
-      <p>Saved note: {{ participant.attendance_note }}</p>
-      } @if (participant.attendance_status === attendanceStatus.Absent) {
-      <p class="field-help">
-        Absence retained for later makeup or credit review. No credit has been issued by this
-        attendance action.
-      </p>
-      } @if (participant.effective_included) {
       <div class="form-actions">
         <button
-          class="secondary-button"
+          class="primary-button"
           type="button"
-          [disabled]="!canStart() || participant.attendance_status === attendanceStatus.Present"
-          (click)="startMove(participant)"
+          [disabled]="busy() || stale()"
+          (click)="saveAttendance()"
         >
-          Move student
+          {{ saving() ? 'Saving attendance…' : 'Save attendance' }}
+        </button>
+        <button class="secondary-button" type="button" [disabled]="busy()" (click)="discard()">
+          Discard changes
         </button>
       </div>
-      @if (participant.attendance_status === attendanceStatus.Present) {
-      <p class="field-help">Correct present attendance before moving this booking.</p>
-      } } } @if (historyFor(participant).length > 1) {
+      } } @if (participant.attendance_note) {
+      <p>Saved note: {{ participant.attendance_note }}</p>
+      } }
+      <details class="booking-details">
+        <summary>Booking details</summary>
+        <p>Saved fee: {{ feeLabel(participant) }}</p>
+        <p class="field-help">
+          Use More tools → Billing for payments and More tools → Missed lessons for makeups or
+          credits.
+        </p>
+        @if (participant.attendance_status === attendanceStatus.Absent) {
+        <p class="field-help">
+          Marking a student absent does not issue a credit or change their payment.
+        </p>
+        } @if (participant.effective_included) {
+        <div class="form-actions">
+          <button
+            class="secondary-button"
+            type="button"
+            [disabled]="!canStart() || participant.attendance_status === attendanceStatus.Present"
+            (click)="startMove(participant)"
+          >
+            Move student
+          </button>
+        </div>
+        @if (participant.attendance_status === attendanceStatus.Present) {
+        <p class="field-help">Correct present attendance before moving this booking.</p>
+        } }
+      </details>
+      @if (historyFor(participant).length > 1) {
       <details class="history">
         <summary>Lesson history for {{ participant.student_name }}</summary>
         <ol>
@@ -340,7 +354,7 @@
     </article>
     } @empty {
     <p class="state-panel">
-      No students on this lesson yet. Add an ad hoc participant or trial to begin.
+      No students are booked for this lesson yet. Choose Add participant to add one.
     </p>
     }
   </div>

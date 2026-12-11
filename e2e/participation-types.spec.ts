@@ -41,7 +41,7 @@ test('custom participation names apply to existing bookings after an acknowledge
   });
   const lesson: PlannedLesson = lessonsForSlot(plan, fixture.slot.id)[0];
   const name: string = `Guest player ${uniqueCatalogSuffix(testInfo)}`;
-  await page.getByRole('button', { name: 'Resources', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Participation types', exact: true }).click();
   await page.getByRole('button', { name: 'Add participation type', exact: true }).click();
   await page.getByLabel('Participation type name', { exact: true }).fill(name);
@@ -68,7 +68,7 @@ test('custom participation names apply to existing bookings after an acknowledge
   });
   await expect(participant).toContainText(name);
 
-  await page.getByRole('button', { name: 'Resources', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Participation types', exact: true }).click();
   await page.getByRole('button', { name: `Edit ${name}`, exact: true }).click();
   const renamed: string = `Visiting player ${uniqueCatalogSuffix(testInfo)}`;

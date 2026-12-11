@@ -1,8 +1,13 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
+  effect,
   DestroyRef,
   inject,
+  output,
+  OutputEmitterRef,
+  Signal,
   signal,
   WritableSignal,
 } from '@angular/core';
@@ -15,11 +20,14 @@ import {
   ClassTypeRecord,
   RecurringSlotInput,
   RecurringSlotRecord,
+  StudentRecord,
+  studentInput,
   VenueRecord,
   Weekday,
 } from '../../data-access/catalog.models';
 import { CatalogEditor, ListStatus } from '../../ui/catalog-editor';
 import { optionalText } from '../../ui/field-values';
+import { WorkspaceNavigation, WorkspaceView } from '../../../../workspace-navigation';
 
 interface SlotControls {
   readonly name: FormControl<string>;
@@ -33,6 +41,7 @@ interface SlotControls {
 interface SlotReferences {
   readonly classTypes: CatalogList<ClassTypeRecord>;
   readonly venues: CatalogList<VenueRecord>;
+  readonly students: CatalogList<StudentRecord>;
 }
 interface WeekdayOption {
   readonly value: Weekday;
@@ -44,15 +53,47 @@ interface WeekdayOption {
   imports: [ReactiveFormsModule],
   templateUrl: './regular-classes.html',
   styleUrl: '../../ui/catalog.css',
+  styles: `
+    .usual-students {
+      margin: 0.75rem 0;
+      border-block: 1px solid var(--border);
+    }
+    .usual-students summary {
+      color: var(--green);
+      cursor: pointer;
+      padding: 0.75rem 0;
+      font-weight: 650;
+    }
+    .usual-student {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-block: 0.5rem;
+    }
+    .usual-students form {
+      margin-block: 1rem;
+    }
+  `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RegularClasses {
+  readonly pendingChangesChange: OutputEmitterRef<boolean> = output<boolean>();
+  protected readonly navigation: WorkspaceNavigation = inject(WorkspaceNavigation);
+  protected readonly workspaceView: typeof WorkspaceView = WorkspaceView;
   private readonly api: CatalogApi = inject(CatalogApi);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   protected readonly listStatus: typeof ListStatus = ListStatus;
   protected readonly classTypes: WritableSignal<readonly ClassTypeRecord[]> = signal([]);
   protected readonly venues: WritableSignal<readonly VenueRecord[]> = signal([]);
+  protected readonly students: WritableSignal<readonly StudentRecord[]> = signal([]);
+  protected readonly membershipSaving: WritableSignal<boolean> = signal(false);
+  protected readonly membershipMessage: WritableSignal<string> = signal('');
   protected readonly referencesReady: WritableSignal<boolean> = signal(false);
+  protected readonly hasActiveType: Signal<boolean> = computed((): boolean =>
+    this.classTypes().some((type: ClassTypeRecord): boolean => type.is_active),
+  );
   protected readonly referencesError: WritableSignal<boolean> = signal(false);
   protected readonly formError: WritableSignal<string | null> = signal(null);
   protected readonly weekdays: readonly WeekdayOption[] = [
@@ -90,6 +131,11 @@ export class RegularClasses {
     );
 
   constructor() {
+    effect((): void =>
+      this.pendingChangesChange.emit(
+        this.membershipSaving() || this.editor.open() || this.editor.saving(),
+      ),
+    );
     this.editor.load();
     this.loadReferences();
   }
@@ -97,15 +143,67 @@ export class RegularClasses {
   protected loadReferences(): void {
     this.referencesReady.set(false);
     this.referencesError.set(false);
-    forkJoin({ classTypes: this.api.classTypes.list(true), venues: this.api.venues.list(true) })
+    forkJoin({
+      classTypes: this.api.classTypes.list(true),
+      venues: this.api.venues.list(true),
+      students: this.api.students.list(false),
+    })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (references: SlotReferences): void => {
           this.classTypes.set(references.classTypes.items);
           this.venues.set(references.venues.items);
+          this.students.set(references.students.items);
           this.referencesReady.set(true);
         },
         error: (): void => this.referencesError.set(true),
+      });
+  }
+
+  protected usualStudents(slotId: string, enrolled: boolean): readonly StudentRecord[] {
+    return this.students().filter(
+      (student: StudentRecord): boolean => student.recurring_slot_ids.includes(slotId) === enrolled,
+    );
+  }
+
+  protected changeMembership(slot: RecurringSlotRecord, studentId: string, add: boolean): void {
+    const student: StudentRecord | undefined = this.students().find(
+      (item: StudentRecord): boolean => item.id === studentId,
+    );
+    if (
+      !student ||
+      this.membershipSaving() ||
+      !slot.is_active ||
+      student.recurring_slot_ids.includes(slot.id) === add
+    )
+      return;
+    const slots: readonly string[] = add
+      ? [...student.recurring_slot_ids, slot.id]
+      : student.recurring_slot_ids.filter((id: string): boolean => id !== slot.id);
+    this.membershipSaving.set(true);
+    this.membershipMessage.set('');
+    this.api.students
+      .update(student.id, { ...studentInput(student), recurring_slot_ids: slots }, student.version)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated: StudentRecord): void => {
+          this.students.update((students: readonly StudentRecord[]): readonly StudentRecord[] =>
+            students.map((item: StudentRecord): StudentRecord =>
+              item.id === updated.id ? updated : item,
+            ),
+          );
+          this.membershipSaving.set(false);
+          this.membershipMessage.set(
+            `${student.name} ${add ? 'added to' : 'removed from'} ${slot.name}. Existing lessons are unchanged.`,
+          );
+        },
+        error: (): void => {
+          this.membershipSaving.set(false);
+          this.membershipMessage.set(
+            'The change could not be saved. Check the refreshed class list and try again.',
+          );
+          this.loadReferences();
+        },
       });
   }
 

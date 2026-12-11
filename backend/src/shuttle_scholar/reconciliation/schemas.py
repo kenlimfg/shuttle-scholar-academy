@@ -2,6 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
+from shuttle_scholar.attendance.schemas import MoveOption, RosterRequest
 from shuttle_scholar.management.schemas import Notes, PositiveNumber, ReferenceId
 from shuttle_scholar.reconciliation.domain import EntitlementStatus
 
@@ -15,6 +16,20 @@ class ReconciliationRequest(BaseModel):
 
 class ApprovalRequest(ReconciliationRequest):
     bill_version: PositiveNumber
+
+
+class AdvanceNoticeRequest(RosterRequest):
+    bill_version: PositiveNumber | None
+    carry_over: bool
+
+
+class AdvanceNoticeOptions(BaseModel):
+    version: int
+    bill_version: int | None
+    can_carry_over: bool
+    payment_note: str
+    reply_month: str | None = None
+    lessons: list[MoveOption]
 
 
 class MakeupRequest(ReconciliationRequest):
@@ -78,3 +93,15 @@ class ReconciliationResponse(BaseModel):
     business_timezone: str
     candidates: list[ReconciliationCandidate]
     entitlements: list[EntitlementResponse]
+
+
+class AvailableCarryover(BaseModel):
+    id: str
+    version: int
+    student_id: str
+    student_name: str
+    lesson_title: str
+    source_month: str
+    starts_at: datetime
+    amount_minor: int
+    currency: str

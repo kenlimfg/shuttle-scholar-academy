@@ -11,7 +11,6 @@
       </svg>
       <div>
         <p class="brand-name">Shuttle Scholar</p>
-        <p class="brand-description">Badminton coaching</p>
       </div>
     </div>
     <div class="header-actions">
@@ -21,16 +20,6 @@
       <span class="sample-badge live-badge">Live workspace</span>
       } @if (auth.session(); as session) {
       <span class="signed-in-name">{{ session.user.display_name }}</span>
-      @if (session.user.role === userRole.Owner) {
-      <button
-        class="header-button"
-        type="button"
-        [disabled]="pendingWorkspaceChanges()"
-        (click)="toggleAccounts()"
-      >
-        {{ activeView() === workspaceView.Accounts ? 'Back to schedule' : 'Manage accounts' }}
-      </button>
-      }
       <button
         class="header-button"
         type="button"
@@ -44,78 +33,60 @@
   </div>
   @if (auth.session()?.user.role === userRole.Owner) {
   <nav class="workspace-nav" aria-label="Workspace">
-    <button
-      class="header-button"
-      type="button"
-      [attr.aria-pressed]="activeView() === workspaceView.Schedule"
-      [disabled]="pendingWorkspaceChanges()"
-      (click)="navigateTo(workspaceView.Schedule)"
+    <div class="everyday-nav">
+      @for (item of everydayItems; track item.view) {
+      <button
+        class="header-button"
+        type="button"
+        [attr.aria-pressed]="activeTab() === item.view"
+        [disabled]="pendingWorkspaceChanges()"
+        (click)="navigateTo(item.view)"
+      >
+        {{ item.label }}
+      </button>
+      }
+      <button
+        #moreButton
+        class="header-button more-button"
+        type="button"
+        aria-controls="more-destinations"
+        [attr.aria-expanded]="moreOpen()"
+        [disabled]="pendingWorkspaceChanges()"
+        (click)="toggleMore()"
+      >
+        More tools
+      </button>
+    </div>
+    <div
+      id="more-destinations"
+      class="more-panel"
+      [hidden]="!moreOpen()"
+      (keydown.escape)="moreOpen.set(false); moreButton.focus()"
     >
-      Schedule
-    </button>
-    <button
-      class="header-button"
-      type="button"
-      [attr.aria-pressed]="activeView() === workspaceView.Resources || activeView() === workspaceView.Students"
-      [disabled]="pendingWorkspaceChanges()"
-      (click)="navigateTo(workspaceView.Resources)"
-    >
-      Resources
-    </button>
-    <button
-      class="header-button"
-      type="button"
-      [attr.aria-pressed]="activeView() === workspaceView.RegularClasses"
-      [disabled]="pendingWorkspaceChanges()"
-      (click)="navigateTo(workspaceView.RegularClasses)"
-    >
-      Regular classes
-    </button>
-    <button
-      class="header-button"
-      type="button"
-      [attr.aria-pressed]="activeView() === workspaceView.MonthlyPlanning || activeView() === workspaceView.LessonResources"
-      [disabled]="pendingWorkspaceChanges()"
-      (click)="navigateTo(workspaceView.MonthlyPlanning)"
-    >
-      Monthly planning
-    </button>
-    <button
-      class="header-button"
-      type="button"
-      [attr.aria-pressed]="activeView() === workspaceView.Attendance"
-      [disabled]="pendingWorkspaceChanges()"
-      (click)="navigateTo(workspaceView.Attendance)"
-    >
-      Attendance
-    </button>
-    <button
-      class="header-button"
-      type="button"
-      [attr.aria-pressed]="activeView() === workspaceView.Billing"
-      [disabled]="pendingWorkspaceChanges()"
-      (click)="navigateTo(workspaceView.Billing)"
-    >
-      Billing
-    </button>
-    <button
-      class="header-button"
-      type="button"
-      [attr.aria-pressed]="activeView() === workspaceView.Reconciliation"
-      [disabled]="pendingWorkspaceChanges()"
-      (click)="navigateTo(workspaceView.Reconciliation)"
-    >
-      Missed lessons
-    </button>
-    <button
-      class="header-button"
-      type="button"
-      [attr.aria-pressed]="activeView() === workspaceView.Reporting"
-      [disabled]="pendingWorkspaceChanges()"
-      (click)="navigateTo(workspaceView.Reporting)"
-    >
-      Figures
-    </button>
+      @for (group of moreGroups; track group.label) {
+      <div class="nav-group" role="group" [attr.aria-label]="group.label">
+        <p class="group-name">{{ group.label }}</p>
+        @for (item of group.items; track item.view) {
+        <button
+          class="header-button destination"
+          type="button"
+          [attr.aria-label]="item.label"
+          [attr.aria-pressed]="activeSection() === item.view"
+          [attr.aria-describedby]="item.description ? 'nav-help-' + item.view : null"
+          [disabled]="pendingWorkspaceChanges()"
+          (click)="navigateTo(item.view); mainContent.focus()"
+        >
+          <span>{{ item.label }}</span>
+          @if (item.description) {
+          <span class="destination-note" [id]="'nav-help-' + item.view"
+            >{{ item.description }}</span
+          >
+          }
+        </button>
+        }
+      </div>
+      }
+    </div>
   </nav>
   @if (activeView() === workspaceView.MonthlyPlanning || activeView() ===
   workspaceView.LessonResources) {
@@ -142,13 +113,22 @@
   } }
 </header>
 
-<main id="main-content" tabindex="-1">
+<main #mainContent id="main-content" tabindex="-1">
   @if (auth.state().status === authStatus.SignedIn) { @if (signOutError(); as error) {
   <p class="sign-out-error" role="alert">{{ error }}</p>
   } @if (pendingWorkspaceChanges()) {
   <p class="navigation-notice" role="status">
     Save or discard your changes in the current workspace before switching views or signing out.
   </p>
+  } @if (inMoreSection()) {
+  <button
+    class="back-calendar"
+    type="button"
+    [disabled]="pendingWorkspaceChanges()"
+    (click)="navigateTo(workspaceView.Schedule)"
+  >
+    ← Back to calendar
+  </button>
   } @if (activeView() === workspaceView.Accounts && auth.session()?.user.role === userRole.Owner) {
   <app-team-accounts />
   } @else if ((activeView() === workspaceView.Resources || activeView() === workspaceView.Students)
@@ -162,7 +142,7 @@
   </p>
   } } @else if (activeView() === workspaceView.RegularClasses && auth.session()?.user.role ===
   userRole.Owner) {
-  <app-regular-classes />
+  <app-regular-classes (pendingChangesChange)="pendingWorkspaceChanges.set($event)" />
   } @else if (activeView() === workspaceView.MonthlyPlanning && auth.session()?.user.role ===
   userRole.Owner) {
   <app-monthly-planning (pendingSelectionsChange)="pendingWorkspaceChanges.set($event)" />
@@ -213,7 +193,3 @@
   <app-auth-gate />
   }
 </main>
-
-<footer class="app-footer">
-  <p>Shuttle Scholar <span aria-hidden="true">/</span> A little more time for the court.</p>
-</footer>

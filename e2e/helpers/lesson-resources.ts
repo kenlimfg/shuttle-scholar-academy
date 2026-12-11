@@ -13,6 +13,7 @@ import {
   uniqueCatalogSuffix,
   type CatalogRecord,
 } from './catalog.js';
+import { openMoreDestination } from './navigation.js';
 import { createFixtureRecord } from './planning.js';
 
 export enum ResourceKind {
@@ -214,10 +215,7 @@ export async function openLessonResources(
   month: string,
   lessonId: string,
 ): Promise<void> {
-  await page
-    .getByRole('navigation', { name: 'Workspace', exact: true })
-    .getByRole('button', { name: 'Monthly planning', exact: true })
-    .click();
+  await openMoreDestination(page, 'Monthly planning');
   await page.getByRole('button', { name: 'Lesson resources', exact: true }).click();
   await expect(page.getByLabel('Resource month', { exact: true })).toBeEnabled();
   if ((await page.getByLabel('Resource month', { exact: true }).inputValue()) !== month) {

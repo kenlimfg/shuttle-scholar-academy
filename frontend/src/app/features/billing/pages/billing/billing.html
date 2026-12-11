@@ -82,6 +82,12 @@
 } @else if (data(); as current) {
 <section class="billing-toolbar" aria-label="Generate bills">
   <div>
+    @if (heldBookings()) {
+    <p class="form-message">
+      {{ heldBookings() }} {{ heldBookings() === 1 ? 'booking is' : 'bookings are' }} waiting for
+      date confirmations. These bookings will not be billed yet.
+    </p>
+    }
     <p class="field-help">
       Monthly bills group a student's bookings. After-lesson bills keep each booking separate. Saved
       fees and booking preferences apply.
@@ -99,7 +105,7 @@
     <button
       class="primary-button"
       type="button"
-      [disabled]="!canEdit() || current.bookings.length === 0"
+      [disabled]="!canEdit() || current.bookings.length === heldBookings()"
       (click)="generate()"
     >
       Generate charges
@@ -136,7 +142,31 @@
       <div>
         <h3 [id]="'bill-' + bill.id">{{ bill.student_name }}</h3>
         <p class="field-help">{{ billLabel(bill) }}</p>
-        @if (bill.billing_frequency === frequency.AfterLesson) {
+        @for (credit of carryoversFor(bill); track credit.id) {
+        <details class="carryover-review">
+          <summary>
+            Paid lesson carried from {{ credit.source_month }} · {{ money(credit.amount_minor,
+            credit.currency) }}
+          </summary>
+          <p>{{ credit.lesson_title }}. This credit has not been deducted.</p>
+          @if (bill.balance_minor >= credit.amount_minor) {
+          <p>
+            Applying it leaves {{ money(bill.balance_minor - credit.amount_minor, bill.currency) }}
+            due on this bill.
+          </p>
+          <button
+            class="secondary-button"
+            type="button"
+            [disabled]="!canEdit()"
+            (click)="applyCarryover(bill, credit)"
+          >
+            Apply credit to this bill
+          </button>
+          } @else {
+          <p>This bill cannot take the whole credit. It remains available.</p>
+          }
+        </details>
+        } @if (bill.billing_frequency === frequency.AfterLesson) {
         <p class="field-help">{{ bill.charges[0].lesson_title }}</p>
         }
       </div>
@@ -325,7 +355,9 @@
         {{ feeLabel(booking) }} · {{ booking.billing_frequency === frequency.Monthly ? 'Monthly
         billing' : 'After-lesson billing' }}
       </p>
-      @if (booking.pricing_issue) {
+      @if (booking.awaiting_reply) {
+      <p class="field-help">Waiting for date confirmations before billing.</p>
+      } @if (booking.pricing_issue) {
       <p class="form-message error-message">{{ booking.pricing_issue }}</p>
       } @else if (booking.amount_minor !== null) {
       <p>Lesson fee share {{ money(booking.amount_minor, booking.currency) }}</p>

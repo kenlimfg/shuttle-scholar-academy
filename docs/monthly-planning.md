@@ -4,14 +4,14 @@ P05 implements the draft/review/confirm workflow in the [requirements](requireme
 
 ## Behaviour
 
-Open **Monthly planning → Dates & students**. The workflow guidance explains the next step for the selected month:
+Open **Plan [month]** beside the displayed calendar month. A draft resumes through **Continue planning**; publishing never creates bills.
 
 1. **Prepare draft** creates dated lessons from current regular classes and student enrolments.
-2. Review lessons and student dates, close unavailable dates, and **Save selections** if changed.
-3. Use **Arrange resources** on a lesson or the **Lesson resources** section to arrange courts and coaches. Save resource changes before returning to **Dates & students**.
-4. **Confirm month** publishes the reviewed lessons to Schedule. Generate charges separately in Billing.
+2. Expand a class and a student to review their dates. Changes to expected dates autosave; **Confirm listed dates** records that student's reply. **Skip [month]** excludes the student's open dates in this class for this month only. A preselected student is expected, not automatically confirmed, billed or present.
+3. **Courts and coaches by date** opens assignments without changing any replies. Use **Lesson details and planning tools** for closures, archived occurrences or rebuilding.
+4. **Confirm [month]** publishes the reviewed lessons to the calendar. For an outstanding late reply, the coach can untick unavailable dates and **Confirm listed dates** together. Already billed, attended, moved, or otherwise handled bookings cannot be silently changed. Other students’ bookings and payments stay intact. Generate charges separately in Billing; regular bookings awaiting replies are held. Available older paid entitlements appear separately, not as automatic deductions.
 
-**Rebuild from current defaults** refreshes an unconfirmed draft when regular classes, enrolments, or other defaults change, including class fees, capacities, and student billing preferences. It returns you to the review step; it does not publish the month. Review newly generated dates and students, save changes, check resources, then confirm. Last-minute additions after confirmation belong in Schedule's **Add student** flow and do not require rebuilding the month.
+**Rebuild from current defaults** refreshes an unconfirmed draft when regular classes, enrolments, or other defaults change, including class fees, capacities, and student billing preferences. It returns you to the review step; it does not publish the month. Review newly generated dates and students, save changes, check resources, then confirm. Last-minute additions after confirmation belong in the calendar's **Add student** flow and do not require rebuilding the month.
 
 Prepare a selected month to expand active weekly classes into dated lessons, with active enrolled students included by default. Review individual student dates and close/reopen class dates, including a date range within the month. Closures affect currently generated lessons; review new occurrences after rebuilding from changed defaults.
 
@@ -28,6 +28,8 @@ All endpoints use `/api/v1/monthly-plans/{YYYY-MM}`, require an owner session, a
 | GET | None | Read a plan. |
 | POST `/generate` | `{version: null}` or `{version: number}` | Null creates once, or returns the existing plan without rebuilding. A version explicitly rebuilds a draft from current defaults. |
 | PUT `/selections` | `{version, selections: [{lesson_id, student_id, included}]}` | Change individual date selections atomically. |
+| PUT `/replies` | `{version, recurring_slot_id, student_id, confirmed, include_all?, expected_lesson_ids?}` | Record one class member’s monthly reply (including after publication). In drafts, optionally set all open dates together. For late replies to a published plan, optionally list the exact expected lesson IDs; only untouched, unbilled dates may change. |
+| POST `/lessons` | `{request_id, local_date, title, start_time, duration_minutes, class_type_id, venue_id, student_ids}` | Publish one dated lesson only. A repeated identical request returns the same lesson; it does not change recurring enrolments or publish other lessons. |
 | PUT `/closures` | `{version, start_date, end_date, recurring_slot_id: string or null, closed}` | Close/reopen matching generated lessons within this month. Null slot means all classes. |
 | POST `/confirm` | `{version}` | Freeze a reviewed draft. No charge creation. |
 

@@ -71,6 +71,7 @@ describe('Monthly planning workspace navigation', (): void => {
       .flush({ setup_required: false, data_mode: DataMode.Sample });
     http.expectOne('/api/v1/auth/session').flush(ownerSession);
     await fixture.whenStable();
+    openMore();
     button('Monthly planning').click();
     fixture.detectChanges();
     const request: TestRequest = expectPlanRead();
@@ -91,6 +92,8 @@ describe('Monthly planning workspace navigation', (): void => {
       source_active: true,
       included: true,
       effective_included: true,
+      reply_confirmed: true,
+      is_regular_enrolment: true,
     };
     const lesson: PlannedLesson = {
       id: 'lesson-1',
@@ -120,16 +123,30 @@ describe('Monthly planning workspace navigation', (): void => {
       currency: 'SGD',
       created_at: '2026-11-28T01:00:00Z',
       updated_at: '2026-11-28T01:00:00Z',
+      carried_lessons: [],
       lessons: [lesson],
     };
+  }
+
+  function buttonName(candidate: HTMLButtonElement): string {
+    return candidate.getAttribute('aria-label') ?? candidate.textContent?.trim() ?? '';
   }
 
   function button(name: string): HTMLButtonElement {
     const result: HTMLButtonElement | undefined = Array.from(
       element.querySelectorAll<HTMLButtonElement>('button'),
-    ).find((candidate: HTMLButtonElement): boolean => candidate.textContent?.trim() === name);
+    ).find(
+      (candidate: HTMLButtonElement): boolean =>
+        !candidate.closest('[hidden]') && buttonName(candidate) === name,
+    );
     expect(result, `Expected button: ${name}`).toBeDefined();
     return result!;
+  }
+
+  function openMore(): void {
+    button('More tools').click();
+    fixture.detectChanges();
+    expect(button('More tools').getAttribute('aria-expanded')).toBe('true');
   }
 
   function selection(): HTMLInputElement {
@@ -164,26 +181,62 @@ describe('Monthly planning workspace navigation', (): void => {
   function navigationButtonNames(): readonly string[] {
     return Array.from(
       element.querySelectorAll<HTMLButtonElement>('.workspace-nav button, .header-actions button'),
-      (candidate: HTMLButtonElement): string => candidate.textContent?.trim() ?? '',
-    );
+    )
+      .filter((candidate: HTMLButtonElement): boolean => !candidate.closest('[hidden]'))
+      .map(buttonName);
   }
 
+  it('protects an open regular-class edit on tab close and releases the guard after cancellation', async (): Promise<void> => {
+    button('Regular classes').click();
+    fixture.detectChanges();
+    http.expectOne('/api/v1/recurring-slots?include_inactive=false').flush({ items: [] });
+    http
+      .expectOne('/api/v1/class-types?include_inactive=true')
+      .flush({ items: [{ id: 'group', name: 'Group', is_active: true }] });
+    http.expectOne('/api/v1/venues?include_inactive=true').flush({ items: [] });
+    http.expectOne('/api/v1/students?include_inactive=false').flush({ items: [] });
+    await fixture.whenStable();
+    button('New regular class').click();
+    await fixture.whenStable();
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+    button('Cancel').click();
+    await fixture.whenStable();
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
+  });
+
+  it('keeps everyday tasks visible and opens other destinations on request', (): void => {
+    expect(navigationButtonNames()).toEqual([
+      'Sign out',
+      'Calendar',
+      'Regular classes',
+      'Settings',
+      'More tools',
+      'Dates & students',
+      'Lesson resources',
+    ]);
+    openMore();
+    expect(button('Manage accounts')).toBeDefined();
+    expect(button('Billing')).toBeDefined();
+    button('Billing').focus();
+    button('Billing').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(button('More tools').getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(button('More tools'));
+  });
+
   it('groups students under Resources and lesson resources under Monthly planning', async (): Promise<void> => {
-    const primaryNavigation: HTMLElement = element.querySelector<HTMLElement>(
-      'nav[aria-label="Workspace"]',
-    )!;
-    expect(primaryNavigation.textContent).not.toContain('Students');
-    expect(primaryNavigation.textContent).not.toContain('Lesson resources');
     expect(
       element.querySelector('nav[aria-label="Monthly planning sections"]')?.textContent,
     ).toContain('Lesson resources');
 
-    button('Resources').click();
+    openMore();
+    button('Settings').click();
     fixture.detectChanges();
     const blocks: DeferBlockFixture[] = await fixture.getDeferBlocks();
     await blocks[0].render(DeferBlockState.Complete);
     http.expectOne('/api/v1/class-types?include_inactive=false').flush({ items: [] });
     await fixture.whenStable();
+    expect(button('More tools').getAttribute('aria-expanded')).toBe('false');
     expect(element.querySelector('nav[aria-label="Resource settings"]')?.textContent).toContain(
       'Students',
     );
@@ -196,7 +249,8 @@ describe('Monthly planning workspace navigation', (): void => {
     http.expectOne('/api/v1/recurring-slots?include_inactive=true').flush({ items: [] });
     await fixture.whenStable();
     expect(element.querySelector('app-students h1')?.textContent).toBe('Students');
-    expect(button('Resources').getAttribute('aria-pressed')).toBe('true');
+    openMore();
+    expect(button('Settings').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('keeps the month and lesson when arranging resources and returning to dates', async (): Promise<void> => {
@@ -221,6 +275,7 @@ describe('Monthly planning workspace navigation', (): void => {
     expect(resources.request.params.get('month')).toBe('2027-02');
     resources.flush({ items: [] });
     await fixture.whenStable();
+    openMore();
     expect(button('Monthly planning').getAttribute('aria-pressed')).toBe('true');
     expect(button('Lesson resources').getAttribute('aria-pressed')).toBe('true');
 
@@ -241,16 +296,18 @@ describe('Monthly planning workspace navigation', (): void => {
     http.expectOne('/api/v1/recurring-slots?include_inactive=true').flush({ items: [] });
     await fixture.whenStable();
     expect(element.querySelector('app-students h1')?.textContent).toBe('Students');
-    expect(button('Resources').getAttribute('aria-pressed')).toBe('true');
+    openMore();
+    expect(button('Settings').getAttribute('aria-pressed')).toBe('true');
     expect(button('Students').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('keeps unsaved selections in place across attempted navigation until a successful save', async (): Promise<void> => {
+    openMore();
     await excludeStudent();
     const navigationNames: readonly string[] = navigationButtonNames();
     navigationNames.forEach((name: string): void => expect(button(name).disabled).toBe(true));
     expect(navigationNotice()?.textContent).toContain('before switching views or signing out');
-    button('Resources').dispatchEvent(new Event('click'));
+    button('Settings').dispatchEvent(new Event('click'));
     button('Manage accounts').dispatchEvent(new Event('click'));
     button('Sign out').dispatchEvent(new Event('click'));
     await fixture.whenStable();
@@ -264,7 +321,7 @@ describe('Monthly planning workspace navigation', (): void => {
 
     button('Save selections').click();
     fixture.detectChanges();
-    expect(button('Resources').disabled).toBe(true);
+    expect(button('Settings').disabled).toBe(true);
     const save: TestRequest = selectionSave();
     expect(save.request.body as unknown).toEqual({
       version: 1,
@@ -287,13 +344,14 @@ describe('Monthly planning workspace navigation', (): void => {
     navigationNames.forEach((name: string): void => expect(button(name).disabled).toBe(false));
     expect(navigationNotice()).toBeNull();
 
-    button('Resources').click();
+    button('Settings').click();
     fixture.detectChanges();
     const blocks: DeferBlockFixture[] = await fixture.getDeferBlocks();
     await blocks[0].render(DeferBlockState.Complete);
     http.expectOne('/api/v1/class-types?include_inactive=false').flush({ items: [] });
     await fixture.whenStable();
-    expect(element.querySelector('h1')?.textContent).toBe('Resources');
+    expect(element.querySelector('h1')?.textContent).toBe('Settings');
+    openMore();
     button('Monthly planning').click();
     fixture.detectChanges();
     expectPlanRead().flush(savedPlan);
@@ -345,6 +403,7 @@ describe('Monthly planning workspace navigation', (): void => {
     button('Discard selection changes').click();
     await fixture.whenStable();
     expect(selection().checked).toBe(true);
+    openMore();
     expect(button('Manage accounts').disabled).toBe(false);
     expect(button('Sign out').disabled).toBe(false);
     expect(navigationNotice()).toBeNull();
@@ -375,7 +434,8 @@ describe('Monthly planning workspace navigation', (): void => {
     auth.signIn({ email: ownerSession.user.email, password: 'test-only-password' }).subscribe();
     http.expectOne('/api/v1/auth/login').flush(ownerSession);
     await fixture.whenStable();
-    expect(button('Resources').disabled).toBe(false);
+    openMore();
+    expect(button('Settings').disabled).toBe(false);
     expect(button('Manage accounts').disabled).toBe(false);
     expect(button('Sign out').disabled).toBe(false);
     button('Monthly planning').click();
@@ -445,6 +505,7 @@ describe('Monthly planning workspace navigation', (): void => {
     await fixture.whenStable();
     navigation.forEach((name: string): void => expect(button(name).disabled).toBe(false));
     expect(navigationNotice()).toBeNull();
+    openMore();
     button('Monthly planning').click();
     fixture.detectChanges();
     expectPlanRead().flush(currentPlan);
@@ -453,6 +514,7 @@ describe('Monthly planning workspace navigation', (): void => {
   });
 
   it('loads the attendance workspace on demand and guards navigation until its draft is discarded', async (): Promise<void> => {
+    openMore();
     button('Attendance').click();
     fixture.detectChanges();
     const blocks: DeferBlockFixture[] = await fixture.getDeferBlocks();
@@ -505,6 +567,7 @@ describe('Monthly planning workspace navigation', (): void => {
   });
 
   it('explains recovery when the attendance workspace cannot be downloaded', async (): Promise<void> => {
+    openMore();
     button('Attendance').click();
     fixture.detectChanges();
     const blocks: DeferBlockFixture[] = await fixture.getDeferBlocks();
@@ -516,17 +579,18 @@ describe('Monthly planning workspace navigation', (): void => {
     expect(element.querySelector('[role="alert"]')?.textContent).toContain(
       'reload this page to try again',
     );
-    expect(button('Schedule').disabled).toBe(false);
+    expect(button('Calendar').disabled).toBe(false);
     expect(navigationNotice()).toBeNull();
     http.expectNone(
       (request: HttpRequest<unknown>): boolean => request.url === '/api/v1/attendance-lessons',
     );
-    button('Schedule').click();
+    button('Calendar').click();
     await fixture.whenStable();
     expect(element.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('loads billing on demand and guards navigation while a booking billing change is pending', async (): Promise<void> => {
+    openMore();
     button('Billing').click();
     fixture.detectChanges();
     const blocks: DeferBlockFixture[] = await fixture.getDeferBlocks();
@@ -566,15 +630,15 @@ describe('Monthly planning workspace navigation', (): void => {
     await fixture.whenStable();
     button('Edit booking billing').click();
     await fixture.whenStable();
-    expect(button('Attendance').disabled).toBe(true);
+    expect(button('Calendar').disabled).toBe(true);
     expect(button('Sign out').disabled).toBe(true);
-    button('Schedule').dispatchEvent(new Event('click'));
+    button('Calendar').dispatchEvent(new Event('click'));
     await fixture.whenStable();
     expect(element.querySelector('h1')?.textContent).toBe('Billing');
     expect(navigationNotice()).not.toBeNull();
     button('Discard changes').click();
     await fixture.whenStable();
-    expect(button('Attendance').disabled).toBe(false);
+    expect(button('Calendar').disabled).toBe(false);
     expect(navigationNotice()).toBeNull();
   });
 

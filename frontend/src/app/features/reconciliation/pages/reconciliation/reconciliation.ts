@@ -15,6 +15,7 @@ import {
   WritableSignal,
   viewChild,
 } from '@angular/core';
+import { WorkspaceNavigation } from '../../../../workspace-navigation';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, Observable, Subscription } from 'rxjs';
 
@@ -83,7 +84,9 @@ export class Reconciliation {
   protected readonly entitlementStatus: typeof EntitlementStatus = EntitlementStatus;
   protected readonly loadStatus: typeof ReconciliationLoadStatus = ReconciliationLoadStatus;
   protected readonly data: WritableSignal<ReconciliationResponse | null> = signal(null);
-  protected readonly selectedMonth: WritableSignal<string> = signal(this.currentMonth());
+  protected readonly selectedMonth: WritableSignal<string> = signal(
+    inject(WorkspaceNavigation).calendarMonth() ?? this.currentMonth(),
+  );
   protected readonly status: WritableSignal<ReconciliationLoadStatus> = signal(
     ReconciliationLoadStatus.Loading,
   );

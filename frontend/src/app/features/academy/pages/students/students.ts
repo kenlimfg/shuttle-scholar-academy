@@ -16,6 +16,7 @@ import {
   RecurringSlotRecord,
   StudentInput,
   StudentRecord,
+  studentInput,
 } from '../../data-access/catalog.models';
 import { CatalogEditor, ListStatus } from '../../ui/catalog-editor';
 import { optionalText } from '../../ui/field-values';
@@ -83,7 +84,7 @@ export class Students {
     this.api.students,
     this.destroyRef,
     (record: StudentRecord | null): void => this.populateForm(record),
-    (record: StudentRecord): StudentInput => this.recordInput(record),
+    studentInput,
   );
 
   constructor() {
@@ -157,22 +158,5 @@ export class Students {
       billing_frequency: record?.billing_frequency ?? BillingFrequency.Monthly,
     });
     this.selectedSlots.set(record?.recurring_slot_ids ?? []);
-  }
-
-  private recordInput(record: StudentRecord): StudentInput {
-    return {
-      name: record.name,
-      phone: record.phone,
-      email: record.email,
-      guardian_name: record.guardian_name,
-      guardian_phone: record.guardian_phone,
-      guardian_email: record.guardian_email,
-      age_group: record.age_group,
-      level: record.level,
-      notes: record.notes,
-      billing_frequency: record.billing_frequency,
-      recurring_slot_ids: record.recurring_slot_ids,
-      is_active: record.is_active,
-    };
   }
 }

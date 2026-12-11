@@ -10,6 +10,7 @@ import {
 
 import { sampleOwner, signIn, type AccountCredentials } from './helpers/accounts.js';
 import { CatalogCollection, sessionCsrfToken } from './helpers/catalog.js';
+import { openMoreDestination } from './helpers/navigation.js';
 
 test('requires sign-in and revokes the session on sign-out', async ({
   page,
@@ -18,7 +19,7 @@ test('requires sign-in and revokes the session on sign-out', async ({
   expect(anonymousResponse.status()).toBe(401);
   await signIn(page);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Lesson schedule' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Calendar' })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
   const signedOutResponse: APIResponse = await page.request.get('/api/v1/lessons');
@@ -47,7 +48,7 @@ test('an owner can add a coach who cannot administer accounts', async ({
     password: 'Fictional-coach-only-2026!',
   };
   await signIn(page);
-  await page.getByRole('button', { name: 'Manage accounts', exact: true }).click();
+  await openMoreDestination(page, 'Manage accounts');
   await expect(page.getByRole('heading', { name: 'Team accounts', exact: true })).toBeVisible();
   const form: Locator = page.locator('form').filter({ has: page.getByLabel('Display name') });
   await form.getByLabel('Display name', { exact: true }).fill('Sample Assistant');
@@ -65,11 +66,12 @@ test('an owner can add a coach who cannot administer accounts', async ({
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
   await signIn(page, coach);
+  await expect(page.getByRole('button', { name: 'More tools', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Manage accounts', exact: true })).toHaveCount(0);
   const forbiddenResponse: APIResponse = await page.request.get('/api/v1/auth/users');
   expect(forbiddenResponse.status()).toBe(403);
   await expect(page.getByRole('button', { name: 'Students', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Resources', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Regular classes', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Monthly planning', exact: true })).toHaveCount(0);
   const collections: readonly CatalogCollection[] = Object.values(CatalogCollection);

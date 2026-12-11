@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from shuttle_scholar.attendance.domain import AttendanceStatus
+from shuttle_scholar.attendance.schemas import AttendanceResponse
 from shuttle_scholar.auth.api import SessionResponse
 from shuttle_scholar.billing.schemas import BillResponse
 from shuttle_scholar.config import Settings
@@ -94,6 +96,106 @@ def reconciler(client: TestClient, owner: SessionResponse) -> Reconciler:
     return Reconciler(client, owner)
 
 
+def test_paid_advance_notice_frees_place_and_creates_one_reversible_rollover(
+    reconciler: Reconciler,
+) -> None:
+    candidate = reconciler.prepare()
+    attendance = reconciler.biller.attendance
+    roster = attendance.read(candidate.lesson_id)
+    unmarked = attendance.roster(attendance.mark(roster, "unmarked"))
+    url = f"/api/v1/participants/{candidate.participant_id}/advance-notice"
+    preview = reconciler.client.get(url)
+    assert preview.status_code == 200 and preview.json()["can_carry_over"]
+    action = {
+        "version": unmarked.version,
+        "bill_version": candidate.bill_version,
+        "carry_over": True,
+    }
+    saved = AttendanceResponse.model_validate(
+        reconciler.client.post(url, headers=reconciler.headers, json=action).json()
+    )
+    assert saved.lesson.participant_count == unmarked.lesson.participant_count - 1
+    student = next(row for row in saved.participants if row.id == candidate.participant_id)
+    assert student.advance_notice and student.paid_rollover and not student.effective_included
+    assert student.attendance_status == AttendanceStatus.UNMARKED and student.included
+    assert reconciler.client.post(url, headers=reconciler.headers, json=action).status_code == 409
+    ledger = reconciler.read().entitlements
+    assert len(ledger) == 1 and ledger[0].amount_minor == 6500
+    assert ledger[0].status == "available"
+    assert attendance.mark(saved, "present").status_code == 409
+    restored = attendance.roster(
+        reconciler.client.post(
+            f"/api/v1/participants/{student.id}/restore-place",
+            headers=reconciler.headers,
+            json={"version": saved.version},
+        )
+    )
+    assert restored.participants == unmarked.participants
+    assert restored.lesson.participant_count == unmarked.lesson.participant_count
+    assert reconciler.read().entitlements[0].status == "reversed"
+
+
+def test_unpaid_advance_notice_does_not_create_a_credit_or_change_the_bill(
+    reconciler: Reconciler,
+) -> None:
+    candidate = reconciler.prepare(paid=False)
+    bill = reconciler.biller.read().bills[0]
+    url = f"/api/v1/participants/{candidate.participant_id}/advance-notice"
+    options = reconciler.client.get(url).json()
+    assert not options["can_carry_over"]
+    body = {
+        "version": candidate.version,
+        "bill_version": candidate.bill_version,
+        "carry_over": True,
+    }
+    assert reconciler.client.post(url, headers=reconciler.headers, json=body).status_code == 409
+    body["carry_over"] = False
+    result = reconciler.client.post(url, headers=reconciler.headers, json=body)
+    assert result.status_code == 200 and result.json()["participants"][0]["advance_notice"]
+    assert reconciler.read().entitlements == [] and reconciler.biller.read().bills[0] == bill
+
+
+def test_restoring_notice_cannot_erase_a_consumed_credit(reconciler: Reconciler) -> None:
+    candidate = reconciler.prepare()
+    url = f"/api/v1/participants/{candidate.participant_id}"
+    saved = reconciler.biller.attendance.roster(
+        reconciler.client.post(
+            url + "/advance-notice",
+            headers=reconciler.headers,
+            json={
+                "version": candidate.version,
+                "bill_version": candidate.bill_version,
+                "carry_over": True,
+            },
+        )
+    )
+    entitlement = reconciler.read().entitlements[0]
+    later = reconciler.later_bill(candidate.student_id)
+    carried = reconciler.biller.read("2027-01").carryovers
+    assert [(row.id, row.student_id, row.amount_minor) for row in carried] == [
+        (entitlement.id, candidate.student_id, 6500)
+    ]
+    assert [item.id for item in reconciler.biller.read("2027-01").carryovers] == [entitlement.id]
+    applied = reconciler.entitlement(
+        reconciler.action(
+            entitlement, "apply-credit", target_bill_id=later.id, bill_version=later.version
+        )
+    )
+    blocked = reconciler.client.post(
+        url + "/restore-place", headers=reconciler.headers, json={"version": saved.version}
+    )
+    assert blocked.status_code == 409 and "has been used" in blocked.json()["detail"]
+    assert reconciler.biller.attendance.read(candidate.lesson_id).participants[0].advance_notice
+    bill = next(row for row in reconciler.biller.read("2027-01").bills if row.id == later.id)
+    assert bill.credited_minor == entitlement.amount_minor and bill.received_minor == 0
+    assert reconciler.read().entitlements[0].version == applied.version
+    reconciler.entitlement(reconciler.action(applied, "reverse"))
+    restored = reconciler.biller.attendance.read(candidate.lesson_id)
+    assert (
+        restored.participants[0].effective_included and not restored.participants[0].advance_notice
+    )
+
+
 def test_paid_absence_carries_65_and_reduces_later_260_to_195_once(
     reconciler: Reconciler,
 ) -> None:
@@ -113,6 +215,7 @@ def test_paid_absence_carries_65_and_reduces_later_260_to_195_once(
         )
     )
     assert applied.status == "credit_applied"
+    assert reconciler.biller.read("2027-01").carryovers == []
     saved = next(row for row in reconciler.biller.read("2027-01").bills if row.id == later.id)
     assert saved.total_minor == 26000 and saved.balance_minor == 19500
     assert saved.credited_minor == 6500 and saved.received_minor == 0

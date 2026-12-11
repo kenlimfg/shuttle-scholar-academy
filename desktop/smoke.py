@@ -446,8 +446,35 @@ def check_attendance(
         },
         csrf_token,
     )
-    client.request_json(
+    published = client.request_json(
         f"{plan_path}/confirm", "POST", {"version": excluded.get("version")}, csrf_token
+    )
+    held = client.request_json(
+        "/api/v1/billing/2026-12/generate", "POST", {"include_court_costs": False}, csrf_token
+    )
+    bookings = held.get("bookings")
+    if (
+        held.get("bills") != []
+        or not isinstance(bookings, list)
+        or len(bookings) != 3
+        or not all(
+            isinstance(booking, dict)
+            and booking.get("awaiting_reply") is True
+            and booking.get("charge_id") is None
+            for booking in bookings
+        )
+    ):
+        raise AssertionError("The package must hold all three bookings until the student replies.")
+    client.request_json(
+        f"{plan_path}/replies",
+        "PUT",
+        {
+            "version": published.get("version"),
+            "recurring_slot_id": required_string(lessons[0], "recurring_slot_id"),
+            "student_id": student_id,
+            "confirmed": True,
+        },
+        csrf_token,
     )
     source_path = f"/api/v1/lessons/{source_id}/attendance"
     target_path = f"/api/v1/lessons/{target_id}/attendance"

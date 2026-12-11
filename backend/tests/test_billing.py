@@ -28,7 +28,7 @@ class Biller:
     def __init__(self, client: TestClient, owner: SessionResponse) -> None:
         self.client = client
         self.catalog = CatalogClient(client, owner)
-        self.attendance = AttendanceClient(self.catalog)
+        self.attendance = AttendanceClient(self.catalog, confirm_replies=True)
         self.planner = self.attendance.planner
 
     def read(self, month: str = "2026-12") -> BillingResponse:
@@ -77,6 +77,31 @@ class Biller:
 @pytest.fixture
 def biller(client: TestClient, owner: SessionResponse) -> Biller:
     return Biller(client, owner)
+
+
+def test_awaiting_students_do_not_generate_charges_until_they_reply(biller: Biller) -> None:
+    source = biller.planner.source(fee=6500)
+    month = "2026-12"
+    plan = biller.planner.generate(month)
+    plan = biller.planner.plan(biller.planner.request(month, "confirm", {"version": plan.version}))
+    held = biller.detail(biller.generate(month))
+    assert held.bookings and all(row.awaiting_reply for row in held.bookings)
+    assert held.bills == []
+    confirmed = record_id(source.students[0])
+    reply = biller.client.put(
+        f"/api/v1/monthly-plans/{month}/replies",
+        headers=biller.catalog.headers,
+        json={
+            "version": plan.version,
+            "recurring_slot_id": record_id(source.slot),
+            "student_id": confirmed,
+            "confirmed": True,
+        },
+    )
+    assert reply.status_code == 200, reply.text
+    result = biller.detail(biller.generate(month))
+    assert [bill.student_id for bill in result.bills] == [confirmed]
+    assert all(row.awaiting_reply == (row.student_id != confirmed) for row in result.bookings)
 
 
 def test_four_snapshotted_lessons_total_260_and_generation_does_not_record_attendance(

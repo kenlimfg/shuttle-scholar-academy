@@ -7,6 +7,9 @@ from shuttle_scholar.planning.schemas import (
     ClosuresRequest,
     GenerateRequest,
     MonthlyPlanResponse,
+    OneDateRequest,
+    OneDateResponse,
+    ReplyRequest,
     SelectionsRequest,
     VersionRequest,
 )
@@ -42,6 +45,20 @@ def select_dates(
     month: MonthPath, body: SelectionsRequest, service: PlanningService
 ) -> MonthlyPlanResponse:
     return service.select_dates(month, body)
+
+
+@router.put("/{month}/replies")
+def record_reply(
+    month: MonthPath, body: ReplyRequest, service: PlanningService
+) -> MonthlyPlanResponse:
+    return service.record_reply(month, body)
+
+
+@router.post("/{month}/lessons", status_code=201)
+def add_one_date_lesson(
+    month: MonthPath, body: OneDateRequest, service: PlanningService
+) -> OneDateResponse:
+    return service.add_one_date_lesson(month, body)
 
 
 @router.put("/{month}/closures")

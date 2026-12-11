@@ -32,6 +32,8 @@ export interface AttendanceParticipant {
   readonly included: boolean;
   readonly source_active: boolean;
   readonly operational_added: boolean;
+  readonly advance_notice?: boolean;
+  readonly paid_rollover?: boolean;
   readonly effective_included: boolean;
   readonly fee_amount_minor: number | null;
   readonly fee_unit: RateUnit;
@@ -84,9 +86,29 @@ export interface MoveInput {
   readonly version: number;
   readonly target_lesson_id: string;
   readonly target_version: number;
+  readonly same_week?: boolean;
 }
 
 export interface MoveResult {
   readonly source: AttendanceRoster;
   readonly target: AttendanceRoster;
+}
+
+export interface AttendanceMark {
+  readonly participant_id: string;
+  readonly status: AttendanceStatus;
+}
+
+export interface WeeklyMoveOption {
+  readonly lesson: ResourceLesson;
+  readonly version: number;
+}
+
+export interface AdvanceNoticeOptions {
+  readonly version: number;
+  readonly bill_version: number | null;
+  readonly can_carry_over: boolean;
+  readonly payment_note: string;
+  readonly reply_month: string | null;
+  readonly lessons: readonly WeeklyMoveOption[];
 }

@@ -46,7 +46,7 @@ class ExpenseService(OwnerCatalogAccess):
             )
             if plan is None or plan.month != request.month:
                 raise CatalogConflict("Choose a lesson in this expense's month.")
-            if plan.status != "confirmed":
+            if plan.status != "confirmed" and not lesson.is_one_off:
                 raise CatalogConflict("Confirm the monthly plan before recording lesson expenses.")
             if not lesson.source_active or lesson.is_closed:
                 raise CatalogConflict("Choose an active, open lesson for this expense.")

@@ -1,4 +1,5 @@
 import { BillingFrequency, FeeScope, RateUnit } from '../../academy/data-access/catalog.models';
+import { AvailableCarryover } from '../../reconciliation/data-access/reconciliation.models';
 
 export interface BillingBooking {
   readonly participant_id: string;
@@ -17,6 +18,7 @@ export interface BillingBooking {
   readonly amount_minor: number | null;
   readonly pricing_issue: string | null;
   readonly charge_id: string | null;
+  readonly awaiting_reply?: boolean;
 }
 
 export interface Charge {
@@ -71,6 +73,7 @@ export interface BillingResponse {
   readonly business_timezone: string;
   readonly bookings: readonly BillingBooking[];
   readonly bills: readonly Bill[];
+  readonly carryovers?: readonly AvailableCarryover[];
 }
 
 export interface BookingBillingRequest {

@@ -52,6 +52,23 @@ export interface StudentInput extends ActiveRecord {
   readonly recurring_slot_ids: readonly string[];
 }
 export interface StudentRecord extends StudentInput, CatalogRecord {}
+
+export function studentInput(record: StudentRecord): StudentInput {
+  return {
+    name: record.name,
+    phone: record.phone,
+    email: record.email,
+    guardian_name: record.guardian_name,
+    guardian_phone: record.guardian_phone,
+    guardian_email: record.guardian_email,
+    age_group: record.age_group,
+    level: record.level,
+    notes: record.notes,
+    billing_frequency: record.billing_frequency,
+    recurring_slot_ids: record.recurring_slot_ids,
+    is_active: record.is_active,
+  };
+}
 export interface ParticipationTypeInput extends ActiveRecord {
   readonly kind: ParticipationKind;
 }

@@ -3,7 +3,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import text
+from sqlalchemy import MetaData, select, text
 
 from shuttle_scholar.config import Settings
 from shuttle_scholar.migrations import __file__ as migration_path
@@ -11,9 +11,6 @@ from shuttle_scholar.persistence.database import Database
 from shuttle_scholar.persistence.models import (
     BusinessRecord,
     ClassTypeRecord,
-    LessonParticipantRecord,
-    LessonRecord,
-    MonthlyPlanRecord,
     ParticipantMoveRecord,
     RecurringSlotRecord,
     StudentRecord,
@@ -31,6 +28,8 @@ def test_p07_upgrade_preserves_moves_attendance_prices_and_creates_no_financial_
         with database.engine.execution_options(write=True).begin() as connection:
             config.attributes["connection"] = connection
             command.upgrade(config, "0005_attendance_and_moves")
+        prior = MetaData()
+        prior.reflect(bind=database.engine)
         with database.session_factory.begin() as session:
             session.add(BusinessRecord(id="academy", name="Academy", timezone="Asia/Singapore"))
             session.flush()
@@ -45,8 +44,12 @@ def test_p07_upgrade_preserves_moves_attendance_prices_and_creates_no_financial_
                     fee_unit="lesson",
                 )
             )
-            session.add(
-                MonthlyPlanRecord(
+            session.execute(
+                prior.tables["monthly_plans"]
+                .insert()
+                .values(
+                    created_at=datetime.now(UTC),
+                    updated_at=datetime.now(UTC),
                     id="plan",
                     business_id="academy",
                     month="2026-12",
@@ -71,8 +74,11 @@ def test_p07_upgrade_preserves_moves_attendance_prices_and_creates_no_financial_
             session.flush()
             for lesson_id, local_day in [("original", 7), ("replacement", 14)]:
                 starts_at = datetime(2026, 12, local_day, 11, tzinfo=UTC)
-                session.add(
-                    LessonRecord(
+                session.flush()
+                session.execute(
+                    prior.tables["lessons"]
+                    .insert()
+                    .values(
                         id=lesson_id,
                         business_id="academy",
                         title="Adults",
@@ -90,8 +96,12 @@ def test_p07_upgrade_preserves_moves_attendance_prices_and_creates_no_financial_
                     )
                 )
             session.flush()
-            session.add(
-                LessonParticipantRecord(
+            session.execute(
+                prior.tables["lesson_participants"]
+                .insert()
+                .values(
+                    source_active=True,
+                    included=True,
                     id="root",
                     business_id="academy",
                     lesson_id="original",
@@ -105,8 +115,13 @@ def test_p07_upgrade_preserves_moves_attendance_prices_and_creates_no_financial_
                     attendance_note="Move agreed",
                 )
             )
-            session.add(
-                LessonParticipantRecord(
+            session.flush()
+            session.execute(
+                prior.tables["lesson_participants"]
+                .insert()
+                .values(
+                    source_active=True,
+                    included=True,
                     id="target",
                     business_id="academy",
                     lesson_id="replacement",
@@ -131,14 +146,14 @@ def test_p07_upgrade_preserves_moves_attendance_prices_and_creates_no_financial_
         history_tables = ["monthly_plans", "lessons", "lesson_participants", "participant_moves"]
         with database.open_session() as session:
             before = {
-                table: list(session.execute(text(f"SELECT * FROM {table}")))
+                table: list(session.execute(select(prior.tables[table])))
                 for table in history_tables
             }
         database.initialize()
         database.initialize()
         with database.open_session() as session:
             for table in history_tables:
-                assert list(session.execute(text(f"SELECT * FROM {table}"))) == before[table]
+                assert list(session.execute(select(prior.tables[table]))) == before[table]
             for table in [
                 "bills",
                 "charges",
@@ -150,7 +165,7 @@ def test_p07_upgrade_preserves_moves_attendance_prices_and_creates_no_financial_
             assert session.scalar(text("PRAGMA foreign_key_check")) is None
             assert (
                 session.scalar(text("SELECT version_num FROM alembic_version"))
-                == "0009_participation_types"
+                == "0011_advance_notice"
             )
     finally:
         database.close()

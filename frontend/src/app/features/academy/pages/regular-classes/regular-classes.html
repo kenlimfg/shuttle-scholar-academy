@@ -1,21 +1,31 @@
 <div class="page-heading">
   <div>
     <h1>Regular classes</h1>
-    <p class="page-copy">
-      Define the weekly classes used as defaults in future monthly planning. These are not confirmed
-      bookings.
-    </p>
+    <p class="page-copy">Set the usual weekly time, venue, and students for each class.</p>
   </div>
   <button
     class="primary-button"
     type="button"
-    [disabled]="editor.open() || editor.saving() || !referencesReady() || editor.status() !== listStatus.Ready"
+    [disabled]="editor.open() || editor.saving() || !referencesReady() || !hasActiveType() || editor.status() !== listStatus.Ready"
     (click)="editor.startNew()"
   >
     New regular class
   </button>
 </div>
-@if (editor.notice(); as notice) {
+@if (referencesReady() && !hasActiveType()) {
+<div class="state-panel">
+  <p>First add a class type with its fee and capacity. You can then reuse it for weekly classes.</p>
+  <button
+    type="button"
+    class="secondary-button"
+    (click)="navigation.navigate(workspaceView.Resources)"
+  >
+    Open class settings
+  </button>
+</div>
+} @if (membershipMessage(); as message) {
+<p class="form-message" role="status">{{ message }}</p>
+} @if (editor.notice(); as notice) {
 <p class="form-message" role="status">{{ notice }}</p>
 } @if (editor.error(); as error) {
 <div class="form-message error-message" role="alert">
@@ -33,7 +43,7 @@
 </div>
 } @if (referencesError()) {
 <div class="form-message error-message" role="alert">
-  Unable to load class types and venues.
+  Unable to load class types, venues, or students.
   <button class="secondary-button" type="button" (click)="loadReferences()">Retry options</button>
 </div>
 }
@@ -66,6 +76,47 @@
         minutes
       </p>
       <p>{{ classTypeName(record.class_type_id) }}</p>
+      @if (referencesReady() && record.is_active) {
+      <details class="usual-students">
+        <summary>Usual students ({{ usualStudents(record.id, true).length }})</summary>
+        @for (student of usualStudents(record.id, true); track student.id) {
+        <div class="usual-student">
+          <span>{{ student.name }}</span>
+          <button
+            class="secondary-button"
+            type="button"
+            [disabled]="membershipSaving()"
+            [attr.aria-label]="'Remove ' + student.name + ' from ' + record.name"
+            (click)="changeMembership(record, student.id, false)"
+          >
+            Remove from class
+          </button>
+        </div>
+        }
+        <form (submit)="$event.preventDefault(); changeMembership(record, member.value, true)">
+          <div class="field">
+            <label [for]="'member-' + record.id">Add an existing student</label>
+            <select #member required [id]="'member-' + record.id" [disabled]="membershipSaving()">
+              <option value="">Choose a student</option>
+              @for (student of usualStudents(record.id, false); track student.id) {
+              <option [value]="student.id">{{ student.name }}</option>
+              }
+            </select>
+          </div>
+          <button class="secondary-button" type="submit" [disabled]="membershipSaving()">
+            Add to class
+          </button>
+        </form>
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="membershipSaving()"
+          (click)="navigation.navigate(workspaceView.Students)"
+        >
+          Student directory
+        </button>
+      </details>
+      }
       <div class="record-actions">
         <button
           class="secondary-button"

@@ -4,7 +4,7 @@ P06 manages courts and coaches for dated lessons. It uses the saved participant 
 
 ## Owner workflow
 
-Open **Monthly planning → Lesson resources**, select a month, and choose a lesson. **Arrange resources** beside a lesson in **Dates & students** opens that lesson directly; Schedule also offers a contextual resource action. Active, open draft and confirmed lessons can be managed. Prepare a monthly draft first when the required dates do not exist yet.
+Open **More tools → Monthly planning → Lesson resources**, select a month, and choose a lesson. **Arrange resources** beside a lesson in **Dates & students** opens that lesson directly; Calendar also offers a contextual resource action. Active, open draft and confirmed lessons can be managed. Prepare a monthly draft first when the required dates do not exist yet.
 
 Review the players per court and per coach, then add the required courts and coaches as proposals. Suggestions use the application's recorded assignments; they do not check a venue's booking system or a coach's external calendar. Check availability and arrange the booking yourself before marking an assignment confirmed.
 
@@ -24,7 +24,7 @@ Saved arrangements retain their names and rate snapshots when catalog defaults c
 
 ## Continuing the demonstration
 
-To demonstrate a seventh player, add a fictional student to a confirmed lesson from Schedule. Reopen the lesson's resources to review its new court and coach requirements. For regular enrolment changes before confirmation, update the student's usual classes and rebuild the draft, then review resources. Late participants and moves update headcounts without automatically booking additional resources.
+To demonstrate a seventh player, add a fictional student to a confirmed lesson from Calendar. Reopen the lesson's resources to review its new court and coach requirements. For regular enrolment changes before confirmation, update the student's usual classes and rebuild the draft, then review resources. Late participants and moves update headcounts without automatically booking additional resources.
 
 When a confirmed lesson is short of a court or coach, **Coach recommendation** distinguishes two questions: how many more players would fill the extra capacity, and how many trial fees would cover the extra cost. A visible confirmed lesson checks for updates every 15 seconds when there are no unsaved resource edits. The estimate uses proposed rates where available, or comparable rates already recorded for this lesson. It is not a booking or a payment. If a price is unknown or ambiguous, price the proposals first. Trial fee coverage is shown only when the roster and saved fees clearly identify the extra trial bookings.
 

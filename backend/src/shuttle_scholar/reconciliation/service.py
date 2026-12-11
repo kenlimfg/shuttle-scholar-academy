@@ -3,10 +3,11 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from shuttle_scholar.attendance.domain import AttendanceStatus, BookingStatus
-from shuttle_scholar.attendance.schemas import MoveRequest
+from shuttle_scholar.attendance.domain import AttendanceStatus, BookingStatus, ParticipationKind
+from shuttle_scholar.attendance.schemas import AttendanceResponse, MoveRequest, RosterRequest
 from shuttle_scholar.attendance.service import AttendanceService
 from shuttle_scholar.auth.domain import SessionIdentity
+from shuttle_scholar.billing.schemas import BillResponse, ChargeResponse
 from shuttle_scholar.billing.service import BillingService
 from shuttle_scholar.management.access import STALE_RECORD, OwnerCatalogAccess
 from shuttle_scholar.management.domain import CatalogConflict, CatalogNotFound, StaleCatalogVersion
@@ -22,8 +23,11 @@ from shuttle_scholar.persistence.models import (
     ParticipantMoveRecord,
     ReconciliationEventRecord,
 )
+from shuttle_scholar.planning.domain import LessonClock
 from shuttle_scholar.reconciliation.domain import EntitlementStatus
 from shuttle_scholar.reconciliation.schemas import (
+    AdvanceNoticeOptions,
+    AdvanceNoticeRequest,
     ApprovalRequest,
     CreditRequest,
     EntitlementResponse,
@@ -100,13 +104,164 @@ class ReconciliationService(OwnerCatalogAccess):
             entitlements=[self._response(row) for row in entitlements],
         )
 
-    def approve(self, participant_id: str, request: ApprovalRequest) -> EntitlementResponse:
+    def _original_payment(
+        self, participant: LessonParticipantRecord
+    ) -> tuple[BillResponse, ChargeResponse] | None:
+        root_id = participant.root_participant_id or participant.id
+        charge = self.session.scalar(
+            select(ChargeRecord).where(
+                ChargeRecord.business_id == self.business_id, ChargeRecord.participant_id == root_id
+            )
+        )
+        if charge is None:
+            return None
+        bill = self.billing.read_bill(charge.bill_id)
+        return bill, next(item for item in bill.charges if item.id == charge.id)
+
+    def _notice_roster(self, participant: LessonParticipantRecord) -> AttendanceResponse:
+        roster = self.attendance.read(participant.lesson_id)
+        row = next(item for item in roster.participants if item.id == participant.id)
+        if not row.effective_included or row.attendance_status == AttendanceStatus.PRESENT:
+            raise CatalogConflict("Choose an expected student who is not already marked present.")
+        self.attendance.check_reconciliation(participant)
+        return roster
+
+    def _paid_for_rollover(self, payment: ChargeResponse) -> bool:
+        if (
+            not payment.amount_minor
+            or payment.received_minor != payment.amount_minor
+            or payment.credited_minor
+        ):
+            return False
+        # A make-up (or its later move) retains the original paid charge, not a new credit.
+        prior = self.session.scalar(
+            select(LessonEntitlementRecord.id).where(
+                LessonEntitlementRecord.business_id == self.business_id,
+                LessonEntitlementRecord.charge_id == payment.id,
+                LessonEntitlementRecord.status != EntitlementStatus.REVERSED.value,
+            )
+        )
+        return prior is None
+
+    @staticmethod
+    def _awaiting_initial_reply(
+        participant: LessonParticipantRecord,
+        payment: tuple[BillResponse, ChargeResponse] | None,
+    ) -> bool:
+        return (
+            payment is None
+            and participant.kind == ParticipationKind.REGULAR.value
+            and not participant.reply_confirmed
+            and not participant.operational_added
+            and participant.root_participant_id is None
+            and participant.attendance_status == AttendanceStatus.UNMARKED.value
+            and not participant.attendance_note
+        )
+
+    def notice_options(self, participant_id: str) -> AdvanceNoticeOptions:
+        participant = self._participant(participant_id)
+        roster = self._notice_roster(participant)
+        payment = self._original_payment(participant)
+        if self._awaiting_initial_reply(participant, payment):
+            local_date = roster.lesson.starts_at.astimezone(
+                LessonClock(roster.lesson.business_timezone).timezone
+            )
+            return AdvanceNoticeOptions(
+                version=roster.version,
+                bill_version=None,
+                can_carry_over=False,
+                reply_month=f"{local_date.year:04d}-{local_date.month:02d}",
+                payment_note=(
+                    "Still awaiting this student's dates. "
+                    "Exclude the date in the month plan so it won't be billed."
+                ),
+                lessons=[],
+            )
+        paid = payment is not None and self._paid_for_rollover(payment[1])
+        if paid:
+            note = "This lesson is fully paid. A replacement uses the same payment."
+        elif payment is not None and 0 < payment[1].received_minor < payment[1].amount_minor:
+            note = "Partly paid. Recording notice does not adjust the bill or create a credit."
+        elif payment is None:
+            note = (
+                "This booking has not been billed. Recording notice releases the place "
+                "but keeps the agreed fee eligible for billing."
+            )
+        else:
+            note = (
+                "No paid rollover available. Recording notice releases the place, not the charge."
+            )
+        return AdvanceNoticeOptions(
+            version=roster.version,
+            bill_version=payment[0].version if payment else None,
+            can_carry_over=paid,
+            payment_note=note,
+            lessons=self.attendance.same_week_options(participant_id),
+        )
+
+    def record_notice(
+        self, participant_id: str, request: AdvanceNoticeRequest
+    ) -> AttendanceResponse:
+        participant = self._participant(participant_id)
+        roster = self._notice_roster(participant)
+        payment = self._original_payment(participant)
+        bill_version = payment[0].version if payment else None
+        if request.version != roster.version or request.bill_version != bill_version:
+            raise StaleCatalogVersion(STALE_RECORD)
+        if self._awaiting_initial_reply(participant, payment):
+            raise CatalogConflict("Review this student's dates in the month plan before billing.")
+        paid = payment is not None and self._paid_for_rollover(payment[1])
+        if request.carry_over != paid:
+            raise CatalogConflict(
+                "Review the current payment before recording the student's notice."
+            )
+        if request.carry_over and bill_version is not None:
+            self.approve(
+                participant_id,
+                ApprovalRequest(version=roster.version, bill_version=bill_version),
+                paid_notice=True,
+            )
+        else:
+            participant.advance_notice = True
+            self._touch_lessons([participant.lesson_id])
+            self.commit()
+        return self.attendance.read(participant.lesson_id)
+
+    def restore_place(self, participant_id: str, request: RosterRequest) -> AttendanceResponse:
+        participant = self._participant(participant_id)
+        roster = self.attendance.read(participant.lesson_id)
+        if request.version != roster.version:
+            raise StaleCatalogVersion(STALE_RECORD)
+        if not participant.advance_notice:
+            raise CatalogConflict("This student has no advance notice to undo.")
+        entitlement = self.session.scalar(
+            select(LessonEntitlementRecord).where(
+                LessonEntitlementRecord.business_id == self.business_id,
+                LessonEntitlementRecord.participant_id == participant.id,
+                LessonEntitlementRecord.status != EntitlementStatus.REVERSED,
+            )
+        )
+        if entitlement is None:
+            participant.advance_notice = False
+            self._touch_lessons([participant.lesson_id])
+            self.commit()
+        else:
+            if entitlement.status != EntitlementStatus.AVAILABLE:
+                raise CatalogConflict("This rollover has been used. Review it in Missed lessons.")
+            self.reverse(entitlement.id, ReconciliationRequest(version=entitlement.version))
+        return self.attendance.read(participant.lesson_id)
+
+    def approve(
+        self, participant_id: str, request: ApprovalRequest, *, paid_notice: bool = False
+    ) -> EntitlementResponse:
         participant = self._participant(participant_id)
         roster = self.attendance.read(participant.lesson_id)
         if roster.version != request.version:
             raise StaleCatalogVersion(STALE_RECORD)
         current = next(row for row in roster.participants if row.id == participant.id)
-        if not current.effective_included or current.attendance_status != AttendanceStatus.ABSENT:
+        if not current.effective_included or (
+            not paid_notice and current.attendance_status != AttendanceStatus.ABSENT
+        ):
             raise CatalogConflict("Mark the current included booking absent before approving it.")
         charge = self.session.scalar(
             select(ChargeRecord).where(
@@ -133,6 +288,10 @@ class ReconciliationService(OwnerCatalogAccess):
         if 0 < payment.received_minor < charge.amount_minor:
             raise CatalogConflict("Settle the partially paid lesson before approving a credit.")
         paid = payment.received_minor > 0
+        if paid_notice:
+            if not self._paid_for_rollover(payment):
+                raise CatalogConflict("A rollover requires a fully paid lesson.")
+            participant.advance_notice = True
         if entitlement is None:
             entitlement = LessonEntitlementRecord(
                 id=str(uuid4()),
@@ -170,6 +329,7 @@ class ReconciliationService(OwnerCatalogAccess):
             raise CatalogConflict("Choose a makeup after the missed lesson.")
         # The attendance move and entitlement consumption share the same transaction.
         entitlement.status = EntitlementStatus.MAKEUP.value
+        source.advance_notice = False
         moved = self.attendance.move(
             source.id,
             MoveRequest(
@@ -248,7 +408,9 @@ class ReconciliationService(OwnerCatalogAccess):
                 allocation.is_active = False
         charge = self._charge(entitlement.charge_id)
         self._bill(charge.bill_id).version += 1
-        self._touch_lessons([self._participant(entitlement.participant_id).lesson_id])
+        participant = self._participant(entitlement.participant_id)
+        participant.advance_notice = False
+        self._touch_lessons([participant.lesson_id])
         entitlement.status = EntitlementStatus.REVERSED.value
         entitlement.version += 1
         return self._finish(entitlement, "reversed", request.note)
@@ -260,6 +422,7 @@ class ReconciliationService(OwnerCatalogAccess):
         if (
             target.attendance_status != AttendanceStatus.UNMARKED
             or target.booking_status != BookingStatus.BOOKED
+            or target.advance_notice
         ):
             raise CatalogConflict(
                 "Correct the makeup attendance or later move before reversing it."
@@ -289,6 +452,7 @@ class ReconciliationService(OwnerCatalogAccess):
             )
             lesson.participant_count = sum(
                 row.source_active
+                and not row.advance_notice
                 and (row.included or row.operational_added)
                 and row.booking_status == BookingStatus.BOOKED
                 for row in participants

@@ -1,8 +1,10 @@
 # Charges and receipts
 
-P08 adds the owner-only **Billing** workspace. Confirm a monthly plan first, then review its original bookings, generate charges, and record receipts. Planning exclusions, closed dates, and drafts do not create charges. Attendance remains independent: an absence does not cancel a charge or create a credit, and payment does not mark a student present.
+Owners can open **Billing** from a lesson or from **More tools** to review bookings, generate charges, and record receipts. Regular lessons require a confirmed plan. Published one-date lessons can be billed without confirming unrelated regular classes. Planning exclusions, closed dates, and unpublished regular lessons do not create charges. Attendance remains independent: an absence does not cancel a charge or create a credit, and payment does not mark a student present.
 
 ## Preparing bills
+
+New regular bookings start with the usual dates selected but **Awaiting reply**. Generating charges skips those bookings until the student’s dates are confirmed. If any included student in a shared-fee group is awaiting a reply, the whole split waits so early charges do not lock in an incorrect share. Pre-upgrade confirmed plans keep their eligibility. Adding a one-date booking is an explicit booking, not a reply on behalf of the student's regular class.
 
 Regular bookings retain the student's billing preference from monthly planning. Trial and ad hoc bookings retain the preference agreed when they were added. Monthly billing groups one student's charges in the original month and currency; after-lesson billing gives each original booking its own bill. A booking-level override changes only that booking's billing arrangement before charges are generated.
 
@@ -15,6 +17,8 @@ Generating charges again retains existing identities, amounts, and receipts. Lat
 Whole-lesson fees are divided equally among the original eligible participants with shared-fee snapshots, including those moved away. Incoming replacements and separately priced trials/additions do not join this split. Any remaining minor units are assigned in stable participant-ID order so the shares sum to the exact total. The optional court-cost setting adds only confirmed court costs to those shared fees; proposals never count as a booked charge. A one-hour pair at $100 with a confirmed $40 court therefore produces two $70 balances. Finalize shared participants and known court prices before generating these charges. Later additions to an already charged shared lesson require an explicit per-student fee.
 
 ## Recording payment
+
+If a student has an available paid lesson carried from an earlier month, their later bill shows it separately from the amount owed. Opening the carryover shows the balance after applying it; **Apply credit to this bill** is an explicit deduction, never an automatic payment. It does not consume the credit merely by displaying it. A separate makeup remains possible until one of the two benefits has been used.
 
 The **Paid** checkbox records a receipt for the bill's outstanding balance. For a monthly student this settles the combined monthly bill; for an after-lesson student it settles only that lesson. A zero balance needs no receipt. A balance cleared by a waiver or credit is labelled separately from a cash payment. The checkbox cannot erase a saved receipt by being unchecked.
 

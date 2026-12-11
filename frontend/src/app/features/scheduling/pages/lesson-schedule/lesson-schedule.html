@@ -1,150 +1,320 @@
-﻿<div class="page-introduction">
-  <div>
-    <p class="eyebrow">ON COURT</p>
-    <h1>Lesson schedule</h1>
-    <p class="introduction-copy">Your month on court, with lesson details and daily estimates.</p>
-  </div>
-  @if (owner()) {
-  <button
-    type="button"
-    class="primary-button"
-    (click)="openAddition()"
-    [disabled]="state().status !== scheduleStatus.Ready"
-  >
-    Add student
-  </button>
-  }
+<div class="page-introduction">
+  <h1>Calendar</h1>
+  @if(schedule(); as schedule) { <span class="zone">{{schedule.timeZoneLabel}}</span> }
 </div>
-
-<div class="calendar-toolbar" aria-label="Calendar controls">
-  <div class="month-field">
-    <label for="schedule-month">Month</label>
-    <input
-      id="schedule-month"
-      type="month"
-      min="0001-01"
-      max="9999-12"
-      [value]="month()"
-      [disabled]="state().status === scheduleStatus.Loading"
-      (change)="changeMonth($event)"
-    />
-  </div>
-  <div class="month-actions">
-    <button
-      type="button"
-      class="secondary-button"
-      aria-label="Previous month"
-      [disabled]="state().status === scheduleStatus.Loading || !month() || month() === '0001-01'"
-      (click)="moveMonth(-1)"
-    >
-      Previous
-    </button>
-    <button
-      type="button"
-      class="secondary-button"
-      aria-label="Next month"
-      [disabled]="state().status === scheduleStatus.Loading || !month() || month() === '9999-12'"
-      (click)="moveMonth(1)"
-    >
-      Next
-    </button>
-    <button
-      type="button"
-      class="secondary-button"
-      [disabled]="state().status === scheduleStatus.Loading"
-      (click)="loadLessons()"
-    >
-      Refresh calendar
-    </button>
-  </div>
-</div>
-
-@if (!dialogOpen() && refreshError(); as message) {
-<p role="alert">{{ message }}</p>
-<button
-  class="secondary-button"
-  type="button"
-  [disabled]="calendarRefreshing()"
-  (click)="refreshFigures()"
->
-  Refresh estimates
-</button>
-} @if (calendarRefreshing()) {
-<p role="status">Updating calendar estimates...</p>
-} @if (state().status === scheduleStatus.Loading) {
-<div class="state-panel" role="status"><p>Loading lessons…</p></div>
+@if (state().status === scheduleStatus.Loading) {
+<p class="state-panel" role="status">Loading lessons…</p>
 } @else if (state().status === scheduleStatus.Error) {
-<div class="state-panel" role="alert">
+<section class="state-panel" role="alert">
   <h2>Unable to load lessons</h2>
-  <p>Try again to reconnect to your schedule.</p>
+  <p>Check the connection to your academy.</p>
   <button type="button" class="primary-button" (click)="loadLessons()">Retry</button>
-</div>
-} @else if (schedule(); as schedule) {
-<div class="schedule-heading">
-  <div>
-    <h2>{{ schedule.monthLabel }}</h2>
-    <p class="month-count">
-      {{ schedule.lessonCount }} {{ schedule.lessonCount === 1 ? 'lesson' : 'lessons' }} this month
-    </p>
-  </div>
-  <p class="time-zone">
-    {{ schedule.timeZoneLabel }}<span>Lessons retain their saved timezone.</span>
-  </p>
-</div>
-
-@if (schedule.lessonCount === 0) {
-<div class="state-panel" role="status">
-  <h2>No lessons scheduled</h2>
-  <p>
-    No lessons in {{ schedule.monthLabel }}. Choose another month or return after scheduling
-    lessons.
-  </p>
-</div>
-} @else {
-<div class="calendar-weekdays" aria-hidden="true">
-  @for (weekday of weekdays; track weekday) { <span>{{ weekday }}</span> }
-</div>
-<ol class="calendar-grid" aria-label="Month calendar">
-  @for (blank of schedule.leadingDays; track blank) {
-  <li class="calendar-blank" aria-hidden="true"></li>
-  } @for (day of schedule.days; track day.date) {
-  <li class="calendar-day" [class.empty-day]="day.lessons.length === 0">
-    <button
-      type="button"
-      class="day-button"
-      [attr.data-date]="day.date"
-      [attr.aria-label]="day.dateLabel + ', ' + day.lessons.length + (day.lessons.length === 1 ? ' lesson' : ' lessons')"
-      [attr.aria-pressed]="selectedDate() === day.date"
-      aria-haspopup="dialog"
-      (click)="selectDay(day.date)"
-    >
-      <span class="day-number">{{ day.dayNumber }}</span
-      ><span class="phone-date">{{ day.dateLabel }}</span>
-      @if (day.summary; as summary) {
-      <span class="day-count"
-        >{{ summary.lesson_count }} {{ summary.lesson_count === 1 ? 'lesson' : 'lessons' }} · {{
-        summary.participant_count }} players</span
-      >
-      @for (lesson of day.lessons; track lesson.id) {
-      <span class="calendar-lesson"
-        ><strong>{{ lesson.title }}</strong
-        ><span>{{ lesson.startTimeLabel }} · {{ lesson.participantLabel }}</span></span
-      >
-      } @if (summary.figures; as figures) { @for (figure of figures; track figure.currency) {
-      <span class="day-profit"
-        >Profit {{ money(figure.estimated_profit_minor, figure.currency) }}</span
-      >
-      } } @else if (owner()) { <span class="day-profit">Figures unavailable</span> } }
-    </button>
-  </li>
-  }
-</ol>
-<p class="field-help">
-  Select a day to open its lessons, figures and one-date student additions. On phones, days with
-  lessons appear as an agenda.
+</section>
+} @else if (schedule(); as schedule) { @if (!editor() && refreshError(); as message) {
+<p class="warning" role="alert">
+  {{message}}
+  <button type="button" class="secondary-button" (click)="refreshFigures()">
+    Refresh calendar details
+  </button>
 </p>
+}
+<div class="calendar-layout" [class.day-open]="dayOpen()">
+  <section class="month-card" aria-label="Month calendar">
+    <header class="month-banner">
+      <h2>{{schedule.monthLabel}}</h2>
+      @if(owner()) {
+      <button type="button" class="plan-button" [disabled]="panelBusy()" (click)="planThisMonth()">
+        {{schedule.planningLabel}}
+      </button>
+      }
+    </header>
+    <div class="calendar-toolbar">
+      <button
+        type="button"
+        class="secondary-button"
+        [disabled]="panelBusy()"
+        (click)="openMonth('')"
+      >
+        Today
+      </button>
+      <div class="month-actions">
+        <button
+          type="button"
+          aria-label="Previous month"
+          class="secondary-button arrow"
+          [disabled]="panelBusy() || month()==='0001-01'"
+          (click)="moveMonth(-1)"
+        >
+          ‹
+        </button>
+        <button
+          type="button"
+          aria-label="Next month"
+          class="secondary-button arrow"
+          [disabled]="panelBusy() || month()==='9999-12'"
+          (click)="moveMonth(1)"
+        >
+          ›
+        </button>
+      </div>
+    </div>
+    <div class="calendar-weekdays" aria-hidden="true">
+      @for (weekday of weekdays; track weekday) { <span>{{weekday}}</span> }
+    </div>
+    <ol class="calendar-grid" aria-label="Days in the month">
+      @for (blank of schedule.leadingDays; track blank) {
+      <li class="calendar-blank" aria-hidden="true"></li>
+      } @for (day of schedule.days; track day.date) {
+      <li class="calendar-day" [class.current-week]="day.currentWeek">
+        <button
+          type="button"
+          class="day-button"
+          [id]="'day-' + day.date"
+          [attr.data-date]="day.date"
+          [attr.aria-label]="day.dateLabel + ', ' + day.lessons.length + (day.lessons.length === 1 ? ' lesson' : ' lessons') + (day.hasShortage ? ', needs a court or coach' : '')"
+          [attr.aria-pressed]="selectedDate() === day.date"
+          [attr.aria-current]="day.date === schedule.today ? 'date' : null"
+          [disabled]="panelBusy()"
+          (click)="selectDay(day.date)"
+        >
+          <span class="day-number">{{day.dayNumber}}</span>
+          @if (day.lessons.length) {
+          <span class="day-count"
+            >{{day.lessons.length}} {{day.lessons.length === 1 ? 'lesson' : 'lessons'}} @if
+            (day.hasShortage) { <span class="warning-icon" aria-hidden="true">⚠︎</span> }
+          </span>
+          }
+        </button>
+      </li>
+      }
+    </ol>
+    @if (schedule.hasShortages) {
+    <p class="calendar-key">
+      <span class="warning-icon" aria-hidden="true">⚠︎</span> Needs a court or coach
+    </p>
+    }
+    <details class="month-options">
+      <summary>Calendar options</summary>
+      <label for="schedule-month">Month</label>
+      <input
+        id="schedule-month"
+        type="month"
+        min="0001-01"
+        max="9999-12"
+        [value]="month()"
+        [disabled]="panelBusy()"
+        (change)="changeMonth($event)"
+      />
+      <button
+        type="button"
+        class="secondary-button"
+        [disabled]="panelBusy()"
+        (click)="loadLessons()"
+      >
+        Refresh calendar
+      </button>
+      @if (owner() && schedule.bookableLessons.length) {
+      <button
+        type="button"
+        class="secondary-button"
+        [disabled]="panelBusy()"
+        (click)="openAddition()"
+      >
+        Add student
+      </button>
+      }
+    </details>
+  </section>
+  <section id="calendar-detail" class="day-panel" aria-label="Selected day" tabindex="-1">
+    @if (assignmentLessonId(); as assignmentId) { @for (id of [assignmentId]; track id) {
+    <app-calendar-assignments
+      [lessonId]="id"
+      (back)="backFromAssignments(false)"
+      (busyChange)="panelBusy.set($event)"
+      (saved)="backFromAssignments(true)"
+    />
+    } } @else if (rosterLessonId(); as id) { @for (rosterId of (editor() ? [] : [id]); track
+    rosterId) {
+    <app-calendar-roster
+      [lessonId]="rosterId"
+      (back)="backFromRoster()"
+      (busyChange)="panelBusy.set($event)"
+      (rosterChanged)="updateCalendarFromRoster($event)"
+      (addStudent)="openRosterAddition(rosterId)"
+    />
+    } } @else if (selectedDay(); as day) {
+    <button type="button" class="mobile-back" (click)="backToCalendar()">← Back to calendar</button>
+    <h2 id="day-title" tabindex="-1">{{day.dateLabel}}</h2>
+    @if(dayNotice(); as message) {
+    <p role="status">{{message}}</p>
+    } @if(day.lessons.length) {
+    <p class="day-counts">
+      {{day.lessons.length}} {{day.lessons.length===1 ? 'lesson' : 'lessons'}}
+    </p>
+    }
+    <ol class="lesson-list" aria-label="Lessons on this day">
+      @for (lesson of day.lessons; track lesson.id) {
+      <li>
+        <article
+          class="lesson-card"
+          [attr.data-lesson-id]="lesson.id"
+          [attr.aria-labelledby]="'lesson-title-' + lesson.id"
+        >
+          <p class="lesson-time">
+            <time [attr.datetime]="lesson.starts_at">{{lesson.startTimeLabel}}</time> –
+            <time [attr.datetime]="lesson.ends_at">{{lesson.endTimeLabel}}</time>
+            @if (lesson.timeZoneLabel !== schedule.timeZoneLabel) {
+            <span>{{lesson.timeZoneLabel}}</span>
+            }
+          </p>
+          <h3 [id]="'lesson-title-' + lesson.id">
+            @if (owner() && lesson.workflow_month) {
+            <button
+              type="button"
+              class="lesson-title-button"
+              [id]="'open-lesson-'+lesson.id"
+              (click)="openRoster(lesson)"
+            >
+              {{lesson.title}} <span aria-hidden="true">›</span>
+            </button>
+            } @else { {{lesson.title}} }
+          </h3>
+          <p class="venue">
+            {{lesson.venue_name ?? 'Venue not set'}} · {{lesson.participantLabel}}
+          </p>
+          @if(lesson.workflow_month) {
+          <p class="coach-names">
+            {{lesson.coach_names.length ? (lesson.coach_names.length===1 ? 'Coach: ' : 'Coaches: ')
+            + lesson.coach_names.join(', ') : 'No coach assigned'}}
+          </p>
+          } @if (owner() && lesson.shortageLabel) {
+          <button type="button" class="shortage-button" (click)="openAssignments(lesson)">
+            <span aria-hidden="true">⚠︎</span> {{lesson.shortageLabel}}
+            <span aria-hidden="true">›</span>
+          </button>
+          } @if (owner() && lesson.workflow_month) {
+          <details class="lesson-finances">
+            <summary>Lesson options</summary>
+            <div class="workflow-actions">
+              <button
+                type="button"
+                class="secondary-button"
+                (click)="openWorkspace(workspaceView.Attendance, lesson)"
+              >
+                Manage bookings and notes
+              </button>
+              <button
+                type="button"
+                class="secondary-button"
+                (click)="openWorkspace(workspaceView.Billing, lesson)"
+              >
+                Billing
+              </button>
+              <button
+                type="button"
+                class="secondary-button"
+                (click)="openWorkspace(workspaceView.LessonResources, lesson)"
+              >
+                Lesson resources
+              </button>
+            </div>
+            @if (lesson.figures; as figures) { @for (figure of figures; track figure.currency) {
+            <div class="figures-row">
+              <span
+                >Income
+                <strong
+                  >{{ money(figure.attributable_income_minor, figure.currency) }}</strong
+                ></span
+              >
+              <span
+                >{{ figure.unknown_confirmed_cost_count ? 'Known costs' : 'Costs' }}
+                <strong>{{ costs(figure) }}</strong></span
+              >
+              <span
+                >Estimated profit
+                <strong>{{ money(figure.estimated_profit_minor, figure.currency) }}</strong></span
+              >
+            </div>
+            @if (figure.unknown_confirmed_cost_count || figure.unpriced_booking_count) {
+            <p class="warning">
+              Incomplete: {{ figure.unknown_confirmed_cost_count }} confirmed costs and {{
+              figure.unpriced_booking_count }} booking prices are unknown.
+            </p>
+            }
+            <p class="field-help">
+              Proposed costs excluded: {{ money(figure.proposed_resource_cost_minor,
+              figure.currency) }} known, {{ figure.unknown_proposed_cost_count }} unknown.
+            </p>
+            } } @else {
+            <p class="field-help">Figures unavailable for this lesson.</p>
+            }
+          </details>
+          } @else if (owner()) {
+          <p class="field-help">This lesson is read-only. Figures unavailable for this lesson.</p>
+          }
+        </article>
+      </li>
+      } @empty {
+      <li class="state-panel"><p>No lessons scheduled</p></li>
+      }
+    </ol>
+    @if (owner()) {
+    <button type="button" class="secondary-button add-lesson" (click)="openDatedLesson()">
+      Add lesson
+    </button>
+    } @if (owner() && day.summary; as summary) {
+    <details class="day-finances">
+      <summary>Day finances</summary>
+      @if (summary.figures; as figures) { @for (figure of figures; track figure.currency) {
+      <div class="figures-row">
+        <span
+          >Income
+          <strong>{{ money(figure.attributable_income_minor, figure.currency) }}</strong></span
+        >
+        <span
+          >{{ figure.unknown_confirmed_cost_count ? 'Known costs' : 'Costs' }}
+          <strong>{{ costs(figure) }}</strong></span
+        >
+        <span
+          >Estimated profit
+          <strong>{{ money(figure.estimated_profit_minor, figure.currency) }}</strong></span
+        >
+      </div>
+      @if (figure.unknown_confirmed_cost_count || figure.unpriced_booking_count) {
+      <p class="warning">
+        Incomplete: {{ figure.unknown_confirmed_cost_count }} confirmed costs and {{
+        figure.unpriced_booking_count }} booking prices are unknown.
+      </p>
+      }
+      <p class="field-help">
+        Proposed costs excluded: {{ money(figure.proposed_resource_cost_minor, figure.currency) }}
+        known, {{ figure.unknown_proposed_cost_count }} unknown.
+      </p>
+      <div class="figures-row">
+        <span
+          >Cash received
+          <strong>{{ money(figure.cash_received_minor, figure.currency) }}</strong></span
+        >
+        <span
+          >Outstanding fees
+          <strong>{{ money(figure.outstanding_fees_minor, figure.currency) }}</strong></span
+        >
+      </div>
+      }
+      <p class="field-help">
+        Costs include confirmed courts, coaches and lesson expenses. General monthly expenses are
+        excluded. Estimated profit is not cash received. Payments count on the payment date;
+        outstanding fees on the original lesson date.
+      </p>
+      } @else {
+      <p>Figures unavailable for this day.</p>
+      }
+    </details>
 
-} } @if (dialogOpen()) {
+    } }
+  </section>
+</div>
+} @if (editor()) {
 <dialog
   #dayDialog
   class="day-dialog"
@@ -153,9 +323,8 @@
 >
   <header class="dialog-heading">
     <div>
-      <p class="eyebrow">{{ addingStudent() ? 'ONE-DATE BOOKING' : 'DAY DETAILS' }}</p>
       <h2 id="day-dialog-title">
-        {{ addingStudent() ? 'Add student to a lesson' : selectedDay()?.dateLabel }}
+        {{ editor() === editorKind.Lesson ? 'Add lesson' : 'Add student to a lesson' }}
       </h2>
     </div>
     <button
@@ -170,8 +339,8 @@
   @if (closeRequested()) {
   <div class="discard-panel" role="alert">
     <p>
-      You have an unsaved lesson addition. Closing discards the entry; any student already
-      registered stays in Resources → Students.
+      Closing discards this unfinished entry. Any student already registered stays in the student
+      directory.
     </p>
     <button
       #keepEditingButton
@@ -200,12 +369,18 @@
   >
     Refresh estimates
   </button>
-  } @if (addingStudent()) {
+  } @if (editor() === editorKind.Lesson && selectedDate(); as date) {
   <div [hidden]="closeRequested()">
-    <p>
-      Choose a confirmed lesson, then add an existing student or register a new student for this
-      date.
-    </p>
+    <app-dated-lesson-editor
+      [date]="date"
+      (created)="datedLessonCreated($event)"
+      (pendingChange)="pendingAddition.set($event)"
+      (savingChange)="savingAddition.set($event)"
+    />
+  </div>
+  } @else if (editor() === editorKind.Student) {
+  <div [hidden]="closeRequested()">
+    <p>This booking is for one date only.</p>
     <label for="quick-lesson">Lesson</label>
     <select
       id="quick-lesson"
@@ -214,16 +389,13 @@
       (change)="chooseAdditionLesson($event)"
     >
       <option value="">Choose a lesson</option>
-      @for (lesson of schedule()?.lessons ?? []; track lesson.id) { @if (lesson.workflow_month) {
+      @for (lesson of schedule()?.bookableLessons ?? []; track lesson.id) {
       <option [value]="lesson.id" [selected]="lesson.id === additionLessonId()">
         {{ lesson.dateLabel }} · {{ lesson.startTimeLabel }} · {{ lesson.title }}
       </option>
-      } }
+      }
     </select>
-    <p class="field-help">
-      Only lessons linked to Monthly Planning can accept additions. If a lesson is missing, confirm
-      its month in Monthly Planning first.
-    </p>
+    <p class="field-help">Lesson missing? Confirm it in Monthly planning first.</p>
     @if (additionLesson(); as lesson) {
     <div class="addition-context">
       <h3>{{ lesson.title }}</h3>
@@ -251,150 +423,7 @@
     />
     } }
   </div>
-  } @else if (selectedDay(); as day) {
-  <section class="day-summary" [attr.aria-labelledby]="owner() ? 'day-financial-metrics' : null">
-    @if (owner()) {
-    <h3 id="day-financial-metrics">Financial metrics</h3>
-    }
-    <p class="day-counts">
-      {{ day.summary?.lesson_count ?? 0 }} {{ day.summary?.lesson_count === 1 ? 'lesson' : 'lessons'
-      }} · {{ day.summary?.participant_count ?? 0 }} players
-    </p>
-    @if (day.summary; as summary) { @if (summary.figures; as figures) { @for (figure of figures;
-    track figure.currency) {
-    <div class="figures-row">
-      <span
-        >Income
-        <strong>{{ money(figure.attributable_income_minor, figure.currency) }}</strong></span
-      >
-      <span
-        >{{ figure.unknown_confirmed_cost_count ? 'Known costs' : 'Costs' }}
-        <strong>{{ costs(figure) }}</strong></span
-      >
-      <span
-        >Estimated profit
-        <strong>{{ money(figure.estimated_profit_minor, figure.currency) }}</strong></span
-      >
-    </div>
-    @if (figure.unknown_confirmed_cost_count || figure.unpriced_booking_count) {
-    <p class="warning">
-      Incomplete: {{ figure.unknown_confirmed_cost_count }} confirmed costs and {{
-      figure.unpriced_booking_count }} booking prices are unknown.
-    </p>
-    }
-    <p class="field-help">
-      Proposed costs excluded: {{ money(figure.proposed_resource_cost_minor, figure.currency) }}
-      known, {{ figure.unknown_proposed_cost_count }} unknown.
-    </p>
-    <div class="figures-row">
-      <span
-        >Cash received
-        <strong>{{ money(figure.cash_received_minor, figure.currency) }}</strong></span
-      >
-      <span
-        >Outstanding fees
-        <strong>{{ money(figure.outstanding_fees_minor, figure.currency) }}</strong></span
-      >
-    </div>
-    }
-    <p class="field-help">
-      Day costs include confirmed resources and manual lesson expenses. General monthly expenses are
-      excluded. Cash follows receipt dates; outstanding fees follow the original billed lesson
-      dates.
-    </p>
-    } @else if (owner()) {
-    <p>Figures unavailable for this day.</p>
-    } }
-  </section>
-  <ol class="lesson-list" aria-label="Lessons on this day">
-    @for (lesson of day.lessons; track lesson.id) {
-    <li>
-      <article
-        class="lesson-card"
-        [attr.data-lesson-id]="lesson.id"
-        [attr.aria-labelledby]="'lesson-title-' + lesson.id"
-      >
-        <div class="lesson-heading">
-          <div>
-            <h3 [id]="'lesson-title-' + lesson.id">{{ lesson.title }}</h3>
-            <p class="lesson-time">
-              <time [attr.datetime]="lesson.starts_at">{{ lesson.startTimeLabel }}</time> –
-              <time [attr.datetime]="lesson.ends_at">{{ lesson.endTimeLabel }}</time>
-            </p>
-            <p class="field-help">{{ lesson.timeZoneLabel }}</p>
-          </div>
-          <p class="participant-count">{{ lesson.participantLabel }}</p>
-        </div>
-        <p class="venue">{{ lesson.venue_name ?? 'Venue not set' }}</p>
-        @if (lesson.figures; as figures) { @for (figure of figures; track figure.currency) {
-        <div class="figures-row">
-          <span
-            >Income
-            <strong>{{ money(figure.attributable_income_minor, figure.currency) }}</strong></span
-          >
-          <span
-            >{{ figure.unknown_confirmed_cost_count ? 'Known costs' : 'Costs' }}
-            <strong>{{ costs(figure) }}</strong></span
-          >
-          <span
-            >Estimated profit
-            <strong>{{ money(figure.estimated_profit_minor, figure.currency) }}</strong></span
-          >
-        </div>
-        @if (figure.unknown_confirmed_cost_count || figure.unpriced_booking_count) {
-        <p class="warning">
-          Incomplete: {{ figure.unknown_confirmed_cost_count }} confirmed costs and {{
-          figure.unpriced_booking_count }} booking prices are unknown.
-        </p>
-        }
-        <p class="field-help">
-          Proposed costs excluded: {{ money(figure.proposed_resource_cost_minor, figure.currency) }}
-          known, {{ figure.unknown_proposed_cost_count }} unknown.
-        </p>
-        } } @else if (owner()) {
-        <p class="field-help">Figures unavailable for this lesson.</p>
-        } @if (owner() && lesson.workflow_month) {
-        <div class="workflow-actions">
-          <button type="button" class="primary-button" (click)="openAddition(lesson)">
-            Add student to this lesson
-          </button>
-          <button
-            type="button"
-            class="secondary-button"
-            (click)="openWorkspace(workspaceView.Attendance, lesson)"
-          >
-            Attendance
-          </button>
-          <button
-            type="button"
-            class="secondary-button"
-            (click)="openWorkspace(workspaceView.Billing, lesson)"
-          >
-            Billing
-          </button>
-          <button
-            type="button"
-            class="secondary-button"
-            (click)="openWorkspace(workspaceView.LessonResources, lesson)"
-          >
-            Lesson resources
-          </button>
-        </div>
-        } @else if (owner()) {
-        <p class="field-help">This earlier lesson has no monthly workflow or financial records.</p>
-        }
-      </article>
-    </li>
-    } @empty {
-    <li class="state-panel"><p>No lessons on this day.</p></li>
-    }
-  </ol>
-  @if (owner()) {
-  <p class="field-help estimate-note">
-    Income follows each booking or makeup. Costs include confirmed resources and manual lesson
-    expenses. Estimated profit excludes proposed costs and general monthly expenses; it is not a
-    cash balance.
-  </p>
-  } }
+
+  }
 </dialog>
 }

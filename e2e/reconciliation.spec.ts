@@ -200,7 +200,7 @@ test('retains a stale cancellation draft, cancels an unpaid charge, and restores
   const candidate: Locator = page.locator(`[data-candidate-id="${participantId}"]`);
   await candidate.getByRole('button', { name: 'Cancel unpaid lesson', exact: true }).click();
   await page.getByLabel('Decision note', { exact: true }).fill('Owner cancellation draft');
-  await expect(page.getByRole('button', { name: 'Billing', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'More tools', exact: true })).toBeDisabled();
   await recordAbsence(page.request, source.id, student.id, 'Another device added detail');
   const stalePromise: Promise<Response> = page.waitForResponse(
     (response: Response): boolean =>

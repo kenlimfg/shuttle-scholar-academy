@@ -1,8 +1,10 @@
 # Missed-lesson reconciliation
 
-P09 adds the owner-only **Missed lessons** workspace. Record attendance and generate the original charge before approving an absence. Approval is an explicit business decision; neither marking a student absent nor receiving payment creates a credit automatically.
+P09 adds the owner-only **More tools → Missed lessons** workspace. Record attendance and generate the original charge before approving an absence. Approval is an explicit business decision; neither marking a student absent nor receiving payment creates a credit automatically.
 
 ## Approve and use an entitlement
+
+For advance notice on an already-paid calendar booking, open the student's **Can't attend** action. Offer a replacement in the same business-local week first. If none works, **Carry over to next month** releases the reserved place and retains one paid benefit without marking a future lesson absent or modifying the original receipt. The carryover is visible in later planning and billing; it is not automatically deducted. Unpaid and partially paid bookings do not earn a rollover. An unused notice can be undone. Once its credit is used, reverse the financial decision rather than erasing the notice from the roster.
 
 Select the absence month and review the original student, lesson, charge, and cash received. Approving a fully paid absence creates one entitlement for that original charge. An unpaid cancellation instead waives that charge's balance and creates no credit. A partially paid lesson must be settled before approval; the demo does not invent a partial-makeup or refund policy. Free lessons create no paid credit.
 

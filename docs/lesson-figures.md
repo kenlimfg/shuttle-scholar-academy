@@ -1,6 +1,6 @@
 # Lesson and period figures
 
-P10 adds the owner-only **Figures** workspace. Select a month to inspect confirmed lessons, daily estimates, monthly totals, and manual expenses. Each currency has separate figures; the application does not convert or sum different currencies.
+P10 adds the owner-only **More tools → Figures** workspace. Select a month to inspect confirmed lessons, daily estimates, monthly totals, and manual expenses. Each currency has separate figures; the application does not convert or sum different currencies.
 
 ## What each figure means
 

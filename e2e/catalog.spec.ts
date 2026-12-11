@@ -220,6 +220,23 @@ test('an owner can configure resources and maintain a student with a regular cla
     billing_frequency: 'after_lesson',
     recurring_slot_ids: [slot.id],
   });
+  await openCatalog(page, CatalogCollection.RecurringSlots);
+  const regularClass: Locator = page.getByRole('article', { name: slotName, exact: true });
+  await regularClass.locator('summary').click();
+  await regularClass
+    .getByRole('button', { name: `Remove ${studentName} from ${slotName}` })
+    .click();
+  await expect(regularClass.locator('summary')).toHaveText('Usual students (0)');
+  await regularClass.getByLabel('Add an existing student').selectOption(student.id);
+  await regularClass.getByRole('button', { name: 'Add to class' }).click();
+  await expect(regularClass.locator('summary')).toHaveText('Usual students (1)');
+  expect(
+    await readCatalogRecord(page.request, CatalogCollection.Students, student.id),
+  ).toMatchObject({
+    billing_frequency: 'after_lesson',
+    notes: 'Bring the fictional practice racket.',
+    recurring_slot_ids: [slot.id],
+  });
   expect(
     await page.evaluate((): boolean => document.documentElement.scrollWidth <= window.innerWidth),
   ).toBe(true);

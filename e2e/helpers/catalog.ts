@@ -45,11 +45,11 @@ interface CatalogNavigation {
 }
 
 const catalogNavigation: Record<CatalogCollection, CatalogNavigation> = {
-  [CatalogCollection.Students]: { section: 'Resources', subsection: 'Students' },
-  [CatalogCollection.ClassTypes]: { section: 'Resources', subsection: 'Class types' },
-  [CatalogCollection.Venues]: { section: 'Resources', subsection: 'Venues' },
-  [CatalogCollection.Courts]: { section: 'Resources', subsection: 'Courts' },
-  [CatalogCollection.Coaches]: { section: 'Resources', subsection: 'Coaches' },
+  [CatalogCollection.Students]: { section: 'Settings', subsection: 'Students' },
+  [CatalogCollection.ClassTypes]: { section: 'Settings', subsection: 'Class types' },
+  [CatalogCollection.Venues]: { section: 'Settings', subsection: 'Venues' },
+  [CatalogCollection.Courts]: { section: 'Settings', subsection: 'Courts' },
+  [CatalogCollection.Coaches]: { section: 'Settings', subsection: 'Coaches' },
   [CatalogCollection.RecurringSlots]: { section: 'Regular classes' },
 };
 

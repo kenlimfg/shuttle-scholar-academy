@@ -99,6 +99,7 @@ test('reviews dated enrolments, preserves exclusions through closures and rebuil
     unpublished.filter((lesson: PublishedLesson): boolean => originalLessonIds.includes(lesson.id)),
   ).toEqual([]);
 
+  await page.getByText('Lesson details and planning tools', { exact: true }).click();
   const finalLesson: PlannedLesson = initialLessons[initialLessons.length - 1];
   const finalArticle: Locator = page.locator(`article[data-lesson-id="${finalLesson.id}"]`);
   const excludedCheckbox: Locator = finalArticle.getByRole('checkbox', {
@@ -111,38 +112,11 @@ test('reviews dated enrolments, preserves exclusions through closures and rebuil
   });
   await expect(excludedCheckbox).toBeChecked();
   await expect(includedCheckbox).toBeChecked();
-  await excludedCheckbox.uncheck();
-  const navigationLabels: readonly string[] = [
-    'Schedule',
-    'Resources',
-    'Regular classes',
-    'Monthly planning',
-    'Lesson resources',
-    'Attendance',
-    'Manage accounts',
-    'Sign out',
-  ];
-  await Promise.all(
-    navigationLabels.map((label: string): Promise<void> =>
-      expect(page.getByRole('button', { name: label, exact: true })).toBeDisabled(),
-    ),
-  );
-  await expect(
-    page.getByText(
-      'Save or discard your changes in the current workspace before switching views or signing out.',
-      { exact: true },
-    ),
-  ).toBeVisible();
   const selected: MonthlyPlan = await performPlanAction(
     page,
     month,
     PlanAction.Selections,
-    (): Promise<void> => page.getByRole('button', { name: 'Save selections', exact: true }).click(),
-  );
-  await Promise.all(
-    navigationLabels.map((label: string): Promise<void> =>
-      expect(page.getByRole('button', { name: label, exact: true })).toBeEnabled(),
-    ),
+    (): Promise<void> => excludedCheckbox.uncheck(),
   );
   const selectedLesson: PlannedLesson = lessonById(selected, finalLesson.id);
   expect(selectedLesson.participant_count).toBe(1);
@@ -225,7 +199,8 @@ test('reviews dated enrolments, preserves exclusions through closures and rebuil
     page,
     month,
     PlanAction.Confirm,
-    (): Promise<void> => page.getByRole('button', { name: 'Confirm month', exact: true }).click(),
+    (): Promise<void> =>
+      page.getByRole('button', { name: /^Confirm [A-Za-z]+$/, exact: false }).click(),
   );
   expect(confirmed.status).toBe(PlanStatus.Confirmed);
   await expect(excludedCheckbox).toBeDisabled();
@@ -258,8 +233,9 @@ test('reviews dated enrolments, preserves exclusions through closures and rebuil
   expect(blockedSelection.status()).toBe(409);
   expect(await readMonthlyPlan(page.request, month)).toEqual(confirmed);
 
-  await page.getByRole('button', { name: 'Schedule', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Lesson schedule', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Calendar', exact: true })).toBeVisible();
+  await page.locator('.month-options > summary').click();
   await page.getByLabel('Month', { exact: true }).fill(month);
   await page.getByLabel('Month', { exact: true }).press('Tab');
   const published: readonly PublishedLesson[] = await readPublishedLessons(page.request);
@@ -274,11 +250,9 @@ test('reviews dated enrolments, preserves exclusions through closures and rebuil
       ?.participant_count,
   ).toBe(1);
   await page.locator(`button[data-date="${finalLesson.local_date}"]`).click();
-  const publishedArticle: Locator = page
-    .getByRole('dialog')
-    .locator(`article[data-lesson-id="${finalLesson.id}"]`);
+  const publishedArticle: Locator = page.locator(`article[data-lesson-id="${finalLesson.id}"]`);
   await expect(publishedArticle).toContainText(fixture.slotName);
-  await expect(publishedArticle).toContainText('1 player');
+  await expect(publishedArticle).toContainText('1 student');
   expect(
     await page.evaluate((): boolean => document.documentElement.scrollWidth <= window.innerWidth),
   ).toBe(true);
@@ -308,7 +282,7 @@ test('a stale selection save preserves local choices until the owner reloads the
     name: remoteStudent.name,
     exact: true,
   });
-  await localChoice.uncheck();
+  await page.getByText('Lesson details and planning tools', { exact: true }).click();
   const csrfToken: string = await sessionCsrfToken(page.request);
   const remoteResponse: APIResponse = await page.request.put(
     `/api/v1/monthly-plans/${month}/selections`,
@@ -328,7 +302,7 @@ test('a stale selection save preserves local choices until the owner reloads the
       new URL(response.url()).pathname === `/api/v1/monthly-plans/${month}/selections` &&
       response.request().method() === 'PUT',
   );
-  await page.getByRole('button', { name: 'Save selections', exact: true }).click();
+  await localChoice.uncheck();
   const staleResponse: Response = await staleResponsePromise;
   expect(staleResponse.status()).toBe(409);
   const stalePayload: unknown = await staleResponse.json();
@@ -342,12 +316,11 @@ test('a stale selection save preserves local choices until the owner reloads the
   await page.getByRole('button', { name: 'Reload latest', exact: true }).click();
   await expect(localChoice).toBeChecked();
   await expect(remoteChoice).not.toBeChecked();
-  await localChoice.uncheck();
   const saved: MonthlyPlan = await performPlanAction(
     page,
     month,
     PlanAction.Selections,
-    (): Promise<void> => page.getByRole('button', { name: 'Save selections', exact: true }).click(),
+    (): Promise<void> => localChoice.uncheck(),
   );
   expect(saved.version).toBe(remote.version + 1);
   expect(lessonsForSlot(saved, fixture.slot.id)[0].participant_count).toBe(0);

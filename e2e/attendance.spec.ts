@@ -28,6 +28,7 @@ import {
 } from './helpers/attendance.js';
 import { CatalogCollection, readCatalogRecord, sessionCsrfToken } from './helpers/catalog.js';
 import { ResourceKind, readResourceDetails } from './helpers/lesson-resources.js';
+import { ownerNavigationLabels } from './helpers/navigation.js';
 import {
   BillingFrequency,
   PlanningScenario,
@@ -49,16 +50,7 @@ test.beforeEach(async ({ page }: Pick<PlaywrightTestArgs, 'page'>): Promise<void
 });
 
 async function expectAttendanceNavigation(page: Page, disabled: boolean): Promise<void> {
-  const labels: readonly string[] = [
-    'Schedule',
-    'Resources',
-    'Regular classes',
-    'Monthly planning',
-    'Attendance',
-    'Manage accounts',
-    'Sign out',
-  ];
-  const controls: Locator[] = labels.map((label: string): Locator =>
+  const controls: Locator[] = ownerNavigationLabels.map((label: string): Locator =>
     page.getByRole('button', { name: label, exact: true }),
   );
   controls.push(
@@ -238,6 +230,8 @@ test('moves one date into an excluded date in the next month and retains its ori
     .getByLabel(`Attendance for ${student.name}`, { exact: true })
     .selectOption(AttendanceStatus.Absent);
   await saveAttendance(page, sourceParticipant.id);
+  await expect(sourceArticle.getByRole('button', { name: 'Move student' })).toBeHidden();
+  await sourceArticle.getByText('Booking details', { exact: true }).click();
   await sourceArticle.getByRole('button', { name: 'Move student', exact: true }).click();
   await expectAttendanceNavigation(page, true);
   const destinationPromise: Promise<Response> = page.waitForResponse(
@@ -318,7 +312,7 @@ test('moves one date into an excluded date in the next month and retains its ori
   expect(await readResourceDetails(page.request, targetLesson.id)).toMatchObject({
     lesson: { participant_count: 2 },
   });
-  await sourceArticle.getByRole('button', { name: 'Edit attendance or note', exact: true }).click();
+  await sourceArticle.getByRole('button', { name: 'Edit note', exact: true }).click();
   await sourceArticle
     .getByLabel('Attendance note', { exact: true })
     .fill('Original absence reviewed after the move.');
@@ -330,9 +324,7 @@ test('moves one date into an excluded date in the next month and retains its ori
     moved_to_participant_id: excludedId,
   });
   expect(await readAttendanceRoster(page.request, targetLesson.id)).toEqual(movedTarget);
-  await expect(
-    sourceArticle.getByRole('button', { name: 'Move student', exact: true }),
-  ).toHaveCount(0);
+  await expect(sourceArticle.getByText('Move student', { exact: true })).toHaveCount(0);
   await page.reload();
   await openAttendanceLesson(page, targetMonth, targetLesson.id);
   const targetArticle: Locator = page.getByRole('article', {
@@ -343,7 +335,7 @@ test('moves one date into an excluded date in the next month and retains its ori
   await expect(
     targetArticle.getByLabel(`Attendance for ${student.name}`, { exact: true }),
   ).toHaveValue(AttendanceStatus.Unmarked);
-  await targetArticle.locator('summary').click();
+  await targetArticle.getByText(`Lesson history for ${student.name}`, { exact: true }).click();
   await expect(targetArticle.getByText('(original lesson)', { exact: true })).toBeVisible();
   await expect(targetArticle.locator('.history')).toContainText('Moved · Absent');
   await expectNoHorizontalOverflow(page);

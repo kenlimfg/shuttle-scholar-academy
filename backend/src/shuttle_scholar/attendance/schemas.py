@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from shuttle_scholar.attendance.domain import AttendanceStatus, BookingStatus, ParticipationKind
 from shuttle_scholar.lesson_resources.schemas import LessonSummary
@@ -35,9 +35,24 @@ class AttendanceRequest(RosterRequest):
     attendance_note: Notes
 
 
+class AttendanceMark(BaseModel):
+    participant_id: ReferenceId
+    status: AttendanceStatus
+
+
+class CalendarMarksRequest(RosterRequest):
+    marks: list[AttendanceMark] = Field(min_length=1)
+
+
 class MoveRequest(RosterRequest):
     target_lesson_id: Annotated[str, StringConstraints(min_length=1, max_length=64)]
     target_version: PositiveNumber
+    same_week: bool = False
+
+
+class MoveOption(BaseModel):
+    lesson: LessonSummary
+    version: int
 
 
 class AttendanceParticipant(BaseModel):
@@ -55,6 +70,8 @@ class AttendanceParticipant(BaseModel):
     included: bool
     source_active: bool
     operational_added: bool
+    advance_notice: bool
+    paid_rollover: bool
     effective_included: bool
     fee_amount_minor: int | None
     fee_unit: RateUnit

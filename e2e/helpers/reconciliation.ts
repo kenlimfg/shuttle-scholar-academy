@@ -17,6 +17,7 @@ import {
 } from './attendance.js';
 import { parseBillingMonth, type BillingMonth } from './billing.js';
 import { sessionCsrfToken } from './catalog.js';
+import { openMoreDestination } from './navigation.js';
 
 export enum EntitlementStatus {
   Available = 'available',
@@ -116,7 +117,7 @@ export async function recordAbsence(
 }
 
 export async function openReconciliation(page: Page, month: string): Promise<void> {
-  await page.getByRole('button', { name: 'Missed lessons', exact: true }).click();
+  await openMoreDestination(page, 'Missed lessons');
   await expect(page.getByLabel('Absence month', { exact: true })).toBeEnabled();
   const responsePromise: Promise<Response> = page.waitForResponse((response: Response): boolean => {
     const url: URL = new URL(response.url());
