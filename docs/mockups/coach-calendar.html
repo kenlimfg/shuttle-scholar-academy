@@ -1,0 +1,2894 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta
+      name="description"
+      content="A self-contained calendar prototype for Shuttle Scholar Academy, using fictional lessons and students."
+    />
+    <title>Coach calendar · Shuttle Scholar</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+        --ink: #18392f;
+        --green: #164d3c;
+        --leaf: #cfe99c;
+        --muted: #53685d;
+        --rule: #d8e0d5;
+        --paper: #fff;
+        --canvas: #f5f6ef;
+        --tint: #eff3e8;
+        --warning: #8c411c;
+        --shadow: 0 2px 8px rgba(26, 59, 40, 0.045);
+        background: var(--canvas);
+        color: var(--ink);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      button,
+      input,
+      select,
+      textarea {
+        font: inherit;
+      }
+      button {
+        cursor: pointer;
+        color: inherit;
+      }
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.5;
+      }
+      button,
+      a {
+        -webkit-tap-highlight-color: transparent;
+      }
+      :focus-visible {
+        outline: 3px solid #2d7555;
+        outline-offset: 3px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .sr-only,
+      .skip:not(:focus) {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .skip:focus {
+        position: absolute;
+        z-index: 8;
+        top: 0.4rem;
+        left: 0.4rem;
+        padding: 0.7rem;
+        background: white;
+        color: var(--green);
+      }
+      .topbar {
+        background: var(--paper);
+        border-bottom: 1px solid var(--rule);
+      }
+      .bar-inner,
+      #mainView,
+      .foot {
+        width: min(100%, 85rem);
+        margin: 0 auto;
+        padding-inline: clamp(1rem, 4vw, 3.6rem);
+      }
+      .bar-inner {
+        display: flex;
+        align-items: center;
+        min-height: 4.8rem;
+        gap: clamp(1rem, 4.8vw, 4rem);
+      }
+      .wordmark {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        font-size: 1.23rem;
+        font-weight: 740;
+        letter-spacing: -0.05em;
+        white-space: nowrap;
+      }
+      .brand-tile {
+        width: 37px;
+        height: 37px;
+        display: grid;
+        place-items: center;
+        border-radius: 11px;
+        background: var(--green);
+      }
+      .brand-tile i {
+        position: relative;
+        width: 17px;
+        height: 24px;
+        border: 1.5px solid #d7ecb5;
+        transform: rotate(14deg);
+        background: linear-gradient(
+          to bottom,
+          transparent 47%,
+          #d7ecb5 47%,
+          #d7ecb5 52%,
+          transparent 52%
+        );
+      }
+      .brand-tile i::before {
+        content: '';
+        position: absolute;
+        inset: 4px 0;
+        border-block: 1px solid #d7ecb5;
+      }
+      .brand-tile i::after {
+        content: '';
+        position: absolute;
+        height: 100%;
+        border-left: 1px solid #d7ecb5;
+        left: 48%;
+      }
+      .app-nav {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+      }
+      .app-nav button {
+        border: 0;
+        border-radius: 0.6rem;
+        padding: 0.72rem 0.98rem;
+        background: transparent;
+        font-weight: 600;
+        font-size: 0.93rem;
+        color: var(--muted);
+      }
+      .app-nav button:hover {
+        background: var(--tint);
+      }
+      .app-nav button[aria-current='page'] {
+        color: var(--green);
+        background: #e5eddb;
+      }
+      .sample-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        margin-left: auto;
+        color: var(--muted);
+        font-size: 0.81rem;
+        white-space: nowrap;
+      }
+      .sample-tag i {
+        height: 0.48rem;
+        width: 0.48rem;
+        border-radius: 50%;
+        background: #70974f;
+      }
+      #mainView {
+        flex: 1 0 auto;
+        padding-top: clamp(1.5rem, 3vw, 2.8rem);
+        padding-bottom: 2rem;
+      }
+      #mainView:focus,
+      #detailContent:focus {
+        outline: none;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin-top: 0;
+      }
+      h1,
+      h2,
+      h3 {
+        line-height: 1.15;
+        overflow-wrap: anywhere;
+      }
+      h1 {
+        margin-bottom: 1.25rem;
+        font-size: clamp(1.95rem, 3.6vw, 3rem);
+        font-weight: 650;
+        letter-spacing: -0.055em;
+      }
+      h2 {
+        font-size: clamp(1.35rem, 2.1vw, 1.85rem);
+        letter-spacing: -0.045em;
+      }
+      h3 {
+        font-size: 1.12rem;
+        letter-spacing: -0.022em;
+      }
+      .view-heading {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.3rem 1rem;
+        margin-bottom: 1.15rem;
+      }
+      .view-heading h1 {
+        margin: 0;
+      }
+      .demo-today {
+        font-size: 0.86rem;
+        color: var(--muted);
+      }
+      .calendar-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.9fr) minmax(315px, 1fr);
+        align-items: start;
+        gap: clamp(0.9rem, 2vw, 1.7rem);
+      }
+      .month-card,
+      .detail-card,
+      .surface {
+        background: var(--paper);
+        border: 1px solid var(--rule);
+        border-radius: 1.2rem;
+        overflow: hidden;
+        box-shadow: var(--shadow);
+        min-width: 0;
+      }
+      .month-banner {
+        color: white;
+        background: #174c3d;
+        position: relative;
+        isolation: isolate;
+        padding: 1.35rem 1.4rem;
+        overflow: hidden;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .month-banner h2 {
+        color: white;
+        margin: 0;
+        font-size: clamp(1.55rem, 2.6vw, 2.25rem);
+        font-weight: 600;
+      }
+      .court-lines {
+        position: absolute;
+        z-index: -1;
+        width: 145px;
+        height: 240px;
+        left: 58%;
+        top: -73px;
+        opacity: 0.17;
+        transform: rotate(30deg);
+        border: 1px solid #d9edbd;
+        background: linear-gradient(
+          90deg,
+          transparent 49.6%,
+          #d9edbd 49.6%,
+          #d9edbd 50.4%,
+          transparent 50.4%
+        );
+        pointer-events: none;
+      }
+      .court-lines::before {
+        content: '';
+        position: absolute;
+        inset: 31px 0;
+        border-block: 1px solid #d9edbd;
+      }
+      .court-lines::after {
+        content: '';
+        position: absolute;
+        inset: 42% 0;
+        border-block: 1px solid #d9edbd;
+      }
+      .btn,
+      .back,
+      .calendar-tools button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+        padding: 0.6rem 0.9rem;
+        border: 1px solid #ccd8ca;
+        background: white;
+        border-radius: 0.58rem;
+        min-height: 44px;
+        color: var(--ink);
+        font-weight: 600;
+        font-size: 0.91rem;
+        line-height: 1.3;
+      }
+      .btn:hover,
+      .back:hover,
+      .calendar-tools button:hover {
+        background: var(--tint);
+        border-color: #99ae99;
+      }
+      .btn.primary {
+        background: var(--green);
+        color: white;
+        border-color: var(--green);
+      }
+      .btn.primary:hover {
+        background: #0d3a2c;
+      }
+      .btn.small {
+        padding: 0.45rem 0.7rem;
+        font-size: 0.85rem;
+      }
+      .btn.plan-action {
+        color: #173d2e;
+        background: var(--leaf);
+        border-color: var(--leaf);
+      }
+      .btn.plan-action:hover {
+        background: #dff3b4;
+      }
+      .back {
+        color: var(--green);
+        border-color: transparent;
+        background: transparent;
+        padding-inline: 0;
+      }
+      .calendar-tools {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.75rem 1.15rem;
+        border-bottom: 1px solid var(--rule);
+      }
+      .calendar-tools .arrows {
+        display: flex;
+        gap: 0.4rem;
+      }
+      .calendar-tools button {
+        min-width: 44px;
+        padding: 0.35rem 0.6rem;
+      }
+      .calendar-tools .arrow {
+        font-size: 1.25rem;
+        line-height: 1;
+      }
+      .weekday-row,
+      .date-grid {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+      }
+      .weekday-row {
+        background: #f7f8f4;
+        border-bottom: 1px solid var(--rule);
+      }
+      .weekday-row span {
+        text-align: center;
+        padding: 0.63rem 0;
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: var(--muted);
+      }
+      .date-grid {
+        background: var(--rule);
+        gap: 1px;
+      }
+      .date-cell,
+      .blank-cell {
+        background: #fff;
+        min-width: 0;
+        min-height: clamp(68px, 6.55vw, 94px);
+      }
+      .blank-cell {
+        background: #f8f9f5;
+      }
+      .date-cell {
+        border: 0;
+        padding: 0.48rem 0.5rem;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.29rem;
+        position: relative;
+        text-align: left;
+      }
+      .date-cell.current-week,
+      .blank-cell.current-week {
+        background: #e3edd9;
+      }
+      .date-cell:hover {
+        background: #edf4e6;
+      }
+      .date-cell.chosen {
+        box-shadow: inset 0 0 0 2px var(--green);
+      }
+      .date-cell:focus-visible {
+        z-index: 1;
+        outline-offset: -3px;
+      }
+      .date-num {
+        min-width: 1.72rem;
+        height: 1.72rem;
+        display: grid;
+        place-items: center;
+        font-size: 0.93rem;
+        font-weight: 620;
+        border-radius: 50%;
+      }
+      .date-cell.today .date-num {
+        background: var(--green);
+        color: white;
+      }
+      .count-line {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        flex-wrap: wrap;
+        margin-left: 0.15rem;
+        line-height: 1.25;
+        font-size: clamp(0.69rem, 1vw, 0.8rem);
+        font-weight: 560;
+        color: var(--green);
+      }
+      .warn-symbol {
+        color: var(--warning);
+        font-size: 1.08em;
+      }
+      .calendar-key {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        color: var(--muted);
+        font-size: 0.8rem;
+        padding: 0.8rem 1rem;
+        min-height: 42px;
+      }
+      .detail-card {
+        border-top: 4px solid #a7c678;
+        padding: 1.15rem clamp(0.9rem, 1.55vw, 1.4rem);
+        overflow-wrap: anywhere;
+      }
+      .muted,
+      .field-help {
+        color: var(--muted);
+      }
+      .panel-title {
+        font-size: clamp(1.38rem, 2.3vw, 1.9rem);
+        letter-spacing: -0.045em;
+        margin: 0.25rem 0 0.9rem;
+      }
+      .stack {
+        display: grid;
+        gap: 0.8rem;
+      }
+      .row,
+      .section-head {
+        display: flex;
+        gap: 0.65rem;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .section-head {
+        justify-content: space-between;
+      }
+      .list-item {
+        padding: 0.85rem;
+        border: 1px solid var(--rule);
+        border-radius: 0.75rem;
+        background: var(--paper);
+      }
+      .notice {
+        padding: 0.65rem 0.85rem;
+        border-radius: 0.65rem;
+        color: var(--green);
+        background: var(--tint);
+        line-height: 1.45;
+      }
+      label {
+        font-weight: 590;
+      }
+      input:not([type='checkbox']):not([type='radio']),
+      select,
+      textarea {
+        max-width: 100%;
+        width: 100%;
+        min-height: 44px;
+        padding: 0.55rem 0.7rem;
+        border: 1px solid #aabba9;
+        border-radius: 0.5rem;
+        color: var(--ink);
+        background: white;
+      }
+      input[type='checkbox'],
+      input[type='radio'] {
+        accent-color: var(--green);
+        width: 1.1rem;
+        height: 1.1rem;
+      }
+      .settings-form {
+        padding: 1.35rem;
+        max-width: 34rem;
+      }
+      .settings-form label {
+        display: grid;
+        gap: 0.35rem;
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        padding-top: 0.5rem;
+        padding-bottom: 1.15rem;
+        color: var(--muted);
+        font-size: 0.78rem;
+      }
+      .foot button {
+        color: var(--green);
+        background: none;
+        border: 0;
+        min-height: 40px;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      @media (min-width: 801px) {
+        .detail-card .mobile-calendar-back {
+          display: none;
+        }
+      }
+      @media (max-width: 800px) {
+        .calendar-layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .calendar-layout:not(.detail-open) .detail-card,
+        .calendar-layout.detail-open .month-card {
+          display: none;
+        }
+        .bar-inner {
+          flex-wrap: wrap;
+          justify-content: space-between;
+          gap: 0.25rem 1rem;
+          padding-top: 0.85rem;
+        }
+        .app-nav {
+          order: 3;
+          width: 100%;
+          padding: 0.4rem 0 0.55rem;
+        }
+        .app-nav button {
+          flex: 1;
+          min-height: 42px;
+          padding: 0.5rem 0.35rem;
+        }
+        .sample-tag {
+          margin-left: 0;
+        }
+        .detail-card {
+          padding: 1rem;
+        }
+        .view-heading {
+          margin-bottom: 0.85rem;
+        }
+      }
+      @media (max-width: 520px) {
+        .bar-inner,
+        #mainView,
+        .foot {
+          padding-inline: 0.8rem;
+        }
+        #mainView {
+          padding-top: 1.15rem;
+        }
+        .month-banner {
+          padding: 0.8rem;
+          gap: 0.65rem;
+        }
+        .month-banner h2 {
+          font-size: 1.47rem;
+        }
+        .btn.plan-action {
+          font-size: 0.82rem;
+          padding-inline: 0.62rem;
+        }
+        .calendar-tools {
+          padding: 0.42rem 0.65rem;
+        }
+        .date-cell,
+        .blank-cell {
+          min-height: 67px;
+        }
+        .date-cell {
+          padding: 0.23rem 0.12rem;
+          gap: 0.21rem;
+        }
+        .count-line {
+          font-size: 0.68rem;
+          margin-left: 0.1rem;
+          gap: 0 2px;
+        }
+        .date-num {
+          min-width: 1.48rem;
+          height: 1.48rem;
+          font-size: 0.85rem;
+        }
+        .demo-today {
+          font-size: 0.75rem;
+        }
+      }
+
+      .d-view {
+        min-width: 0;
+      }
+      .d-view .d-calendar-back {
+        display: none;
+      }
+      .d-view .panel-title {
+        margin: 0;
+      }
+      .d-view .d-date {
+        font-size: clamp(1.42rem, 2vw, 1.9rem);
+        line-height: 1.15;
+        letter-spacing: -0.045em;
+      }
+      .d-count,
+      .d-context,
+      .d-field-hint {
+        color: #52665b;
+      }
+      .d-count {
+        margin: 0.4rem 0 1.25rem;
+        font-size: 0.88rem;
+      }
+      .d-agenda {
+        display: grid;
+      }
+      .d-lesson {
+        position: relative;
+        min-width: 0;
+        padding: 1rem 0 1.05rem;
+        border-top: 1px solid #dce3da;
+      }
+      .d-lesson-link {
+        display: grid;
+        width: 100%;
+        gap: 0.38rem;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .d-time {
+        color: #356449;
+        font-size: 0.77rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.035em;
+      }
+      .d-lesson-title {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.5rem;
+        color: #173f35;
+        font-size: 1.08rem;
+        font-weight: 720;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+      }
+      .d-lesson-link:hover .d-lesson-title {
+        text-decoration: underline;
+        text-underline-offset: 0.19em;
+      }
+      .d-arrow {
+        font-size: 1.25em;
+        line-height: 1;
+        color: #688073;
+        font-weight: 450;
+      }
+      .d-lesson-meta {
+        margin: 0.34rem 0 0;
+        color: #43594c;
+        font-size: 0.88rem;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+      }
+      .d-lesson-meta span {
+        padding: 0 0.15rem;
+      }
+      .d-coach {
+        font-size: 0.82rem;
+        color: #5b6b60;
+      }
+      .d-warning {
+        display: inline-flex;
+        gap: 0.4rem;
+        align-items: center;
+        max-width: 100%;
+        min-height: 2.5rem;
+        margin-top: 0.55rem;
+        padding: 0.4rem 0.65rem;
+        border: 1px solid #ebcdb7;
+        border-radius: 0.5rem;
+        background: #fff1e5;
+        color: #853c1e;
+        font: inherit;
+        font-size: 0.81rem;
+        font-weight: 650;
+        text-align: left;
+        cursor: pointer;
+      }
+      .d-warning:hover {
+        background: #fbe6d6;
+      }
+      .d-add {
+        margin-top: 0.45rem;
+      }
+      .d-feedback {
+        margin: 0.65rem 0 0;
+        color: #28583e;
+        font-size: 0.86rem;
+      }
+      .d-feedback:empty {
+        display: none;
+      }
+      .d-editor .back {
+        margin-bottom: 1rem;
+      }
+      .d-context {
+        margin: 0.6rem 0 1.25rem;
+        line-height: 1.5;
+        font-size: 0.88rem;
+      }
+      .d-context strong {
+        color: #1d4233;
+      }
+      .d-field {
+        display: grid;
+        gap: 0.38rem;
+        margin: 0 0 0.85rem;
+        font-size: 0.87rem;
+        font-weight: 630;
+        color: #254636;
+      }
+      .d-field input,
+      .d-field select,
+      .d-field textarea {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        min-height: 2.75rem;
+        box-sizing: border-box;
+        padding: 0.57rem 0.68rem;
+        border: 1px solid #c4d0c3;
+        border-radius: 0.45rem;
+        background: white;
+        color: #213d30;
+        font: inherit;
+        font-weight: 450;
+        font-size: 1rem;
+      }
+      .d-field textarea {
+        resize: vertical;
+      }
+      .d-field input[type='number'] {
+        max-width: 7rem;
+      }
+      .d-field-hint {
+        margin: 0.2rem 0 0.65rem;
+        font-size: 0.81rem;
+        font-weight: 450;
+        line-height: 1.45;
+      }
+      .d-field .d-field-hint {
+        margin: 0;
+      }
+      .d-coach-select,
+      .d-add-fields {
+        min-width: 0;
+        border: 0;
+        margin: 1rem 0;
+        padding: 0;
+      }
+      .d-coach-select legend {
+        margin: 0 0 0.1rem;
+        padding: 0;
+        font-size: 0.9rem;
+        font-weight: 650;
+      }
+      .d-check {
+        display: flex;
+        gap: 0.65rem;
+        align-items: center;
+        min-height: 2.65rem;
+        border-top: 1px solid #e1e8df;
+        font-size: 0.9rem;
+        line-height: 1.35;
+      }
+      .d-check input {
+        width: 1.12rem;
+        height: 1.12rem;
+        accent-color: #275940;
+      }
+      .d-time-fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.65rem;
+      }
+      .d-sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      @media (max-width: 800px) {
+        .d-view .d-calendar-back {
+          display: inline-flex;
+          margin-bottom: 1rem;
+        }
+        .d-warning {
+          min-height: 2.75rem;
+        }
+      }
+
+      .roster-heading {
+        margin: 16px 0 18px;
+      }
+      .roster-heading .panel-title {
+        overflow-wrap: anywhere;
+      }
+      .roster-heading p,
+      .roster-section p {
+        margin: 5px 0 0;
+        line-height: 1.5;
+      }
+      .roster-section {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .roster-section h3,
+      .roster-notice p {
+        margin: 0;
+      }
+      .roster-list {
+        margin: 12px 0 18px;
+      }
+      .roster-person {
+        border-bottom: 1px solid #dce4db;
+        padding: 12px 0;
+      }
+      .roster-name,
+      .roster-notice {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .roster-name strong,
+      .roster-unavailable {
+        overflow-wrap: anywhere;
+      }
+      .roster-link {
+        cursor: pointer;
+        background: transparent;
+        border: 0;
+        color: #23503f;
+        font: inherit;
+        font-size: 0.83rem;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        padding: 5px 2px;
+        min-height: 32px;
+        white-space: nowrap;
+      }
+      .roster-marks {
+        display: flex;
+        gap: 6px;
+        margin-top: 4px;
+      }
+      .roster-mark {
+        border: 1px solid #c4d0c6;
+        color: #3c5145;
+        background: #fff;
+        border-radius: 7px;
+        font: inherit;
+        font-size: 0.84rem;
+        padding: 6px 13px;
+        min-height: 36px;
+        cursor: pointer;
+      }
+      .roster-mark[aria-pressed='true'] {
+        font-weight: 650;
+        border-color: #295a45;
+        color: #fff;
+        background: #295a45;
+      }
+      .roster-mark[data-mark='Absent'][aria-pressed='true'] {
+        background: #6c5144;
+        border-color: #6c5144;
+      }
+      .roster-mark[aria-pressed='true']::before {
+        content: '✓ ';
+      }
+      .roster-unavailable {
+        margin: 6px 0 0;
+        font-size: 0.875rem;
+      }
+      .roster-notice {
+        margin-top: 12px;
+      }
+      .roster-form,
+      .roster-choice {
+        display: grid;
+        gap: 12px;
+      }
+      .roster-form label {
+        font-weight: 650;
+      }
+      .roster-form input,
+      .roster-form select {
+        min-width: 0;
+        max-width: 100%;
+        width: 100%;
+        min-height: 44px;
+        border: 1px solid #bfcec3;
+        border-radius: 8px;
+        background: #fff;
+        color: #24382f;
+        font: inherit;
+        padding: 8px 10px;
+      }
+      .roster-form p,
+      .roster-choice p {
+        margin: 0;
+      }
+      #rosterFormError {
+        color: #7b392b;
+      }
+      @media (max-width: 680px) {
+        .roster-mark,
+        .roster-link {
+          min-height: 44px;
+        }
+      }
+      .roster-trial {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        min-height: 40px;
+      }
+
+      .pc-page {
+        max-width: 840px;
+        margin: 0 auto;
+        min-width: 0;
+      }
+      .pc-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px 20px;
+        margin: 0 0 24px;
+      }
+      .pc-heading h1 {
+        margin: 0;
+      }
+      .pc-heading p,
+      .pc-footer p {
+        margin: 5px 0 0;
+      }
+      .pc-state,
+      .pc-status {
+        display: inline-block;
+        border-radius: 999px;
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 650;
+        white-space: nowrap;
+      }
+      .pc-state,
+      .pc-confirmed {
+        background: #e2eee7;
+        color: #254f40;
+      }
+      .pc-status:not(.pc-confirmed) {
+        color: #6c5843;
+        background: #f6efe2;
+      }
+      .pc-cards {
+        display: grid;
+        gap: 12px;
+      }
+      .pc-card {
+        background: #fff;
+        border: 1px solid #d9e1d8;
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      .pc-card > summary,
+      .pc-member > summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        cursor: pointer;
+        list-style: none;
+        padding: 17px 20px;
+      }
+      .pc-page summary::-webkit-details-marker {
+        display: none;
+      }
+      .pc-page summary::after {
+        content: '›';
+        color: #586c60;
+        font-size: 21px;
+        font-weight: 500;
+      }
+      .pc-page details[open] > summary::after {
+        transform: rotate(90deg);
+      }
+      .pc-page summary:focus-visible {
+        outline-offset: -3px;
+      }
+      .pc-page summary span:first-child {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .pc-page summary strong,
+      .pc-page summary small {
+        display: block;
+      }
+      .pc-page summary strong {
+        font-size: 16px;
+      }
+      .pc-page summary small,
+      .pc-summary-count,
+      .pc-published small {
+        margin-top: 4px;
+        color: #516658;
+        font-size: 13px;
+      }
+      .pc-members,
+      .pc-published {
+        border-top: 1px solid #dce4dc;
+        padding: 4px 20px 14px;
+      }
+      .pc-members h2,
+      .pc-class-form h2 {
+        font-size: 17px;
+        margin: 15px 0 8px;
+      }
+      .pc-member + .pc-member,
+      .pc-member-line + .pc-member-line {
+        border-top: 1px solid #e4eae2;
+      }
+      .pc-member > summary {
+        padding: 12px 0;
+      }
+      .pc-member > summary strong {
+        font-size: 14px;
+      }
+      .pc-dates {
+        border: 0;
+        margin: 5px 0 8px;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .pc-dates legend {
+        margin-bottom: 7px;
+        font-weight: 600;
+        font-size: 13px;
+      }
+      .pc-check {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 8px 10px;
+        min-height: 42px;
+        border: 1px solid #d9e1d8;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 13px;
+      }
+      .pc-check input {
+        width: 16px;
+        height: 16px;
+        accent-color: #285943;
+      }
+      .pc-member-actions,
+      .pc-footer,
+      .pc-member-line,
+      .pc-add-member,
+      .pc-form-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+      }
+      .pc-member-actions {
+        justify-content: start;
+        padding: 4px 0 17px;
+      }
+      .pc-footer {
+        padding: 16px 0;
+      }
+      .pc-footer p {
+        max-width: 460px;
+        font-size: 14px;
+      }
+      .pc-carry {
+        margin: 16px 0;
+      }
+      .pc-carry h3,
+      .pc-carry ul {
+        margin: 0 0 6px;
+      }
+      .pc-carry h3 {
+        font-size: 16px;
+      }
+      .pc-carry ul {
+        padding-left: 18px;
+      }
+      .pc-carry small {
+        color: #516658;
+      }
+      .pc-published,
+      .pc-usual {
+        list-style: none;
+        margin: 0;
+      }
+      .pc-published li {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 8px 0;
+      }
+      .pc-usual {
+        padding: 0;
+      }
+      .pc-member-line {
+        padding: 6px 0;
+      }
+      .pc-add-member {
+        align-items: end;
+        margin-top: 12px;
+        justify-content: start;
+      }
+      .pc-class-form {
+        margin-bottom: 14px;
+        padding: 16px 20px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .pc-class-form h2,
+      .pc-form-actions {
+        grid-column: 1 / -1;
+        margin: 0;
+      }
+      .pc-class-form label,
+      .pc-add-member label {
+        display: grid;
+        gap: 4px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .pc-class-form input,
+      .pc-class-form select,
+      .pc-add-member input {
+        font: inherit;
+        font-size: 16px;
+        color: #203d31;
+        border: 1px solid #b8c7bb;
+        border-radius: 7px;
+        width: 100%;
+        min-height: 42px;
+        padding: 8px 10px;
+        background: white;
+      }
+      .pc-form-actions {
+        justify-content: end;
+      }
+      .pc-back {
+        margin-bottom: 16px;
+      }
+      .pc-booking-note {
+        margin: 0 0 10px;
+        font-size: 13px;
+      }
+      .pc-court-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 10px;
+        padding: 8px 0;
+      }
+      .pc-court-row label {
+        flex: 1 1 120px;
+      }
+      .pc-court-row strong,
+      .pc-court-row small {
+        display: block;
+        font-size: 13px;
+      }
+      .pc-court-row small {
+        color: #516658;
+        margin-top: 3px;
+        font-weight: 400;
+      }
+      .pc-court-row input {
+        flex: 0 0 64px;
+        max-width: 64px;
+        min-height: 44px;
+        font: inherit;
+        font-size: 16px;
+      }
+      .pc-late {
+        margin-inline: 20px;
+        border-top: 1px solid #dce4dc;
+      }
+      .pc-late-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        padding: 10px 0;
+      }
+      .pc-late-row + .pc-late-row {
+        border-top: 1px solid #e4eae2;
+      }
+      .pc-late-row div {
+        flex: 1 1 160px;
+      }
+      .pc-late-row strong,
+      .pc-late-row small {
+        display: block;
+      }
+      .pc-late-row small {
+        margin-top: 4px;
+        color: #516658;
+        font-size: 13px;
+      }
+      @media (max-width: 600px) {
+        .pc-card > summary,
+        .pc-member > summary {
+          flex-wrap: wrap;
+          gap: 5px 8px;
+        }
+        .pc-card > summary {
+          padding: 14px;
+        }
+        .pc-card > summary .pc-summary-count {
+          order: 2;
+          flex-basis: 100%;
+          margin-top: 2px;
+        }
+        .pc-members,
+        .pc-published {
+          padding-inline: 14px;
+        }
+        .pc-footer,
+        .pc-footer .btn {
+          width: 100%;
+        }
+        .pc-class-form {
+          grid-template-columns: 1fr;
+        }
+        .pc-add-member label {
+          flex: 1 1 140px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#mainView">Skip to content</a>
+    <header class="topbar">
+      <div class="bar-inner">
+        <div class="wordmark">
+          <span class="brand-tile" aria-hidden="true"><i></i></span>Shuttle Scholar
+        </div>
+        <nav class="app-nav" aria-label="Workspace">
+          <button type="button" data-nav="calendar">Calendar</button>
+          <button type="button" data-nav="classes">Regular classes</button>
+          <button type="button" data-nav="settings">Settings</button>
+        </nav>
+        <span class="sample-tag"><i aria-hidden="true"></i>Sample data</span>
+      </div>
+    </header>
+    <main id="mainView" tabindex="-1"></main>
+    <footer class="foot">
+      <span>Interactive prototype · No real bookings or payments</span
+      ><button id="resetDemo" type="button">Reset sample data</button>
+    </footer>
+    <div id="screenStatus" class="sr-only" role="status" aria-live="polite"></div>
+    <noscript>This interactive calendar needs JavaScript enabled in your browser.</noscript>
+    <script>
+      'use strict';
+      // Fix the demo clock so opening this file always reproduces the coaching scenarios.
+      const TODAY = '2026-12-11';
+      const STORAGE_KEY = 'shuttle-scholar:calendar-ux-sample:v1';
+      let displayedMonth = '2026-12';
+      let selectedDate = TODAY;
+      let db = loadSample();
+
+      function esc(value) {
+        return String(value ?? '').replace(
+          /[&<>"']/g,
+          (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
+        );
+      }
+      function monthKey(date) {
+        return date.slice(0, 7);
+      }
+      function utcDate(value) {
+        return new Date(value + 'T12:00:00Z');
+      }
+      function isoDay(date) {
+        return date.toISOString().slice(0, 10);
+      }
+      function monthLabel(month) {
+        return utcDate(month + '-01').toLocaleDateString('en-GB', {
+          month: 'long',
+          year: 'numeric',
+          timeZone: 'UTC',
+        });
+      }
+      function dayLabel(date) {
+        return utcDate(date).toLocaleDateString('en-GB', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          timeZone: 'UTC',
+        });
+      }
+      function displayTime(time) {
+        const [hour, minute] = time.split(':').map(Number);
+        return (
+          (hour % 12 || 12) + ':' + String(minute).padStart(2, '0') + (hour < 12 ? ' am' : ' pm')
+        );
+      }
+      function makeLesson(template, date, students = template.students) {
+        return {
+          id: crypto.randomUUID(),
+          classId: template.id,
+          date,
+          title: template.title,
+          start: template.start,
+          end: template.end,
+          venue: template.venue,
+          coaches: [...template.coaches],
+          courts: template.courts,
+          students: [...students],
+          paidStudents: [],
+          attendance: {},
+          unavailable: {},
+        };
+      }
+      function seedSample() {
+        const venue = 'Tampines Sports Hall';
+        const coaches = ['Mei Lin', 'Daniel Tan', 'Aisha Raman'];
+        const classes = [
+          {
+            id: 'tue',
+            title: 'Tuesday adults',
+            weekday: 2,
+            start: '19:00',
+            end: '20:30',
+            venue,
+            coaches: [coaches[1]],
+            courts: 1,
+            students: ['Maya Lee', 'Alex Tan', 'Ben Lim', 'Zoe Ho'],
+          },
+          {
+            id: 'wed',
+            title: 'Junior development',
+            weekday: 3,
+            start: '16:00',
+            end: '17:00',
+            venue,
+            coaches: [coaches[0]],
+            courts: 1,
+            students: ['Amelia Tan', 'Jia Wei', 'Isaac Goh', 'Leah Ng'],
+          },
+          {
+            id: 'fri-junior',
+            title: 'Friday juniors',
+            weekday: 5,
+            start: '16:00',
+            end: '17:30',
+            venue,
+            coaches: [coaches[0]],
+            courts: 1,
+            students: ['Maya Lee', 'Ben Lim', 'Chloe Wong', 'Ethan Koh', 'Lily Ng', 'Noah Teo'],
+          },
+          {
+            id: 'fri-adult',
+            title: 'Adult doubles',
+            weekday: 5,
+            start: '19:00',
+            end: '20:30',
+            venue: 'Bedok Sports Hall',
+            coaches: [coaches[1], coaches[2]],
+            courts: 1,
+            students: ['Lucas Ong', 'Anya Gill', 'Clara Lim', 'Joel Chua'],
+          },
+          {
+            id: 'sat',
+            title: 'Saturday juniors',
+            weekday: 6,
+            start: '09:00',
+            end: '10:30',
+            venue,
+            coaches: [coaches[2]],
+            courts: 1,
+            students: ['Amelia Tan', 'Isaac Goh', 'Leah Ng', 'Jia Wei', 'Hana Loh'],
+          },
+        ];
+        const lessons = [];
+        for (let day = 1; day <= 31; day++) {
+          const date = '2026-12-' + String(day).padStart(2, '0');
+          for (const template of classes.filter(
+            (item) => item.weekday === utcDate(date).getUTCDay(),
+          )) {
+            const lesson = makeLesson(template, date);
+            if (date === TODAY && template.id === 'fri-junior') lesson.students.push('Sofia Chua');
+            if (date === '2026-12-19' && template.id === 'sat') lesson.coaches = [];
+            lesson.paidStudents = [...lesson.students];
+            lessons.push(lesson);
+          }
+        }
+        return {
+          templates: classes,
+          lessons,
+          plans: { '2026-12': { status: 'confirmed' } },
+          carryovers: [],
+          settings: { perCourt: 6, perCoach: 6, coachNames: coaches, courtRate: 40 },
+        };
+      }
+      function loadSample() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+          if (
+            saved &&
+            Array.isArray(saved.lessons) &&
+            Array.isArray(saved.templates) &&
+            saved.plans &&
+            saved.settings &&
+            Array.isArray(saved.carryovers)
+          )
+            return saved;
+        } catch {
+          /* Local files can be opened with browser storage disabled. */
+        }
+        return seedSample();
+      }
+      function persist() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+        } catch {
+          document.querySelector('.foot > span').textContent =
+            'Interactive prototype · Changes last until this page closes';
+        }
+      }
+      function activeStudents(lesson) {
+        return lesson.students.filter((name) => !Object.hasOwn(lesson.unavailable, name));
+      }
+      function shortage(lesson) {
+        const count = activeStudents(lesson).length;
+        return {
+          courts: Math.max(0, Math.ceil(count / db.settings.perCourt) - lesson.courts),
+          coaches: Math.max(0, Math.ceil(count / db.settings.perCoach) - lesson.coaches.length),
+        };
+      }
+      function shortageLabel(lesson) {
+        const gaps = shortage(lesson);
+        const parts = [];
+        if (gaps.courts)
+          parts.push(gaps.courts + ' more ' + (gaps.courts === 1 ? 'court' : 'courts'));
+        if (gaps.coaches)
+          parts.push(gaps.coaches + ' more ' + (gaps.coaches === 1 ? 'coach' : 'coaches'));
+        return parts.length ? 'Needs ' + parts.join(' and ') : '';
+      }
+      function setNav(active) {
+        for (const button of document.querySelectorAll('[data-nav]')) {
+          if (button.dataset.nav === active) button.setAttribute('aria-current', 'page');
+          else button.removeAttribute('aria-current');
+        }
+      }
+      function mainFocus() {
+        document.getElementById('mainView').focus({ preventScroll: true });
+      }
+      function navTo(destination) {
+        setNav(destination);
+        if (destination === 'calendar') showCalendar();
+        else if (destination === 'classes') renderRegularClasses();
+        else renderSettings();
+      }
+      function renderSettings() {
+        const settings = db.settings;
+        document.getElementById('mainView').innerHTML =
+          '<h1>Settings</h1><form class="surface stack settings-form" id="settingsForm">' +
+          '<h2 class="panel-title">Courts and coaches</h2>' +
+          '<label>Students per court<input name="perCourt" type="number" min="1" max="99" required value="' +
+          esc(settings.perCourt) +
+          '"></label>' +
+          '<label>Students per coach<input name="perCoach" type="number" min="1" max="99" required value="' +
+          esc(settings.perCoach) +
+          '"></label>' +
+          '<label>Court rate per hour (SGD)<input name="courtRate" type="number" min="0" max="9999" step=".01" required value="' +
+          esc(settings.courtRate) +
+          '"></label>' +
+          '<div class="row"><button class="btn primary" type="submit">Save settings</button><span role="status" id="settingsStatus"></span></div></form>';
+        document.getElementById('settingsForm').onsubmit = (event) => {
+          event.preventDefault();
+          const fields = new FormData(event.currentTarget);
+          for (const key of ['perCourt', 'perCoach', 'courtRate'])
+            settings[key] = Number(fields.get(key));
+          persist();
+          document.getElementById('settingsStatus').textContent = 'Sample settings saved.';
+        };
+        mainFocus();
+      }
+      function drawCalendarShell() {
+        setNav('calendar');
+        document.getElementById('mainView').innerHTML =
+          '<div class="view-heading"><h1>Calendar</h1><span class="demo-today">Demo date: Friday, 11 December 2026</span></div>' +
+          '<div class="calendar-layout" id="calendarLayout"><section id="monthCard" class="month-card" aria-label="Month calendar"></section>' +
+          '<section id="detailContent" class="detail-card" tabindex="-1" aria-label="Selected day"></section></div>';
+      }
+      function showCalendar() {
+        drawCalendarShell();
+        renderCalendar();
+        renderDay(selectedDate);
+        const button = document.querySelector('.date-cell.chosen');
+        button?.focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+      }
+      function showDay(date) {
+        selectedDate = date;
+        displayedMonth = monthKey(date);
+        if (!document.getElementById('calendarLayout')) drawCalendarShell();
+        document.getElementById('calendarLayout').classList.add('detail-open');
+        renderCalendar();
+        renderDay(date);
+        document.querySelector('#detailContent h2')?.focus({ preventScroll: true });
+        if (matchMedia('(max-width:800px)').matches) window.scrollTo(0, 0);
+      }
+      function openRoster(lessonId) {
+        renderRoster(lessonId);
+        document.querySelector('#detailContent h2')?.focus({ preventScroll: true });
+      }
+      function changeMonth(offset) {
+        const first = utcDate(displayedMonth + '-01');
+        first.setUTCMonth(first.getUTCMonth() + offset);
+        displayedMonth = monthKey(isoDay(first));
+        selectedDate = displayedMonth === monthKey(TODAY) ? TODAY : displayedMonth + '-01';
+        renderCalendar();
+        renderDay(selectedDate);
+        document.getElementById(offset > 0 ? 'nextMonth' : 'prevMonth').focus();
+        document.getElementById('screenStatus').textContent = monthLabel(displayedMonth);
+      }
+      function renderCalendar() {
+        const card = document.getElementById('monthCard');
+        if (!card) return;
+        const monthStart = utcDate(displayedMonth + '-01');
+        const days = new Date(
+          Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 0),
+        ).getUTCDate();
+        const offset = (monthStart.getUTCDay() + 6) % 7;
+        const monday = utcDate(TODAY);
+        monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+        const sunday = new Date(monday);
+        sunday.setUTCDate(sunday.getUTCDate() + 6);
+        const monthName = monthStart.toLocaleDateString('en-GB', {
+          month: 'long',
+          timeZone: 'UTC',
+        });
+        const status = planStatus(displayedMonth);
+        const action =
+          status === 'draft'
+            ? 'Continue planning'
+            : status === 'confirmed'
+              ? 'View plan'
+              : 'Plan ' + monthName;
+        const cells = [];
+        let warn = false;
+        for (let cell = 0; cell < Math.ceil((days + offset) / 7) * 7; cell++) {
+          const n = cell - offset + 1;
+          const cursor = new Date(monthStart);
+          cursor.setUTCDate(n);
+          const thisWeek = cursor >= monday && cursor <= sunday;
+          if (n < 1 || n > days) {
+            cells.push(
+              '<span aria-hidden="true" class="blank-cell' +
+                (thisWeek ? ' current-week' : '') +
+                '"></span>',
+            );
+            continue;
+          }
+          const date = isoDay(cursor);
+          const lessons = db.lessons.filter((item) => item.date === date);
+          const count = lessons.length + (lessons.length === 1 ? ' lesson' : ' lessons');
+          const needs = lessons.some((lesson) => shortageLabel(lesson) !== '');
+          warn ||= needs;
+          cells.push(
+            '<button type="button" class="date-cell' +
+              (thisWeek ? ' current-week' : '') +
+              (date === TODAY ? ' today' : '') +
+              (date === selectedDate ? ' chosen' : '') +
+              '" data-date="' +
+              date +
+              '" aria-pressed="' +
+              (date === selectedDate) +
+              '" aria-label="' +
+              esc(
+                dayLabel(date) +
+                  ', ' +
+                  count +
+                  (needs ? ', needs a court or coach' : '') +
+                  (date === TODAY ? ', today' : ''),
+              ) +
+              '">' +
+              '<span class="date-num">' +
+              n +
+              '</span>' +
+              (lessons.length
+                ? '<span class="count-line">' +
+                  count +
+                  (needs ? ' <span class="warn-symbol" aria-hidden="true">⚠︎</span>' : '') +
+                  '</span>'
+                : '') +
+              '</button>',
+          );
+        }
+        card.innerHTML =
+          '<div class="month-banner"><span class="court-lines" aria-hidden="true"></span><h2>' +
+          monthLabel(displayedMonth) +
+          '</h2><button type="button" id="planMonth" class="btn plan-action">' +
+          esc(action) +
+          ' <span aria-hidden="true">↗</span></button></div>' +
+          '<div class="calendar-tools"><button type="button" id="goToday">Today</button><div class="arrows">' +
+          '<button id="prevMonth" type="button" class="arrow" aria-label="Previous month">‹</button><button id="nextMonth" type="button" class="arrow" aria-label="Next month">›</button></div></div>' +
+          '<div class="weekday-row" aria-hidden="true">' +
+          ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+            .map((day) => '<span>' + day + '</span>')
+            .join('') +
+          '</div><div class="date-grid">' +
+          cells.join('') +
+          '</div>' +
+          (warn
+            ? '<div class="calendar-key"><b class="warn-symbol" aria-hidden="true">⚠︎</b> Needs a court or coach</div>'
+            : '');
+        document.getElementById('prevMonth').onclick = () => changeMonth(-1);
+        document.getElementById('nextMonth').onclick = () => changeMonth(1);
+        document.getElementById('goToday').onclick = () => {
+          displayedMonth = monthKey(TODAY);
+          selectedDate = TODAY;
+          renderCalendar();
+          renderDay(TODAY);
+          document.querySelector('.date-cell.today')?.focus();
+        };
+        document.getElementById('planMonth').onclick = () => {
+          renderPlanning(displayedMonth);
+          window.scrollTo(0, 0);
+        };
+        card.querySelectorAll('[data-date]').forEach((button) => {
+          button.onclick = () => showDay(button.dataset.date);
+        });
+      }
+
+      function dayShortDate(iso) {
+        return new Intl.DateTimeFormat('en-SG', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+        }).format(new Date(iso + 'T12:00:00'));
+      }
+
+      function dayStudentCount(count) {
+        return count + (count === 1 ? ' student' : ' students');
+      }
+
+      function dayFieldNames(value) {
+        return [
+          ...new Set(
+            value
+              .split(/[,\n]/)
+              .map((name) => name.trim())
+              .filter(Boolean),
+          ),
+        ];
+      }
+
+      function dayFeedback(message) {
+        const feedback = document.getElementById('dayFeedback');
+        if (feedback) feedback.textContent = message;
+      }
+
+      function dayFinish(date, message) {
+        showDay(date);
+        dayFeedback(message);
+      }
+
+      function dayLessonRow(lesson) {
+        const gaps = shortage(lesson);
+        const hasGap = gaps.courts > 0 || gaps.coaches > 0;
+        const names = lesson.coaches;
+        const coachText = names.length
+          ? (names.length === 1 ? 'Coach: ' : 'Coaches: ') + names.join(', ')
+          : 'No coach assigned';
+        return `<article class="d-lesson">
+    <button type="button" class="d-lesson-link" data-open-roster="${esc(lesson.id)}">
+      <span class="d-time">${esc(displayTime(lesson.start))} – ${esc(displayTime(lesson.end))}</span>
+      <span class="d-lesson-title">${esc(lesson.title)} <span aria-hidden="true" class="d-arrow">›</span></span>
+    </button>
+    <p class="d-lesson-meta">${esc(lesson.venue)} <span aria-hidden="true">·</span> ${dayStudentCount(activeStudents(lesson).length)}</p>
+    <p class="d-lesson-meta d-coach">${esc(coachText)}</p>
+    ${hasGap ? `<button type="button" class="d-warning" data-assign="${esc(lesson.id)}"><span aria-hidden="true">⚠︎</span> ${esc(shortageLabel(lesson))}<span aria-hidden="true"> ›</span></button>` : ''}
+  </article>`;
+      }
+
+      function renderDay(date) {
+        const pane = document.getElementById('detailContent');
+        const lessons = db.lessons
+          .filter((lesson) => lesson.date === date)
+          .sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
+        pane.innerHTML = `<section class="d-view">
+    <button type="button" class="back d-calendar-back" id="dayBack"><span aria-hidden="true">←</span> Back to calendar</button>
+    <h2 class="panel-title d-date" tabindex="-1">${esc(dayShortDate(date))}</h2>
+    <p class="d-count">${lessons.length ? lessons.length + (lessons.length === 1 ? ' lesson' : ' lessons') : 'No lessons scheduled'}</p>
+    <div class="d-agenda">${lessons.map(dayLessonRow).join('')}</div>
+    <button type="button" class="btn d-add" id="dayAdd"><span aria-hidden="true">＋</span> Add lesson</button>
+    <p class="d-feedback" id="dayFeedback" role="status"></p>
+  </section>`;
+        pane.querySelector('#dayBack').onclick = () => showCalendar();
+        pane.querySelector('#dayAdd').onclick = () => renderDayAddition(date);
+        pane.querySelectorAll('[data-open-roster]').forEach((button) => {
+          button.onclick = () => openRoster(button.dataset.openRoster);
+        });
+        pane.querySelectorAll('[data-assign]').forEach((button) => {
+          button.onclick = () => renderAssignments(button.dataset.assign);
+        });
+      }
+
+      function renderAssignments(lessonId) {
+        const lesson = db.lessons.find((item) => item.id === lessonId);
+        if (!lesson) return;
+        const pane = document.getElementById('detailContent');
+        const headcount = activeStudents(lesson).length;
+        const requiredCourts = Math.ceil(headcount / db.settings.perCourt);
+        const requiredCoaches = Math.ceil(headcount / db.settings.perCoach);
+        const candidates = [...new Set([...db.settings.coachNames, ...lesson.coaches])];
+        const coachChoices = candidates
+          .map(
+            (name) => `<label class="d-check">
+    <input type="checkbox" name="coach" value="${esc(name)}" ${lesson.coaches.includes(name) ? 'checked' : ''}> ${esc(name)}
+  </label>`,
+          )
+          .join('');
+        pane.innerHTML = `<section class="d-view d-editor">
+    <button type="button" class="back" id="assignmentBack">← Back to ${esc(dayShortDate(lesson.date))}</button>
+    <h2 class="panel-title" id="assignmentHeading" tabindex="-1">Courts &amp; coaches</h2>
+    <p class="d-context"><strong>${esc(lesson.title)}</strong><br>${esc(dayLabel(lesson.date))} · ${esc(displayTime(lesson.start))}<br>${dayStudentCount(headcount)} expected</p>
+    <form id="assignmentForm">
+      <label class="d-field">Courts booked
+        <input type="number" name="courts" min="0" step="1" value="${Number(lesson.courts)}" required>
+      </label>
+      <p class="d-field-hint">${requiredCourts} ${requiredCourts === 1 ? 'court' : 'courts'} needed for this lesson.</p>
+      <fieldset class="d-coach-select"><legend>Assigned coaches</legend>
+        <p class="d-field-hint">${requiredCoaches} ${requiredCoaches === 1 ? 'coach' : 'coaches'} needed for this lesson.</p>
+        ${coachChoices || '<p class="d-field-hint">No coaches available in Settings.</p>'}
+      </fieldset>
+      <button type="submit" class="btn primary">Save assignments</button>
+    </form>
+  </section>`;
+        pane.querySelector('#assignmentBack').onclick = () => showDay(lesson.date);
+        const form = pane.querySelector('#assignmentForm');
+        form.onsubmit = (event) => {
+          event.preventDefault();
+          if (!form.reportValidity()) return;
+          const data = new FormData(form);
+          lesson.courts = Number(data.get('courts'));
+          lesson.coaches = data.getAll('coach').map(String);
+          persist();
+          dayFinish(lesson.date, 'Assignments saved.');
+        };
+        pane.querySelector('#assignmentHeading').focus({ preventScroll: true });
+      }
+
+      function renderDayAddition(date) {
+        const pane = document.getElementById('detailContent');
+        pane.innerHTML = `<section class="d-view d-editor">
+    <button type="button" class="back" id="addBack">← Back to ${esc(dayShortDate(date))}</button>
+    <h2 class="panel-title" id="addHeading" tabindex="-1">Add lesson</h2>
+    <p class="d-context">${esc(dayLabel(date))}</p>
+    <form id="dayAddForm">
+      <label class="d-field">Start with
+        <select name="source" required><option value="" selected disabled>Choose a regular class</option>
+          ${db.templates.map((item) => `<option value="${esc(item.id)}">${esc(item.title)}</option>`).join('')}
+          <option value="one-off">Start from scratch</option>
+        </select>
+      </label>
+      <fieldset id="dayAddFields" class="d-add-fields" hidden disabled>
+        <legend class="d-sr-only">Lesson details</legend>
+        <label class="d-field">Class name<input name="title" maxlength="100" required></label>
+        <label class="d-field">Date<input name="date" type="date" min="0001-01-01" max="9999-12-31" value="${esc(date)}" required></label>
+        <div class="d-time-fields">
+          <label class="d-field">Start time<input type="time" name="start" required></label>
+          <label class="d-field">End time<input type="time" name="end" required></label>
+        </div>
+        <label class="d-field">Venue<input name="venue" maxlength="120" required></label>
+        <label class="d-field">Students <span class="d-field-hint">One name per line, or leave empty.</span>
+          <textarea name="students" rows="3"></textarea>
+        </label>
+        <p class="d-field-hint">Only this lesson changes, not the regular class.</p>
+        <button type="submit" class="btn primary">Save lesson</button>
+      </fieldset>
+    </form>
+  </section>`;
+        pane.querySelector('#addBack').onclick = () => showDay(date);
+        pane.querySelector('#addHeading').focus({ preventScroll: true });
+        const form = pane.querySelector('#dayAddForm');
+        const fields = form.querySelector('#dayAddFields');
+        const controls = form.elements;
+        let template = null;
+        controls.namedItem('source').onchange = (event) => {
+          template = db.templates.find((item) => item.id === event.target.value) || null;
+          fields.hidden = false;
+          fields.disabled = false;
+          controls.namedItem('title').value = template?.title || '';
+          controls.namedItem('start').value = template?.start || '';
+          controls.namedItem('end').value = template?.end || '';
+          controls.namedItem('end').setCustomValidity('');
+          controls.namedItem('venue').value = template?.venue || '';
+          controls.namedItem('students').value = template?.students.join('\n') || '';
+        };
+        form.oninput = () => {
+          controls.namedItem('end').setCustomValidity('');
+          controls.namedItem('title').setCustomValidity('');
+          controls.namedItem('venue').setCustomValidity('');
+        };
+        form.onsubmit = (event) => {
+          event.preventDefault();
+          if (fields.disabled) return;
+          const data = new FormData(form);
+          const title = String(data.get('title')).trim();
+          const venue = String(data.get('venue')).trim();
+          const start = String(data.get('start'));
+          const end = String(data.get('end'));
+          controls.namedItem('title').setCustomValidity(title ? '' : 'Enter a class name.');
+          controls.namedItem('venue').setCustomValidity(venue ? '' : 'Enter a venue.');
+          controls
+            .namedItem('end')
+            .setCustomValidity(end > start ? '' : 'Choose an end time after the start time.');
+          if (!form.reportValidity()) return;
+          const newDate = String(data.get('date'));
+          const students = dayFieldNames(String(data.get('students')));
+          const uniqueId =
+            'extra-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+          const added = makeLesson(
+            {
+              id: uniqueId,
+              title,
+              start,
+              end,
+              venue,
+              coaches: [],
+              courts: 0,
+              students,
+            },
+            newDate,
+            students,
+          );
+          added.id = uniqueId;
+          added.paidStudents = [];
+          db.lessons.push(added);
+          persist();
+          dayFinish(newDate, 'Lesson added.');
+        };
+      }
+
+      // Attendance and one-date bookings in the calendar's lesson panel.
+      const rosterPanel = (() => {
+        let currentLessonId;
+        let undoMarks = null;
+        let notice = '';
+        let screen = 'roster';
+        let selectedName = '';
+
+        function reset(lessonId) {
+          currentLessonId = lessonId;
+          undoMarks = null;
+          notice = '';
+          screen = 'roster';
+          selectedName = '';
+        }
+
+        function focusIn(panel, selector) {
+          panel.querySelector(selector)?.focus({ preventScroll: true });
+        }
+
+        function weekdayStart(date) {
+          const monday = new Date(date + 'T12:00:00Z');
+          monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+          return monday.toISOString().slice(0, 10);
+        }
+
+        function nextMonth(date) {
+          const next = new Date(date.slice(0, 7) + '-01T12:00:00Z');
+          next.setUTCMonth(next.getUTCMonth() + 1);
+          return next.toISOString().slice(0, 7);
+        }
+
+        function monthName(month) {
+          return new Intl.DateTimeFormat('en-SG', { month: 'long', timeZone: 'UTC' }).format(
+            new Date(month + '-01T12:00:00Z'),
+          );
+        }
+
+        function eventButton(panel, selector, handler) {
+          panel.querySelector(selector)?.addEventListener('click', handler);
+        }
+
+        function heading(title, backLabel, subtitle) {
+          return `<button class="back" type="button" id="rosterBack">‹ ${esc(backLabel)}</button>
+      <div class="roster-heading">
+        <h2 class="panel-title" tabindex="-1">${esc(title)}</h2>
+        <p class="muted">${esc(subtitle)}</p>
+      </div>`;
+        }
+
+        function render(lessonId) {
+          const lesson = db.lessons.find((item) => item.id === lessonId);
+          if (!lesson) return;
+          if (lessonId !== currentLessonId) reset(lessonId);
+          const panel = document.getElementById('detailContent');
+          if (screen === 'notice' || screen === 'move') {
+            renderChange(panel, lesson);
+          } else if (screen === 'add') {
+            renderAdd(panel, lesson);
+          } else {
+            renderList(panel, lesson);
+          }
+        }
+
+        function listAgain(panel, lesson, focusSelector) {
+          screen = 'roster';
+          render(lesson.id);
+          focusIn(panel, focusSelector || '.panel-title');
+        }
+
+        function commit(panel, lesson, message, focusSelector) {
+          notice = message;
+          persist();
+          renderCalendar();
+          listAgain(panel, lesson, focusSelector);
+        }
+
+        function saveMarks(panel, lesson, names, status, focusSelector) {
+          const edits = names
+            .filter((name) => !lesson.unavailable[name] && lesson.attendance[name] !== status)
+            .map((name) => ({ name, previous: lesson.attendance[name] }));
+          if (!edits.length) return;
+          for (const edit of edits) lesson.attendance[edit.name] = status;
+          undoMarks = { lessonId: lesson.id, edits };
+          const message =
+            edits.length === 1
+              ? `Saved · ${edits[0].name} marked ${status.toLowerCase()}.`
+              : `Saved · ${edits.length} students marked ${status.toLowerCase()}.`;
+          commit(panel, lesson, message, focusSelector);
+        }
+
+        function renderList(panel, lesson) {
+          const population = activeStudents(lesson);
+          const unmarked = population.filter((name) => !lesson.attendance[name]);
+          const subtitle = `${dayLabel(lesson.date)} · ${displayTime(lesson.start)}–${displayTime(lesson.end)}`;
+          panel.innerHTML = `${heading(lesson.title, 'Back to ' + dayLabel(lesson.date), subtitle)}
+      <div class="section-head roster-section">
+        <div><h3>Students</h3>
+          <p class="muted">${population.length} expected · ${
+            population.length && !unmarked.length
+              ? 'Attendance complete'
+              : unmarked.length + ' left to mark'
+          }</p></div>
+        <button class="btn small" type="button" id="markAll" ${unmarked.length ? '' : 'disabled'}>All Present</button>
+      </div>
+      ${
+        notice
+          ? `<div class="notice roster-notice" role="status"><span>${esc(notice)}</span>
+        ${undoMarks ? '<button class="roster-link" id="undoMarks" type="button">Undo</button>' : ''}</div>`
+          : ''
+      }
+      <div class="roster-list">${
+        lesson.students
+          .map((name, index) => {
+            const reason = lesson.unavailable[name];
+            const mark = lesson.attendance[name] || '';
+            return `<article class="roster-person" aria-label="${esc(name)}">
+          <div class="roster-name"><strong>${esc(name)}${lesson.trialStudents?.includes(name) ? ' <small class="muted">· Trial</small>' : ''}</strong>
+            ${reason || mark === 'Present' ? '' : `<button type="button" class="roster-link" data-notice="${index}">Can't attend</button>`}
+          </div>
+          ${
+            reason
+              ? `<p class="muted roster-unavailable">${esc(reason)}</p>`
+              : `<div class="roster-marks" role="group" aria-label="Attendance for ${esc(name)}">
+              ${['Present', 'Absent']
+                .map(
+                  (value) => `<button class="roster-mark" type="button"
+                data-mark="${value}" data-person="${index}" aria-pressed="${mark === value}">
+                ${value}</button>`,
+                )
+                .join('')}
+            </div>`
+          }
+        </article>`;
+          })
+          .join('') || '<p class="muted">No students yet.</p>'
+      }</div>
+      <button class="btn roster-add" id="rosterAdd" type="button">Add student to this lesson</button>`;
+          eventButton(panel, '#rosterBack', () => {
+            reset(null);
+            showDay(lesson.date);
+          });
+          eventButton(panel, '#markAll', () =>
+            saveMarks(panel, lesson, unmarked, 'Present', '#undoMarks'),
+          );
+          eventButton(panel, '#undoMarks', () => {
+            if (!undoMarks || undoMarks.lessonId !== lesson.id) return;
+            for (const edit of undoMarks.edits) {
+              if (edit.previous) lesson.attendance[edit.name] = edit.previous;
+              else delete lesson.attendance[edit.name];
+            }
+            undoMarks = null;
+            commit(panel, lesson, 'Attendance change undone.', '.panel-title');
+          });
+          for (const button of panel.querySelectorAll('[data-mark]')) {
+            button.addEventListener('click', () => {
+              const name = lesson.students[Number(button.dataset.person)];
+              saveMarks(
+                panel,
+                lesson,
+                [name],
+                button.dataset.mark,
+                `[data-mark="${button.dataset.mark}"][data-person="${button.dataset.person}"]`,
+              );
+            });
+          }
+          for (const button of panel.querySelectorAll('[data-notice]')) {
+            button.addEventListener('click', () => {
+              selectedName = lesson.students[Number(button.dataset.notice)];
+              screen = 'notice';
+              render(lesson.id);
+              focusIn(panel, '.panel-title');
+            });
+          }
+          eventButton(panel, '#rosterAdd', () => {
+            screen = 'add';
+            render(lesson.id);
+            focusIn(panel, '#newRosterName');
+          });
+        }
+
+        function renderAdd(panel, lesson) {
+          panel.innerHTML = `${heading('Add student', 'Back to students', lesson.title + ' · ' + dayLabel(lesson.date))}
+      <form class="stack roster-form" id="rosterForm">
+        <label for="newRosterName">Student name</label>
+        <input id="newRosterName" required maxlength="80" type="text" autocomplete="off">
+        <label class="roster-trial"><input id="rosterTrial" type="checkbox"> Trial lesson</label>
+        <p class="muted">Adds the student to this date only. No bill is created.</p>
+        <p id="rosterFormError" role="alert" hidden></p>
+        <button type="submit" class="btn primary">Add student</button>
+      </form>`;
+          eventButton(panel, '#rosterBack', () => listAgain(panel, lesson, '#rosterAdd'));
+          panel.querySelector('#rosterForm').addEventListener('submit', (event) => {
+            event.preventDefault();
+            const input = panel.querySelector('#newRosterName');
+            const name = input.value.trim().replace(/\s+/g, ' ');
+            const error = panel.querySelector('#rosterFormError');
+            const invalid = !name || name in Object.prototype;
+            const duplicate = lesson.students.some(
+              (student) => student.toLowerCase() === name.toLowerCase(),
+            );
+            if (invalid || duplicate) {
+              error.hidden = false;
+              error.textContent = duplicate
+                ? 'This student is already listed for this lesson.'
+                : 'Enter the student’s name.';
+              input.focus();
+              return;
+            }
+            lesson.students.push(name);
+            if (panel.querySelector('#rosterTrial').checked)
+              (lesson.trialStudents ||= []).push(name);
+            undoMarks = null;
+            commit(panel, lesson, `Added ${name} to this lesson.`, '#rosterAdd');
+          });
+        }
+
+        function renderChange(panel, lesson) {
+          const person = selectedName;
+          if (!lesson.students.includes(person) || lesson.unavailable[person]) {
+            listAgain(panel, lesson);
+            return;
+          }
+          const paid = (lesson.paidStudents || []).includes(person);
+          const title = screen === 'move' ? 'Same-week lessons' : "Can't attend";
+          const info = person + ' · ' + dayLabel(lesson.date) + ' · ' + lesson.title;
+          panel.innerHTML = heading(
+            title,
+            screen === 'move' ? 'Back to options' : 'Back to students',
+            info,
+          );
+          eventButton(panel, '#rosterBack', () => {
+            if (screen === 'move') {
+              screen = 'notice';
+              render(lesson.id);
+              focusIn(panel, '#sameWeek');
+            } else listAgain(panel, lesson, `[data-notice="${lesson.students.indexOf(person)}"]`);
+          });
+          if (screen === 'notice') {
+            panel.insertAdjacentHTML(
+              'beforeend',
+              `<div class="stack roster-choice">
+        <p>${paid ? 'This lesson is paid. Try a replacement in the same week first.' : 'No payment recorded for this booking.'} In this demo, saving the change frees this place without adjusting a bill.</p>
+        <button type="button" class="btn primary" id="sameWeek">Find a lesson this week</button>
+        <button type="button" class="btn" id="carryLesson">${paid ? 'Carry over to next month' : 'Mark as not coming'}</button>
+      </div>`,
+            );
+            eventButton(panel, '#sameWeek', () => {
+              screen = 'move';
+              render(lesson.id);
+              focusIn(panel, '.panel-title');
+            });
+            eventButton(panel, '#carryLesson', () => {
+              if (lesson.unavailable[person]) return;
+              if (paid) {
+                const target = nextMonth(lesson.date);
+                db.carryovers.push({
+                  student: person,
+                  fromDate: lesson.date,
+                  toMonth: target,
+                  lessonId: lesson.id,
+                });
+                lesson.unavailable[person] = 'Paid lesson carried to ' + monthName(target);
+              } else {
+                lesson.unavailable[person] = 'Not coming';
+              }
+              undoMarks = null;
+              commit(
+                panel,
+                lesson,
+                person + ' · ' + lesson.unavailable[person] + '.',
+                '.panel-title',
+              );
+            });
+            return;
+          }
+          const week = weekdayStart(lesson.date);
+          const otherBookings = db.lessons.filter(
+            (item) => item.id !== lesson.id && activeStudents(item).includes(person),
+          );
+          const targets = db.lessons
+            .filter(
+              (item) =>
+                item.id !== lesson.id &&
+                weekdayStart(item.date) === week &&
+                item.date >= TODAY &&
+                !item.students.includes(person) &&
+                !otherBookings.some(
+                  (booking) =>
+                    booking.date === item.date &&
+                    booking.start < item.end &&
+                    item.start < booking.end,
+                ),
+            )
+            .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+          panel.insertAdjacentHTML(
+            'beforeend',
+            targets.length
+              ? `<form class="stack roster-form" id="moveRosterForm">
+        <label for="sameWeekLesson">Replacement lesson</label>
+        <select id="sameWeekLesson" required>
+          <option value="">Choose a lesson</option>
+          ${targets.map((item, index) => `<option value="${index}">${esc(dayLabel(item.date))} · ${esc(displayTime(item.start))} · ${esc(item.title)} · ${esc(item.venue)}</option>`).join('')}
+        </select>
+        <button class="btn primary" type="submit">Move student</button>
+      </form>`
+              : '<p class="muted">No other lessons available for this student this week.</p>',
+          );
+          panel.querySelector('#moveRosterForm')?.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const pick = panel.querySelector('#sameWeekLesson').value;
+            const target = pick === '' ? null : targets[Number(pick)];
+            if (!target || lesson.unavailable[person] || target.students.includes(person)) return;
+            target.students.push(person);
+            if (paid) (target.paidStudents ||= []).push(person);
+            if (lesson.trialStudents?.includes(person)) (target.trialStudents ||= []).push(person);
+            lesson.unavailable[person] = `Moved to ${target.title} · ${dayLabel(target.date)}`;
+            undoMarks = null;
+            commit(panel, lesson, `${person} moved to ${dayLabel(target.date)}.`, '.panel-title');
+          });
+        }
+
+        return {
+          open(lessonId) {
+            reset(lessonId);
+            render(lessonId);
+          },
+        };
+      })();
+
+      function renderRoster(lessonId) {
+        rosterPanel.open(lessonId);
+      }
+
+      function planStatus(month) {
+        return db.plans[month]?.status || 'new';
+      }
+
+      const monthlyWorkspace = (() => {
+        const weekdays = [
+          'Sunday',
+          'Monday',
+          'Tuesday',
+          'Wednesday',
+          'Thursday',
+          'Friday',
+          'Saturday',
+        ];
+
+        function classDates(month, weekday) {
+          const [year, number] = month.split('-').map(Number);
+          const last = new Date(Date.UTC(year, number, 0)).getUTCDate();
+          const dates = [];
+          for (let day = 1; day <= last; day++) {
+            const date = new Date(Date.UTC(year, number - 1, day));
+            if (date.getUTCDay() === weekday) dates.push(date.toISOString().slice(0, 10));
+          }
+          return dates;
+        }
+
+        function monthName(month) {
+          return new Date(month + '-01T12:00:00').toLocaleDateString('en-GB', { month: 'long' });
+        }
+
+        function countLabel(n, label) {
+          return n + ' ' + label + (n === 1 ? '' : 's');
+        }
+
+        function starterDraft(month) {
+          return {
+            status: 'draft',
+            classes: db.templates.map((template) => {
+              const dates = classDates(month, template.weekday);
+              return {
+                template: {
+                  ...template,
+                  students: [...template.students],
+                  coaches: [...template.coaches],
+                },
+                dates,
+                bookedCourts: {},
+                members: template.students.map((name) => ({
+                  name,
+                  dates: [...dates],
+                  replied: false,
+                })),
+              };
+            }),
+          };
+        }
+
+        function backButton() {
+          return '<button type="button" class="back pc-back" data-do="back">← Back to calendar</button>';
+        }
+
+        function carryoverNote(month) {
+          const carried = db.carryovers.filter((entry) => entry.toMonth === month);
+          if (!carried.length) return '';
+          const students = [...new Set(carried.map((entry) => entry.student))];
+          const lines = students
+            .map((student) => {
+              const entries = carried.filter((entry) => entry.student === student);
+              const sources = entries.map((entry) => esc(dayLabel(entry.fromDate))).join(', ');
+              return (
+                '<li><strong>' +
+                esc(student) +
+                '</strong> · ' +
+                countLabel(entries.length, 'paid lesson') +
+                ' carried from ' +
+                sources +
+                '</li>'
+              );
+            })
+            .join('');
+          return (
+            '<section class="notice pc-carry"><h3>Carried into ' +
+            monthName(month) +
+            '</h3><ul>' +
+            lines +
+            '</ul><small>Separate from this month’s dates. No bill has been adjusted.</small></section>'
+          );
+        }
+
+        function nextFrame(pageName, body, handlers) {
+          const main = document.getElementById('mainView');
+          const before = main.querySelector('.pc-page');
+          const same = before?.dataset.page === pageName;
+          const open = same
+            ? Array.from(before.querySelectorAll('details[open]'), (node) => node.dataset.key)
+            : [];
+          const focus =
+            same && before.contains(document.activeElement)
+              ? document.activeElement.dataset.focusKey
+              : '';
+          main.innerHTML =
+            '<section class="pc-page" data-page="' + esc(pageName) + '">' + body + '</section>';
+          const page = main.firstElementChild;
+          for (const detail of page.querySelectorAll('details')) {
+            if (open.includes(detail.dataset.key)) detail.open = true;
+          }
+          for (const [event, handler] of Object.entries(handlers))
+            page.addEventListener(event, handler);
+          if (focus) {
+            const match = Array.from(page.querySelectorAll('[data-focus-key]')).find(
+              (item) => item.dataset.focusKey === focus,
+            );
+            if (match) match.focus({ preventScroll: true });
+          } else if (!same) {
+            page.querySelector('h1')?.focus({ preventScroll: true });
+          }
+          return page;
+        }
+
+        function publish(month, plan) {
+          if (plan.status !== 'draft') return;
+          for (const group of plan.classes) {
+            for (const date of group.dates) {
+              const alreadyExists = db.lessons.some(
+                (lesson) => lesson.classId === group.template.id && lesson.date === date,
+              );
+              if (alreadyExists) continue;
+              const students = group.members
+                .filter((member) => member.dates.includes(date))
+                .map((member) => member.name);
+              const lesson = makeLesson(group.template, date, students);
+              lesson.courts = group.bookedCourts?.[date] || 0;
+              lesson.paidStudents = [];
+              db.lessons.push(lesson);
+            }
+          }
+          plan.status = 'confirmed';
+          persist();
+          showCalendar();
+        }
+
+        function publishedReplies(group, lessons, groupIndex) {
+          if (!group || !group.members.length) return '';
+          const items = group.members
+            .map((member, memberIndex) => {
+              const dates = [
+                ...new Set(
+                  lessons
+                    .filter((lesson) => activeStudents(lesson).includes(member.name))
+                    .map((lesson) => lesson.date),
+                ),
+              ].map((date) => esc(dayLabel(date)));
+              const label = member.replied ? 'Mark as awaiting reply' : 'Confirm listed dates';
+              return (
+                '<li class="pc-late-row"><div><strong>' +
+                esc(member.name) +
+                '</strong><small>' +
+                (dates.length ? dates.join(' · ') : 'No scheduled dates') +
+                '</small><small>' +
+                (member.replied ? 'Dates confirmed' : 'Awaiting reply') +
+                '</small></div>' +
+                '<button type="button" class="btn small" data-do="late-reply" data-group="' +
+                groupIndex +
+                '" data-member="' +
+                memberIndex +
+                '" data-focus-key="late-' +
+                groupIndex +
+                '-' +
+                memberIndex +
+                '" aria-label="' +
+                label +
+                ' for ' +
+                esc(member.name) +
+                '">' +
+                label +
+                '</button></li>'
+              );
+            })
+            .join('');
+          return (
+            '<details class="pc-member pc-late" data-key="late-group-' +
+            groupIndex +
+            '"><summary><strong>Student replies</strong></summary><p class="muted pc-booking-note">' +
+            'Record replies for the dates listed. To change a date, open the lesson on the calendar.</p>' +
+            '<ul class="pc-usual">' +
+            items +
+            '</ul></details>'
+          );
+        }
+
+        function publishedClasses(month, plan) {
+          const lessons = db.lessons
+            .filter((lesson) => lesson.date.startsWith(month + '-'))
+            .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+          const ids = [...new Set(lessons.map((lesson) => lesson.classId || lesson.id))];
+          if (!lessons.length)
+            return '<p class="notice">There are no scheduled lessons for this month.</p>';
+          return ids
+            .map((id, index) => {
+              const dates = lessons.filter((lesson) => (lesson.classId || lesson.id) === id);
+              const groupIndex = plan.classes?.findIndex((group) => group.template.id === id) ?? -1;
+              const group = plan.classes?.[groupIndex];
+              const awaiting = group?.members.filter((member) => !member.replied).length || 0;
+              const summary = dates
+                .map(
+                  (lesson) =>
+                    '<li><span>' +
+                    esc(dayLabel(lesson.date)) +
+                    '</span><small>' +
+                    esc(displayTime(lesson.start)) +
+                    ' · ' +
+                    countLabel(activeStudents(lesson).length, 'student') +
+                    '</small></li>',
+                )
+                .join('');
+              return (
+                '<details class="pc-card" data-key="published-' +
+                index +
+                '"><summary><span><strong>' +
+                esc(dates[0].title) +
+                '</strong><small>' +
+                countLabel(dates.length, 'lesson') +
+                (awaiting ? ' · ' + awaiting + ' awaiting reply' : '') +
+                '</small></span></summary>' +
+                publishedReplies(group, dates, groupIndex) +
+                '<ul class="pc-published">' +
+                summary +
+                '</ul></details>'
+              );
+            })
+            .join('');
+        }
+
+        function memberRow(group, member, groupIndex, memberIndex, month) {
+          const key = groupIndex + '-' + memberIndex;
+          const coords = ' data-group="' + groupIndex + '" data-member="' + memberIndex + '"';
+          const label = member.replied ? 'Dates confirmed' : 'Awaiting reply';
+          const dates = group.dates
+            .map(
+              (date) =>
+                '<label class="pc-check"><input type="checkbox" data-do="date"' +
+                coords +
+                ' data-focus-key="check-' +
+                key +
+                date +
+                '" value="' +
+                date +
+                '"' +
+                (member.dates.includes(date) ? ' checked' : '') +
+                '><span>' +
+                esc(dayLabel(date)) +
+                '</span></label>',
+            )
+            .join('');
+          return (
+            '<details class="pc-member" data-key="member-' +
+            key +
+            '"><summary><span><strong>' +
+            esc(member.name) +
+            '</strong><small>' +
+            member.dates.length +
+            ' of ' +
+            group.dates.length +
+            ' dates</small></span><span class="pc-status' +
+            (member.replied ? ' pc-confirmed' : '') +
+            '">' +
+            label +
+            '</span></summary><fieldset class="pc-dates"><legend>Expected dates for ' +
+            esc(member.name) +
+            '</legend>' +
+            dates +
+            '</fieldset><div class="pc-member-actions"><button type="button" class="btn small" data-do="skip"' +
+            coords +
+            ' data-focus-key="skip-' +
+            key +
+            '">' +
+            (member.dates.length ? 'Skip ' + monthName(month) : 'Restore usual dates') +
+            '</button><button type="button" class="btn small' +
+            (member.replied ? '' : ' primary') +
+            '" data-do="reply"' +
+            coords +
+            ' data-focus-key="reply-' +
+            key +
+            '">' +
+            (member.replied ? 'Mark as awaiting reply' : 'Confirm student dates') +
+            '</button></div></details>'
+          );
+        }
+
+        function bookedCourtRows(group, groupIndex) {
+          const rows = group.dates
+            .map((date) => {
+              const expected = group.members.filter((member) => member.dates.includes(date)).length;
+              const needed = Math.ceil(expected / db.settings.perCourt);
+              const booked = group.bookedCourts?.[date] || 0;
+              const key = 'court-' + groupIndex + '-' + date;
+              return (
+                '<form data-form="court" data-group="' +
+                groupIndex +
+                '" data-date="' +
+                date +
+                '" class="pc-court-row">' +
+                '<label for="' +
+                key +
+                '"><strong>' +
+                esc(dayLabel(date)) +
+                '</strong><small>' +
+                countLabel(expected, 'student') +
+                ' expected · ' +
+                countLabel(needed, 'court') +
+                ' needed · ' +
+                booked +
+                ' booked</small></label>' +
+                '<input id="' +
+                key +
+                '" name="count" type="number" aria-label="Booked courts on ' +
+                esc(dayLabel(date)) +
+                '" min="0" step="1" required value="' +
+                booked +
+                '"><button type="submit" data-focus-key="save-' +
+                key +
+                '" class="btn small" aria-label="Save booked courts for ' +
+                esc(dayLabel(date)) +
+                '">Save</button></form>'
+              );
+            })
+            .join('');
+          return (
+            '<details class="pc-member" data-key="courts-' +
+            groupIndex +
+            '"><summary><strong>Booked courts</strong></summary>' +
+            '<p class="muted pc-booking-note">Record a booking you have already made. This does not reserve a court or confirm student dates.</p>' +
+            rows +
+            '</details>'
+          );
+        }
+
+        function draftGroup(group, groupIndex, month) {
+          const confirmed = group.members.filter((member) => member.replied).length;
+          return (
+            '<details class="pc-card" data-key="group-' +
+            groupIndex +
+            '"><summary><span><strong>' +
+            esc(group.template.title) +
+            '</strong><small>' +
+            weekdays[group.template.weekday] +
+            ' · ' +
+            esc(displayTime(group.template.start)) +
+            ' · ' +
+            countLabel(group.dates.length, 'lesson') +
+            '</small></span><span class="pc-summary-count">' +
+            confirmed +
+            ' confirmed · ' +
+            (group.members.length - confirmed) +
+            ' awaiting reply</span></summary><div class="pc-members">' +
+            (group.members
+              .map((member, memberIndex) =>
+                memberRow(group, member, groupIndex, memberIndex, month),
+              )
+              .join('') || '<p class="muted">No usual students in this class.</p>') +
+            bookedCourtRows(group, groupIndex) +
+            '</div></details>'
+          );
+        }
+
+        function planning(month) {
+          if (!db.plans[month]) {
+            db.plans[month] = starterDraft(month);
+            persist();
+          }
+          const plan = db.plans[month];
+          const confirmed = plan.status === 'confirmed';
+          const title = confirmed ? monthLabel(month) + ' plan' : 'Plan ' + monthLabel(month);
+          const groups = confirmed
+            ? publishedClasses(month, plan)
+            : plan.classes
+                .map((group, groupIndex) => draftGroup(group, groupIndex, month))
+                .join('');
+          const empty = !confirmed && !plan.classes.length;
+          const body =
+            backButton() +
+            '<div class="pc-heading"><div><h1 tabindex="-1">' +
+            esc(title) +
+            '</h1><p class="muted">' +
+            (confirmed
+              ? 'Confirmed lessons on your calendar.'
+              : 'Review each class and record the dates students confirm.') +
+            '</p></div><span class="pc-state">' +
+            (confirmed ? 'Confirmed' : 'Draft · saved') +
+            '</span></div>' +
+            carryoverNote(month) +
+            '<div class="pc-cards">' +
+            groups +
+            '</div>' +
+            (empty ? '<p class="notice">Add a regular class to start planning.</p>' : '') +
+            (!confirmed && !empty
+              ? '<div class="pc-footer"><p class="muted">Confirmation adds lessons to your calendar. It does not bill students.</p>' +
+                '<button class="btn primary" type="button" data-do="publish">Confirm ' +
+                monthName(month) +
+                '</button></div>'
+              : '');
+          nextFrame('plan-' + month, body, {
+            click(event) {
+              const target = event.target.closest('button[data-do]');
+              if (!target) return;
+              const action = target.dataset.do;
+              if (action === 'back') return showCalendar();
+              if (confirmed && action === 'late-reply') {
+                const member =
+                  plan.classes[Number(target.dataset.group)].members[Number(target.dataset.member)];
+                member.replied = !member.replied;
+                persist();
+                planning(month);
+                const status = document.getElementById('screenStatus');
+                if (status)
+                  status.textContent =
+                    member.name + (member.replied ? ': dates confirmed.' : ': awaiting reply.');
+                return;
+              }
+              if (confirmed) return;
+              if (action === 'publish') return publish(month, plan);
+              const group = plan.classes[Number(target.dataset.group)];
+              const member = group.members[Number(target.dataset.member)];
+              if (action === 'skip') {
+                member.dates = member.dates.length ? [] : [...group.dates];
+                member.replied = true;
+              } else if (action === 'reply') {
+                member.replied = !member.replied;
+              }
+              persist();
+              planning(month);
+            },
+            change(event) {
+              const target = event.target;
+              if (confirmed || target.dataset.do !== 'date') return;
+              const member =
+                plan.classes[Number(target.dataset.group)].members[Number(target.dataset.member)];
+              if (target.checked) member.dates.push(target.value);
+              else member.dates = member.dates.filter((date) => date !== target.value);
+              persist();
+              planning(month);
+            },
+            submit(event) {
+              event.preventDefault();
+              const form = event.target;
+              if (confirmed || form.dataset.form !== 'court' || !form.reportValidity()) return;
+              const group = plan.classes[Number(form.dataset.group)];
+              if (!group.bookedCourts) group.bookedCourts = {};
+              group.bookedCourts[form.dataset.date] = form.elements.count.valueAsNumber;
+              persist();
+              planning(month);
+              const status = document.getElementById('screenStatus');
+              if (status)
+                status.textContent = 'Booked courts saved for ' + dayLabel(form.dataset.date) + '.';
+            },
+          });
+        }
+
+        function regularGroup(template, index) {
+          const members = template.students
+            .map(
+              (name, indexInClass) =>
+                '<li class="pc-member-line"><span>' +
+                esc(name) +
+                '</span><button class="btn small" type="button" data-do="remove" data-class="' +
+                index +
+                '" data-member="' +
+                indexInClass +
+                '" aria-label="Remove ' +
+                esc(name) +
+                ' from ' +
+                esc(template.title) +
+                '">Remove</button></li>',
+            )
+            .join('');
+          return (
+            '<details class="pc-card" data-key="regular-' +
+            index +
+            '"><summary><span><strong>' +
+            esc(template.title) +
+            '</strong><small>' +
+            weekdays[template.weekday] +
+            ' · ' +
+            esc(displayTime(template.start)) +
+            '–' +
+            esc(displayTime(template.end)) +
+            ' · ' +
+            esc(template.venue) +
+            '</small></span><span class="pc-summary-count">' +
+            countLabel(template.students.length, 'student') +
+            '</span></summary><div class="pc-members"><h2>Usual students</h2><ul class="pc-usual">' +
+            members +
+            '</ul><form data-form="member" data-class="' +
+            index +
+            '" class="pc-add-member"><label>Student name<input name="name" required maxlength="70" autocomplete="off"' +
+            ' data-focus-key="name-' +
+            index +
+            '"></label><button type="submit" class="btn small">Add to class</button></form></div></details>'
+          );
+        }
+
+        function newClassForm() {
+          const options = weekdays
+            .map((name, index) => '<option value="' + index + '">' + name + '</option>')
+            .join('');
+          return (
+            '<form class="pc-card pc-class-form" data-form="new"><h2>New regular class</h2>' +
+            '<label>Class name<input name="title" required maxlength="70" autocomplete="off"></label>' +
+            '<label>Weekday<select name="weekday">' +
+            options +
+            '</select></label>' +
+            '<label>Start time<input type="time" name="start" value="09:00" required></label>' +
+            '<label>End time<input type="time" name="end" value="10:00" required></label>' +
+            '<label>Venue<input name="venue" required maxlength="70" autocomplete="off"></label>' +
+            '<div class="pc-form-actions"><button type="button" class="btn" data-do="cancel">Cancel</button>' +
+            '<button type="submit" class="btn primary">Save regular class</button></div></form>'
+          );
+        }
+
+        function regulars(create = false, message = '') {
+          const body =
+            '<div class="pc-heading"><div><h1 tabindex="-1">Regular classes</h1><p class="muted">Usual times, venues and students for new monthly plans.</p></div>' +
+            (!create
+              ? '<button class="btn primary" type="button" data-do="new">Add regular class</button>'
+              : '') +
+            '</div>' +
+            (message ? '<p class="notice" role="status">' + esc(message) + '</p>' : '') +
+            (create ? newClassForm() : '') +
+            '<div class="pc-cards">' +
+            db.templates.map(regularGroup).join('') +
+            '</div>';
+          const page = nextFrame('regular', body, {
+            click(event) {
+              const button = event.target.closest('button[data-do]');
+              if (!button) return;
+              if (button.dataset.do === 'new') return regulars(true);
+              if (button.dataset.do === 'cancel') return regulars();
+              if (button.dataset.do === 'remove') {
+                const group = db.templates[Number(button.dataset.class)];
+                const removed = group.students.splice(Number(button.dataset.member), 1)[0];
+                persist();
+                const fresh = regulars(
+                  false,
+                  removed + ' removed from ' + group.title + '. Existing lessons are unchanged.',
+                );
+                fresh
+                  .querySelector('[data-key="regular-' + button.dataset.class + '"] summary')
+                  ?.focus({ preventScroll: true });
+              }
+            },
+            input(event) {
+              event.target.setCustomValidity?.('');
+            },
+            submit(event) {
+              event.preventDefault();
+              const form = event.target;
+              const field = new FormData(form);
+              if (form.dataset.form === 'member') {
+                const group = db.templates[Number(form.dataset.class)];
+                const name = String(field.get('name')).trim();
+                if (
+                  !name ||
+                  group.students.some((student) => student.toLowerCase() === name.toLowerCase())
+                ) {
+                  form.elements.name.setCustomValidity(
+                    name ? 'This student is already in the class.' : 'Enter a student name.',
+                  );
+                  return form.reportValidity();
+                }
+                group.students.push(name);
+                persist();
+                const page = regulars(false, name + ' added to ' + group.title + '.');
+                page
+                  .querySelector('[data-focus-key="name-' + form.dataset.class + '"]')
+                  ?.focus({ preventScroll: true });
+              } else {
+                const title = String(field.get('title')).trim();
+                const venue = String(field.get('venue')).trim();
+                const start = String(field.get('start')),
+                  end = String(field.get('end'));
+                if (!title || !venue || end <= start) {
+                  const invalid = !title ? 'title' : !venue ? 'venue' : 'end';
+                  form.elements[invalid].setCustomValidity(
+                    invalid === 'end' ? 'Choose an end time after the start.' : 'Enter a value.',
+                  );
+                  return form.reportValidity();
+                }
+                db.templates.push({
+                  id: 'template-' + crypto.randomUUID(),
+                  title,
+                  weekday: Number(field.get('weekday')),
+                  start,
+                  end,
+                  venue,
+                  students: [],
+                  coaches: [],
+                  courts: 0,
+                });
+                persist();
+                const fresh = regulars(
+                  false,
+                  'Regular class added. You can now add its usual students.',
+                );
+                const detail = fresh.querySelector(
+                  '[data-key="regular-' + (db.templates.length - 1) + '"]',
+                );
+                detail.open = true;
+                detail.querySelector('input').focus();
+              }
+            },
+          });
+          if (create) page.querySelector('input[name="title"]').focus();
+          return page;
+        }
+
+        return { planning, regulars };
+      })();
+
+      function renderPlanning(month) {
+        monthlyWorkspace.planning(month);
+      }
+
+      function renderRegularClasses() {
+        monthlyWorkspace.regulars();
+      }
+
+      for (const button of document.querySelectorAll('[data-nav]')) {
+        button.addEventListener('click', () => navTo(button.dataset.nav));
+      }
+      document.getElementById('resetDemo').addEventListener('click', () => {
+        if (
+          !window.confirm(
+            'Reset this prototype to its original sample lessons? Only changes in this demo will be cleared.',
+          )
+        )
+          return;
+        db = seedSample();
+        displayedMonth = monthKey(TODAY);
+        selectedDate = TODAY;
+        persist();
+        showCalendar();
+        document.getElementById('screenStatus').textContent = 'Sample data reset.';
+      });
+      drawCalendarShell();
+      renderCalendar();
+      renderDay(TODAY);
+    </script>
+  </body>
+</html>
