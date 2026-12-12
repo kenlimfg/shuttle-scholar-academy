@@ -45,6 +45,25 @@ class ClosuresRequest(VersionRequest):
     end_date: date
     recurring_slot_id: Annotated[str, StringConstraints(min_length=1, max_length=36)] | None
     closed: Annotated[bool, Field(strict=True)]
+    keep_assignments: Annotated[bool, Field(strict=True)] = False
+
+
+class PlannedCourtsRequest(VersionRequest):
+    court_ids: list[ReferenceId]
+    new_court_numbers: list[PositiveNumber] = Field(default_factory=list)
+
+    @field_validator("court_ids")
+    @classmethod
+    def distinct_courts(cls, ids: list[str]) -> list[str]:
+        if len(set(ids)) != len(ids):
+            raise ValueError("Choose each court only once.")
+        return ids
+
+
+class MonthlyCourtChoice(BaseModel):
+    id: str
+    name: str
+    is_active: bool
 
 
 class ReplyRequest(VersionRequest):
@@ -66,6 +85,14 @@ class OneDateRequest(PlanningRequest):
     venue_id: ReferenceId | None
     class_type_id: ReferenceId
     student_ids: list[ReferenceId]
+    coach_ids: list[ReferenceId] = Field(default_factory=list)
+
+    @field_validator("coach_ids")
+    @classmethod
+    def distinct_coaches(cls, ids: list[str]) -> list[str]:
+        if len(set(ids)) != len(ids):
+            raise ValueError("Choose each teaching coach only once.")
+        return ids
 
     @field_validator("student_ids")
     @classmethod
@@ -91,6 +118,7 @@ class ParticipantResponse(BaseModel):
     reply_confirmed: bool
     is_regular_enrolment: bool
     late_selection_editable: bool
+    selection_editable: bool = False
 
 
 class MonthlyLessonResponse(BaseModel):
@@ -102,6 +130,7 @@ class MonthlyLessonResponse(BaseModel):
     local_date: date
     starts_at: datetime
     ends_at: datetime
+    venue_id: str | None = None
     venue_name: str | None
     class_type_name: str
     fee_amount_minor: int | None
@@ -111,6 +140,9 @@ class MonthlyLessonResponse(BaseModel):
     players_per_coach: int | None
     source_active: bool
     is_closed: bool
+    closure_editable: bool = False
+    court_ids: list[str] = Field(default_factory=list)
+    court_choices: list[MonthlyCourtChoice] = Field(default_factory=list)
     participant_count: int
     participants: list[ParticipantResponse] = Field(default_factory=list)
 
@@ -122,6 +154,7 @@ class MonthlyPlanResponse(BaseModel):
     month: str
     version: int
     status: PlanStatus
+    is_revision: bool = False
     business_timezone: str
     currency: str
     created_at: datetime

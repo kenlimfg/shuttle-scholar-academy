@@ -4,10 +4,14 @@ from datetime import UTC, date, datetime
 from uuid import uuid4
 
 from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
 from shuttle_scholar.attendance.domain import AttendanceStatus, BookingStatus
+from shuttle_scholar.auth.domain import SessionIdentity
+from shuttle_scholar.lesson_resources.domain import ResourceKind
 from shuttle_scholar.lesson_resources.lifecycle import ResourceAllocationLifecycle
+from shuttle_scholar.lesson_resources.service import LessonResourcesService
 from shuttle_scholar.management.access import STALE_RECORD, OwnerCatalogAccess
 from shuttle_scholar.management.domain import (
     BillingFrequency,
@@ -19,14 +23,17 @@ from shuttle_scholar.persistence.models import (
     BusinessRecord,
     ChargeRecord,
     ClassTypeRecord,
+    CoachRecord,
     LessonParticipantRecord,
     LessonRecord,
     MonthlyPlanRecord,
+    RecurringSlotCoachRecord,
     RecurringSlotRecord,
     StudentEnrolmentRecord,
     StudentRecord,
     VenueRecord,
 )
+from shuttle_scholar.persistence.reporting_models import ExpenseRecord
 from shuttle_scholar.planning.domain import (
     LessonClock,
     LessonTimes,
@@ -34,6 +41,7 @@ from shuttle_scholar.planning.domain import (
     PlanningValidationError,
     PlanStatus,
 )
+from shuttle_scholar.planning.revisions import MonthlyCourts, PlanRevision
 from shuttle_scholar.planning.schemas import (
     ClosuresRequest,
     MonthlyLessonResponse,
@@ -41,6 +49,7 @@ from shuttle_scholar.planning.schemas import (
     OneDateRequest,
     OneDateResponse,
     ParticipantResponse,
+    PlannedCourtsRequest,
     ReplyRequest,
     SelectionsRequest,
 )
@@ -55,9 +64,14 @@ class PreparedOccurrence:
     local_date: date
     times: LessonTimes
     students: tuple[StudentRecord, ...]
+    coaches: tuple[CoachRecord, ...]
 
 
 class MonthlyPlanningService(OwnerCatalogAccess):
+    def __init__(self, session: Session, identity: SessionIdentity) -> None:
+        super().__init__(session, identity)
+        self.resources = LessonResourcesService(session, identity)
+
     def read(self, month: str) -> MonthlyPlanResponse:
         plan = self._required_plan(month)
         lessons, participants = self._plan_rows(plan)
@@ -129,7 +143,9 @@ class MonthlyPlanningService(OwnerCatalogAccess):
         if not planning_month.contains(request.local_date):
             raise PlanningValidationError("Choose a date in the selected calendar month.")
         lesson_id = f"one-off-{request.request_id}"
-        fingerprint = hashlib.sha256(request.model_dump_json().encode()).hexdigest()
+        # A retry of a pre-upgrade lesson has no coach field in its saved fingerprint.
+        payload = request.model_dump_json(exclude={"coach_ids"} if not request.coach_ids else set())
+        fingerprint = hashlib.sha256(payload.encode()).hexdigest()
         previous = self.session.get(LessonRecord, (lesson_id, self.business_id))
         if previous is not None:
             if previous.creation_fingerprint != fingerprint:
@@ -138,6 +154,7 @@ class MonthlyPlanningService(OwnerCatalogAccess):
         class_type = self.reference(ClassTypeRecord, request.class_type_id)
         venue = self.reference(VenueRecord, request.venue_id) if request.venue_id else None
         students = [self.reference(StudentRecord, student_id) for student_id in request.student_ids]
+        coaches = [self.reference(CoachRecord, coach_id) for coach_id in request.coach_ids]
         plan = self._find_plan(month)
         if plan is None:
             plan = self._new_plan(month, draft_prepared=False)
@@ -163,6 +180,8 @@ class MonthlyPlanningService(OwnerCatalogAccess):
         self._snapshot_class(lesson, class_type)
         self.session.add(lesson)
         self._flush()
+        ResourceAllocationLifecycle.assign_teaching_coaches(self.session, lesson, coaches)
+        ResourceAllocationLifecycle.validate_estimates(self.session, self.business_id, [lesson])
         for student in students:
             participant = LessonParticipantRecord(
                 id=str(uuid4()),
@@ -199,6 +218,19 @@ class MonthlyPlanningService(OwnerCatalogAccess):
         ]
         if not records:
             raise CatalogNotFound("This student is not enrolled in that class for this month.")
+        if plan.revision is not None:
+            if request.expected_lesson_ids is not None:
+                raise PlanningValidationError("Edit the dates in the open revision.")
+            revision = PlanRevision.read(plan)
+            billed, shared = self._billed_bookings(plan)
+            open_ids = {lesson.id for lesson in lessons if not revision.is_closed(lesson)}
+            for row in records:
+                if request.include_all is not None and row.lesson_id in open_ids:
+                    self._stage_selection(revision, row, request.include_all, billed, shared)
+                revision.stage_flag(
+                    revision.replies, row.id, row.reply_confirmed, request.confirmed
+                )
+            return self._save_revision(plan, revision, lessons, participants)
         changed_ids: set[str] = set()
         if request.include_all is not None:
             self._check_editable(plan, request.version)
@@ -272,13 +304,21 @@ class MonthlyPlanningService(OwnerCatalogAccess):
     def _late_selection_editable(
         row: LessonParticipantRecord, billed: set[str], shared_lessons: set[str]
     ) -> bool:
+        return not row.reply_confirmed and MonthlyPlanningService._selection_editable(
+            row, billed, shared_lessons
+        )
+
+    @staticmethod
+    def _selection_editable(
+        row: LessonParticipantRecord, billed: set[str], shared_lessons: set[str]
+    ) -> bool:
         return (
-            not row.reply_confirmed
-            and row.source_active
+            row.source_active
             and row.kind == "regular"
             and row.root_participant_id is None
             and not row.operational_added
             and not row.advance_notice
+            and not row.cancelled_before_billing
             and row.booking_status == BookingStatus.BOOKED.value
             and row.attendance_status == AttendanceStatus.UNMARKED.value
             and not row.attendance_note
@@ -286,9 +326,22 @@ class MonthlyPlanningService(OwnerCatalogAccess):
             and not (row.fee_scope == "lesson" and row.lesson_id in shared_lessons)
         )
 
+    @classmethod
+    def _stage_selection(
+        cls,
+        revision: PlanRevision,
+        row: LessonParticipantRecord,
+        included: bool,
+        billed: set[str],
+        shared: set[str],
+    ) -> None:
+        if included != row.included and not cls._selection_editable(row, billed, shared):
+            raise CatalogConflict("Change this recorded booking from the lesson roster.")
+        revision.stage_flag(revision.selections, row.id, row.included, included)
+
     def select_dates(self, month: str, request: SelectionsRequest) -> MonthlyPlanResponse:
         plan = self._required_plan(month)
-        self._check_editable(plan, request.version)
+        self._check_draft_or_revision(plan, request.version)
         lessons, participants = self._plan_rows(plan)
         by_selection = {(record.lesson_id, record.student_id): record for record in participants}
         changes: list[tuple[LessonParticipantRecord, bool]] = []
@@ -299,6 +352,15 @@ class MonthlyPlanningService(OwnerCatalogAccess):
                     "A selected lesson/student does not belong to this monthly plan."
                 )
             changes.append((record, selection.included))
+        if plan.revision is not None:
+            revision = PlanRevision.read(plan)
+            billed, shared = self._billed_bookings(plan)
+            active_ids = {lesson.id for lesson in lessons if lesson.source_active}
+            for record, included in changes:
+                if record.lesson_id not in active_ids and included != record.included:
+                    raise CatalogConflict("This lesson is no longer active on the calendar.")
+                self._stage_selection(revision, record, included, billed, shared)
+            return self._save_revision(plan, revision, lessons, participants)
         self._advance_version(plan)
         for record, included in changes:
             record.included = included
@@ -307,7 +369,7 @@ class MonthlyPlanningService(OwnerCatalogAccess):
 
     def close_dates(self, month: str, request: ClosuresRequest) -> MonthlyPlanResponse:
         plan = self._required_plan(month)
-        self._check_editable(plan, request.version)
+        self._check_draft_or_revision(plan, request.version)
         planning_month = PlanningMonth.parse(month)
         if request.start_date > request.end_date:
             raise PlanningValidationError("The closure start date must not be after its end date.")
@@ -315,6 +377,10 @@ class MonthlyPlanningService(OwnerCatalogAccess):
             request.end_date
         ):
             raise PlanningValidationError("Both closure dates must be within the selected month.")
+        if request.keep_assignments and (
+            request.recurring_slot_id is None or request.start_date != request.end_date
+        ):
+            raise PlanningValidationError("Choose one class and one date to skip a single lesson.")
         if request.recurring_slot_id is not None:
             self.record(RecurringSlotRecord, request.recurring_slot_id)
         lessons, participants = self._plan_rows(plan)
@@ -328,12 +394,26 @@ class MonthlyPlanningService(OwnerCatalogAccess):
                 or lesson.recurring_slot_id == request.recurring_slot_id
             )
         ]
+        if plan.revision is not None:
+            revision = PlanRevision.read(plan)
+            billed, shared = self._billed_bookings(plan)
+            protected = self._protected_lessons(plan, participants, billed, shared)
+            for lesson in changes:
+                if request.closed != lesson.is_closed and (
+                    not lesson.source_active or lesson.id in protected
+                ):
+                    raise CatalogConflict(
+                        "Use Lesson options for a lesson with recorded bookings or expenses."
+                    )
+                revision.set_closure(lesson, request.closed)
+            return self._save_revision(plan, revision, lessons, participants)
         self._advance_version(plan)
-        ResourceAllocationLifecycle.require_reconfirmation(
-            self.session,
-            self.business_id,
-            [lesson.id for lesson in changes if lesson.is_closed != request.closed],
-        )
+        if not request.keep_assignments:
+            ResourceAllocationLifecycle.require_reconfirmation(
+                self.session,
+                self.business_id,
+                [lesson.id for lesson in changes if lesson.is_closed != request.closed],
+            )
         for lesson in changes:
             lesson.is_closed = request.closed
         self._update_counts(lessons, participants)
@@ -341,11 +421,169 @@ class MonthlyPlanningService(OwnerCatalogAccess):
 
     def confirm(self, month: str, version: int) -> MonthlyPlanResponse:
         plan = self._required_plan(month)
-        self._check_editable(plan, version)
+        self._check_draft_or_revision(plan, version)
         lessons, participants = self._plan_rows(plan)
+        if plan.revision is not None:
+            return self._publish_revision(plan, lessons, participants)
+        # Skip/Undo in the draft keeps the actual bookings. Publishing a skipped
+        # date releases them; later reopening must not imply the venue still confirms.
+        ResourceAllocationLifecycle.require_reconfirmation(
+            self.session, self.business_id, [lesson.id for lesson in lessons if lesson.is_closed]
+        )
         plan.status = PlanStatus.CONFIRMED.value
         self._advance_version(plan)
         return self._finish(plan, lessons, participants)
+
+    def reopen(self, month: str, version: int) -> MonthlyPlanResponse:
+        plan = self._required_plan(month)
+        self._check_plan_version(plan, version)
+        if plan.status != PlanStatus.CONFIRMED.value or plan.revision is not None:
+            raise CatalogConflict("Only a confirmed plan can be re-opened.")
+        lessons, participants = self._plan_rows(plan)
+        return self._save_revision(plan, PlanRevision(), lessons, participants)
+
+    def discard_revision(self, month: str, version: int) -> MonthlyPlanResponse:
+        plan = self._required_plan(month)
+        self._check_plan_version(plan, version)
+        if plan.revision is None:
+            raise CatalogConflict("There are no draft changes to discard.")
+        lessons, participants = self._plan_rows(plan)
+        return self._save_revision(plan, None, lessons, participants)
+
+    def _save_revision(
+        self,
+        plan: MonthlyPlanRecord,
+        revision: PlanRevision | None,
+        lessons: list[LessonRecord],
+        participants: list[LessonParticipantRecord],
+    ) -> MonthlyPlanResponse:
+        plan.revision = revision.model_dump() if revision is not None else None
+        self._advance_version(plan)
+        return self._finish(plan, lessons, participants, set())
+
+    def record_courts(
+        self, month: str, lesson_id: str, request: PlannedCourtsRequest
+    ) -> MonthlyPlanResponse:
+        plan = self._required_plan(month)
+        self._check_draft_or_revision(plan, request.version)
+        lessons, participants = self._plan_rows(plan)
+        lesson = next((row for row in lessons if row.id == lesson_id), None)
+        if lesson is None:
+            raise CatalogNotFound("Lesson not found in this plan.")
+        revision = PlanRevision.read(plan)
+        if not lesson.source_active or revision.is_closed(lesson):
+            raise CatalogConflict("Reopen this lesson before recording courts.")
+        court_ids = request.court_ids
+        if request.new_court_numbers:
+            court_ids = self.resources.include_numbered_courts(
+                lesson, court_ids, request.new_court_numbers
+            )
+        courts = MonthlyCourts(self.session, plan)
+        courts.validate(lesson, court_ids)
+        if plan.revision is not None:
+            revision.set_courts(lesson_id, courts.confirmed.get(lesson_id, []), court_ids)
+            return self._save_revision(plan, revision, lessons, participants)
+        self.resources.set_confirmed(lesson, ResourceKind.COURT, court_ids)
+        ResourceAllocationLifecycle.validate_estimates(self.session, self.business_id, [lesson])
+        return self._finish(plan, lessons, participants, set())
+
+    def _protected_lessons(
+        self,
+        plan: MonthlyPlanRecord,
+        participants: list[LessonParticipantRecord],
+        billed: set[str],
+        shared: set[str],
+    ) -> set[str]:
+        protected = {
+            row.lesson_id
+            for row in participants
+            if row.id in billed
+            or (row.source_active and not self._selection_editable(row, billed, shared))
+        }
+        expenses = self.session.scalars(
+            select(ExpenseRecord.lesson_id)
+            .join(
+                LessonRecord,
+                (LessonRecord.id == ExpenseRecord.lesson_id)
+                & (LessonRecord.business_id == ExpenseRecord.business_id),
+            )
+            .where(
+                ExpenseRecord.business_id == self.business_id,
+                LessonRecord.monthly_plan_id == plan.id,
+                ExpenseRecord.is_reversed.is_(False),
+            )
+        )
+        return protected | {lesson_id for lesson_id in expenses if lesson_id}
+
+    def _publish_revision(
+        self,
+        plan: MonthlyPlanRecord,
+        lessons: list[LessonRecord],
+        participants: list[LessonParticipantRecord],
+    ) -> MonthlyPlanResponse:
+        revision = PlanRevision.read(plan)
+        by_lesson = {row.id: row for row in lessons}
+        by_participant = {row.id: row for row in participants}
+        billed, shared = self._billed_bookings(plan)
+        protected = self._protected_lessons(plan, participants, billed, shared)
+        affected: set[str] = set()
+        for lesson_id, closure in revision.closures.items():
+            lesson = by_lesson.get(lesson_id)
+            if lesson is None or not lesson.source_active or lesson_id in protected:
+                raise CatalogConflict(
+                    "This lesson now has recorded changes. Review it on the calendar."
+                )
+            if (
+                lesson.resource_version != closure.resource_version
+                or lesson.attendance_version != closure.attendance_version
+            ):
+                raise CatalogConflict(
+                    "A lesson you edited changed on the calendar. Review your skip or undo it."
+                )
+            lesson.is_closed = closure.closed
+            affected.add(lesson_id)
+        ResourceAllocationLifecycle.require_reconfirmation(
+            self.session, self.business_id, list(affected)
+        )
+        for participant_id, included in revision.selections.items():
+            row = by_participant.get(participant_id)
+            if (
+                row is None
+                or not by_lesson[row.lesson_id].source_active
+                or not self._selection_editable(row, billed, shared)
+            ):
+                raise CatalogConflict(
+                    "A changed booking has history. Review the booking on its roster."
+                )
+            row.included = included
+            affected.add(row.lesson_id)
+        for participant_id, replied in revision.replies.items():
+            row = by_participant.get(participant_id)
+            if row is None or not row.source_active or not by_lesson[row.lesson_id].source_active:
+                raise CatalogConflict("The lesson for a changed reply is no longer active.")
+            row.reply_confirmed = replied
+        if revision.courts:
+            courts = MonthlyCourts(self.session, plan)
+            for lesson_id, edit in revision.courts.items():
+                lesson = by_lesson.get(lesson_id)
+                if lesson is None or not lesson.source_active:
+                    raise CatalogConflict("A lesson with changed courts is no longer active.")
+                if lesson.is_closed:
+                    continue
+                current = set(courts.confirmed.get(lesson_id, []))
+                if current != set(edit.original_ids) and current != set(edit.selected_ids):
+                    raise CatalogConflict(
+                        "Court bookings changed on the calendar. Review your court selection."
+                    )
+                courts.validate(lesson, edit.selected_ids)
+                self.resources.set_confirmed(lesson, ResourceKind.COURT, edit.selected_ids)
+                ResourceAllocationLifecycle.validate_estimates(
+                    self.session, self.business_id, [lesson]
+                )
+        self._update_counts([row for row in lessons if row.id in affected], participants)
+        plan.revision = None
+        self._advance_version(plan)
+        return self._finish(plan, lessons, participants, affected)
 
     def _find_plan(self, month: str) -> MonthlyPlanRecord | None:
         return self.session.scalar(
@@ -363,11 +601,22 @@ class MonthlyPlanningService(OwnerCatalogAccess):
         return plan
 
     @staticmethod
-    def _check_editable(plan: MonthlyPlanRecord, version: int) -> None:
+    def _check_plan_version(plan: MonthlyPlanRecord, version: int) -> None:
         if plan.version != version:
             raise StaleCatalogVersion(STALE_RECORD)
+
+    @classmethod
+    def _check_editable(cls, plan: MonthlyPlanRecord, version: int) -> None:
+        cls._check_plan_version(plan, version)
         if plan.status != PlanStatus.DRAFT.value:
             raise CatalogConflict("This monthly plan is confirmed and cannot be edited.")
+
+    @classmethod
+    def _check_draft_or_revision(cls, plan: MonthlyPlanRecord, version: int) -> None:
+        if plan.revision is None:
+            cls._check_editable(plan, version)
+        else:
+            cls._check_plan_version(plan, version)
 
     @staticmethod
     def _advance_version(plan: MonthlyPlanRecord) -> None:
@@ -423,6 +672,16 @@ class MonthlyPlanningService(OwnerCatalogAccess):
         )
         for slot_id, student in enrolments:
             students_by_slot.setdefault(slot_id, []).append(student)
+        coaches_by_slot: dict[str, list[CoachRecord]] = {}
+        for slot_id, coach in self.session.execute(
+            select(RecurringSlotCoachRecord.recurring_slot_id, CoachRecord)
+            .join(CoachRecord)
+            .where(
+                RecurringSlotCoachRecord.business_id == self.business_id,
+                CoachRecord.is_active.is_(True),
+            )
+        ):
+            coaches_by_slot.setdefault(slot_id, []).append(coach)
         sources = self.session.execute(
             select(RecurringSlotRecord, ClassTypeRecord, VenueRecord)
             .join(
@@ -455,6 +714,7 @@ class MonthlyPlanningService(OwnerCatalogAccess):
                             local_date, slot.start_time, slot.duration_minutes
                         ),
                         students=tuple(students_by_slot.get(slot.id, [])),
+                        coaches=tuple(coaches_by_slot.get(slot.id, [])),
                     )
                 )
         return prepared
@@ -510,6 +770,10 @@ class MonthlyPlanningService(OwnerCatalogAccess):
         )
         self._flush()
         for lesson, occurrence in resolved:
+            if lesson.id not in resource_context:
+                ResourceAllocationLifecycle.assign_teaching_coaches(
+                    self.session, lesson, occurrence.coaches
+                )
             for student in occurrence.students:
                 participant = existing_participants.get((lesson.id, student.id))
                 if participant is None:
@@ -617,11 +881,20 @@ class MonthlyPlanningService(OwnerCatalogAccess):
     ) -> MonthlyPlanResponse:
         by_lesson: dict[str, list[LessonParticipantRecord]] = {}
         billed, shared_lessons = self._billed_bookings(plan)
+        revising = plan.revision is not None
+        revision = PlanRevision.read(plan)
+        courts = MonthlyCourts(self.session, plan)
+        protected_lessons = (
+            self._protected_lessons(plan, participants, billed, shared_lessons)
+            if revising
+            else set()
+        )
         for participant in participants:
             by_lesson.setdefault(participant.lesson_id, []).append(participant)
         lesson_responses: list[MonthlyLessonResponse] = []
         for lesson in sorted(lessons, key=lambda item: (item.starts_at, item.id)):
-            lesson_open = lesson.source_active and not lesson.is_closed
+            closed = revision.is_closed(lesson)
+            lesson_open = lesson.source_active and not closed
             participant_responses = [
                 ParticipantResponse(
                     id=record.id,
@@ -629,8 +902,13 @@ class MonthlyPlanningService(OwnerCatalogAccess):
                     student_name=record.student_name,
                     billing_frequency=BillingFrequency(record.billing_frequency),
                     source_active=record.source_active,
-                    included=record.included,
-                    reply_confirmed=record.reply_confirmed,
+                    included=revision.selections.get(record.id, record.included),
+                    reply_confirmed=revision.replies.get(record.id, record.reply_confirmed),
+                    selection_editable=lesson.source_active
+                    and (
+                        plan.status == PlanStatus.DRAFT.value
+                        or (revising and self._selection_editable(record, billed, shared_lessons))
+                    ),
                     late_selection_editable=plan.status == PlanStatus.CONFIRMED.value
                     and lesson_open
                     and self._late_selection_editable(record, billed, shared_lessons),
@@ -639,7 +917,10 @@ class MonthlyPlanningService(OwnerCatalogAccess):
                     effective_included=(
                         lesson_open
                         and record.source_active
-                        and (record.included or record.operational_added)
+                        and (
+                            revision.selections.get(record.id, record.included)
+                            or record.operational_added
+                        )
                         and record.booking_status == BookingStatus.BOOKED.value
                         and not record.advance_notice
                     ),
@@ -649,14 +930,34 @@ class MonthlyPlanningService(OwnerCatalogAccess):
                     key=lambda item: (item.student_name.casefold(), item.id),
                 )
             ]
+            court_edit = revision.courts.get(lesson.id)
             lesson_responses.append(
                 MonthlyLessonResponse.model_validate(lesson).model_copy(
-                    update={"participants": participant_responses}
+                    update={
+                        "participants": participant_responses,
+                        "is_closed": closed,
+                        "closure_editable": lesson.source_active
+                        and (
+                            plan.status == PlanStatus.DRAFT.value
+                            or (revising and lesson.id not in protected_lessons)
+                        ),
+                        "participant_count": sum(
+                            row.effective_included for row in participant_responses
+                        ),
+                        "court_ids": court_edit.selected_ids
+                        if court_edit
+                        else courts.confirmed.get(lesson.id, []),
+                        "court_choices": courts.choices(
+                            lesson, court_edit.selected_ids if court_edit else None
+                        ),
+                    }
                 )
             )
         return MonthlyPlanResponse.model_validate(plan).model_copy(
             update={
                 "lessons": lesson_responses,
+                "is_revision": revising,
+                "status": PlanStatus.DRAFT if revising else PlanStatus(plan.status),
                 "carried_lessons": ReconciliationLedger(
                     self.session, self.business_id
                 ).available_before(plan.month),

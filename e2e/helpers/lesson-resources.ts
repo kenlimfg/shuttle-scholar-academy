@@ -81,6 +81,7 @@ function parseResourceDetail(value: unknown): ResourceDetail {
 export async function createResourceFixture(
   request: APIRequestContext,
   testInfo: TestInfo,
+  firstCoachHourlyRate: number = 6000,
 ): Promise<ResourceFixture> {
   const suffix: string = uniqueCatalogSuffix(testInfo);
   const csrfToken: string = await sessionCsrfToken(request);
@@ -149,7 +150,11 @@ export async function createResourceFixture(
     request,
     csrfToken,
     CatalogCollection.Coaches,
-    { name: firstCoachName, rate_amount_minor: 6000, rate_unit: ResourceRateUnit.Hour },
+    {
+      name: firstCoachName,
+      rate_amount_minor: firstCoachHourlyRate,
+      rate_unit: ResourceRateUnit.Hour,
+    },
   );
   const secondCoachName: string = `Second coach ${suffix}`;
   const secondCoach: CatalogRecord = await createFixtureRecord(

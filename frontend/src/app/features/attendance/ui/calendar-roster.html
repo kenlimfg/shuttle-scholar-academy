@@ -1,16 +1,38 @@
-@if (roster(); as roster) { @if (selected(); as student) {
+@if (roster(); as roster) { @if (lessonChange(); as action) {
+<app-published-lesson-change
+  [roster]="roster"
+  [cancel]="action === changeAction.Cancel"
+  (back)="lessonChange.set(null)"
+  (busyChange)="busyChange.emit($event)"
+  (saved)="lessonChanged.emit($event)"
+/>
+} @else if (selected(); as student) {
 <button class="back" type="button" [disabled]="busy()" (click)="clearOptions()">
   ← Back to students
 </button>
-<h3>{{ student.student_name }} can't attend</h3>
+<h3>
+  {{ moveMonth() !== null ? 'Move ' + student.student_name : student.student_name + " can't attend"
+  }}
+</h3>
 <p>{{ roster.lesson.title }} · {{ dateText(roster.lesson) }}</p>
-@if (options(); as options) {
+@if (moveMonth() !== null) {
+<p>Choose the lesson the student agreed to attend. Their place stays booked until you save.</p>
+<label for="move-month">Replacement month</label>
+<input
+  id="move-month"
+  type="month"
+  #monthInput
+  [value]="moveMonth()"
+  [disabled]="busy()"
+  (change)="loadMoveMonth(monthInput.value)"
+/>
+} @if (options(); as options) {
 <p>{{ options.payment_note }}</p>
 @if (options.reply_month; as month) {
 <button class="primary" type="button" (click)="reviewDates(month)">
   Review dates in month plan
 </button>
-} @else { @if (showMoves()) { @if (options.lessons.length) {
+} } @if (showMoves()) { @if (targets(); as available) { @if (available.length) {
 <label for="weekly-replacement">Replacement lesson</label>
 <select
   id="weekly-replacement"
@@ -19,7 +41,7 @@
   (change)="targetId.set(replacement.value)"
 >
   <option value="">Choose a lesson</option>
-  @for (target of options.lessons; track target.lesson.id) {
+  @for (target of available; track target.lesson.id) {
   <option [value]="target.lesson.id">
     {{ dateText(target.lesson) }} · {{ timeText(target.lesson) }} · {{ target.lesson.title }} @if
     (target.lesson.venue_name) { · {{ target.lesson.venue_name }} } · {{
@@ -28,10 +50,15 @@
   }
 </select>
 } @else {
-<p>No other lessons without a booking conflict were found for this student this week.</p>
+<p>
+  No available replacements for this student {{moveMonth() === null ? 'this week' : 'in this
+  month'}}.
+</p>
+} } @else if (!error() && moveMonth()) {
+<p role="status">Loading lessons…</p>
 } }
 <div class="actions notice-actions">
-  @if (showMoves()) { @if (options.lessons.length) {
+  @if (showMoves()) { @if (targets()?.length) {
   <button
     class="primary"
     type="button"
@@ -40,7 +67,7 @@
   >
     Move student
   </button>
-  } } @else {
+  } } @else if (options() && !options()?.reply_month) {
   <button
     class="primary"
     type="button"
@@ -49,12 +76,13 @@
   >
     Find a lesson this week
   </button>
-  }
+  } @if (options(); as options) { @if (!options.reply_month) {
   <button type="button" [disabled]="busy() || error()" (click)="recordNotice()">
     {{ options.can_carry_over ? 'Carry over to next month' : 'Mark as not coming' }}
   </button>
+  } }
 </div>
-} } @else if (!error()) {
+@if (!options() && moveMonth() === null && !error()) {
 <p role="status">Checking bookings…</p>
 } } @else {
 <button class="back" type="button" [disabled]="busy()" (click)="back.emit()">
@@ -90,7 +118,20 @@
 } @for (student of visible(); track student.id) {
 <article [attr.aria-label]="student.student_name">
   <div class="person-title">
-    <strong>{{ student.student_name }}</strong> @if (student.kind !== 'regular') {<small
+    @if (upcoming() && student.effective_included && student.attendance_status === status.Unmarked)
+    {
+    <details>
+      <summary>{{ student.student_name }}</summary>
+      <button
+        type="button"
+        class="text-action"
+        [disabled]="busy() || error()"
+        (click)="openAgreedMove(student)"
+      >
+        Move student
+      </button>
+    </details>
+    } @else { <strong>{{ student.student_name }}</strong> } @if (student.kind !== 'regular') {<small
       >{{ student.participation_type_name }}</small
     >}
   </div>
@@ -145,7 +186,27 @@
 <button type="button" [disabled]="busy()" (click)="addStudent.emit()">
   Add student to this lesson
 </button>
-} } @else {
+@if (canChangeLesson()) {
+<details class="lesson-change-options">
+  <summary>Lesson options</summary>
+  <div class="actions">
+    <button
+      type="button"
+      [disabled]="busy() || error()"
+      (click)="lessonChange.set(changeAction.Reschedule)"
+    >
+      Reschedule lesson
+    </button>
+    <button
+      type="button"
+      [disabled]="busy() || error()"
+      (click)="lessonChange.set(changeAction.Cancel)"
+    >
+      Cancel lesson
+    </button>
+  </div>
+</details>
+} } } @else {
 <button class="back" type="button" (click)="back.emit()">← Back to day</button>
 @if (!error()) {
 <p role="status">Loading students…</p>

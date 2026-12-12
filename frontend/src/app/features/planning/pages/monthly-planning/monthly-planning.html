@@ -51,10 +51,31 @@
 <section class="plan-summary" aria-label="Month status">
   <div>
     <span class="plan-badge"
-      >{{ currentPlan.status === planStatus.Confirmed ? 'Confirmed' : 'Draft' }}</span
+      >{{ currentPlan.status === planStatus.Confirmed ? 'Confirmed' : currentPlan.is_revision ?
+      'Draft changes' : 'Draft' }}</span
     >
     <p class="field-help">Times shown in {{ timeZoneLabel() }}.</p>
   </div>
+  @if (currentPlan.status === planStatus.Confirmed) {
+  <button
+    class="secondary-button"
+    type="button"
+    [disabled]="busy() || stale() || hasChanges()"
+    (click)="reopen()"
+  >
+    Re-open plan
+  </button>
+  } @else if (currentPlan.is_revision) {
+  <p>Published lessons stay on the calendar until you confirm your changes.</p>
+  <button
+    class="secondary-button"
+    type="button"
+    [disabled]="!canEdit() || hasChanges()"
+    (click)="discardRevision()"
+  >
+    Discard draft changes
+  </button>
+  }
 </section>
 @if (currentPlan.carried_lessons?.length) {
 <section class="carryovers" aria-label="Carried lessons">
@@ -83,91 +104,162 @@
     <summary>
       <strong>{{ group.name }}</strong
       ><span class="group-reply-count"
-        >{{ group.confirmedCount }} confirmed · {{ group.members.size - group.confirmedCount }}
-        awaiting reply</span
+        >{{ group.confirmedCount }} confirmed · {{ group.awaiting.length }} awaiting reply</span
       >
     </summary>
-    @for (member of group.members.values(); track member.id) {
-    <details class="reply-student">
-      <summary>
-        <span class="reply-line">
-          <strong>{{ member.name }}</strong>
-          <span class="reply-date-count"
-            >{{ member.includedCount }} {{member.includedCount === 1 ? 'date' : 'dates'}}</span
-          >
-          <span class="reply-status" [class.confirmed]="member.confirmed">
-            <span aria-hidden="true">{{ member.confirmed ? '✓' : '◷' }}</span>
-            {{ member.confirmed ? 'Dates confirmed' : 'Awaiting reply' }}
-          </span>
-        </span>
-      </summary>
-      <div class="reply-body">
-        <fieldset class="date-choices">
-          <legend>Expected dates for {{ member.name }}</legend>
-          @for (date of member.dates; track date.participant.id) {
-          <label class="checkbox-label">
-            <input
+    @if (currentPlan.status === planStatus.Confirmed) {
+    <ul class="published-dates">
+      @for (date of group.dates; track date.lesson.id) { @if (!date.lesson.is_closed) {
+      <li>
+        <span>{{ date.dateLabel }}</span
+        ><small>{{ date.startTime }} · {{ date.includedCount }} students</small>
+      </li>
+      } }
+    </ul>
+    } @else {
+    <details class="plan-section">
+      <summary>Lesson dates</summary>
+      @for (date of group.dates; track date.lesson.id) {
+      <details class="plan-date">
+        <summary>
+          {{date.dateLabel}} · {{ date.lesson.is_closed ? 'Skipped' : date.includedCount + '
+          expected' }}
+        </summary>
+        @if (!date.lesson.is_closed) {
+        <fieldset class="date-choices" [disabled]="!canEdit() || hasChanges()">
+          <legend>Booked courts · {{date.lesson.venue_name ?? 'Venue not set'}}</legend>
+          @for (court of date.lesson.court_choices; track court.id) {
+          <label class="checkbox-label"
+            ><input
               type="checkbox"
-              [checked]="selectionIncluded(date.participant) && !date.view.lesson.is_closed"
-              [disabled]="!canChangeMemberDate(group, member, date)"
-              (change)="changeMemberDate(group, member, date, $event)"
-            />
-            {{ date.view.dateLabel }}{{ date.view.lesson.is_closed ? ' · Closed' : '' }}
-          </label>
+              [checked]="date.lesson.court_ids?.includes(court.id)"
+              [disabled]="!court.is_active && !date.lesson.court_ids?.includes(court.id)"
+              (change)="changeCourt(date.lesson,court.id,$event)"
+            />{{court.name}}</label
+          >
+          } @empty {
+          <p class="field-help">No courts listed for this venue.</p>
+          } @if(date.lesson.venue_id) {
+          <details>
+            <summary>Other court numbers</summary>
+            <form (submit)="$event.preventDefault(); addCourtNumbers(date.lesson, numbersInput)">
+              <label
+                >Booked court numbers
+                <input
+                  #numbersInput
+                  type="text"
+                  placeholder="e.g. 17, 18"
+                  required
+                  (input)="numbersInput.setCustomValidity('')"
+              /></label>
+              <p class="field-help">
+                Separate numbers with commas. New court numbers stay in this venue’s list with no
+                rate set.
+              </p>
+              <button type="submit" class="secondary-button">Add courts to plan</button>
+            </form>
+          </details>
           }
         </fieldset>
-        <div class="form-actions">
-          <button
-            class="primary-button"
-            [class.return-to-awaiting]="member.confirmed"
-            type="button"
-            [disabled]="!canRecordReply(group,member)"
-            (click)="recordReply(group, member, !member.confirmed)"
-          >
-            {{ member.confirmed ? 'Mark awaiting reply' : 'Confirm listed dates' }}
-          </button>
-          @if (isEditingReply(group,member)) {
-          <button
-            type="button"
-            class="secondary-button"
-            [disabled]="saving()"
-            (click)="discardSelections()"
-          >
-            Discard reply changes
-          </button>
-          <p class="field-help">
-            Confirm the listed dates to save this reply. Other students’ dates will not change.
-          </p>
-          } @if (currentPlan.status === planStatus.Draft) {
-          <button
-            class="secondary-button"
-            type="button"
-            [disabled]="!canEdit() || hasChanges()"
-            (click)="recordReply(group, member, true, member.includedCount === 0)"
-          >
-            {{ member.includedCount === 0 ? 'Restore usual dates' : 'Skip ' + monthLabel() }}
-          </button>
-          }
-        </div>
-      </div>
-    </details>
-    } @empty {
-    <p class="field-help">No regular students enrolled.</p>
-    }
-    <details class="reply-student">
-      <summary>Courts and coaches by date</summary>
-      @for (date of group.dates; track date.lesson.id) {
-      <div class="arrange-row">
-        <span>{{ date.dateLabel }} · {{ date.includedCount }} students</span>
+        } @if (date.lesson.closure_editable !== false) {
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="!canEdit() || hasChanges()"
+          (click)="toggleLesson(date.lesson)"
+        >
+          {{date.lesson.is_closed ? 'Undo skip' : 'Skip lesson'}}
+        </button>
+        } @else {
+        <p class="field-help">Manage this lesson’s existing bookings from its calendar roster.</p>
+        @if (!date.lesson.is_closed) {
         <button
           type="button"
           class="secondary-button"
-          [disabled]="busy() || stale() || hasChanges() || date.lesson.is_closed"
-          (click)="arrangeResources(date.lesson)"
+          [disabled]="busy() || hasChanges()"
+          (click)="openPublishedRoster(date.lesson)"
         >
-          {{ date.lesson.is_closed ? 'Closed' : 'Arrange courts and coaches' }}
+          Open published lesson
         </button>
-      </div>
+        } }
+      </details>
+      }
+    </details>
+    }
+    <details
+      class="plan-section"
+      [class.reply-footer]="currentPlan.status === planStatus.Confirmed"
+    >
+      <summary>
+        {{currentPlan.status === planStatus.Confirmed ? 'Review student replies' : 'Students'}}
+      </summary>
+      @for (member of group.members.values(); track member.id) {
+      <details class="reply-student" [id]="'plan-member-'+group.id+'-'+member.id">
+        <summary>
+          <span class="reply-line">
+            <strong>{{ member.name }}</strong>
+            <span class="reply-date-count"
+              >{{ member.includedCount }} {{member.includedCount === 1 ? 'date' : 'dates'}}</span
+            >
+            <span class="reply-status" [class.confirmed]="member.confirmed">
+              <span aria-hidden="true">{{ member.confirmed ? '✓' : '◷' }}</span>
+              {{ member.confirmed ? 'Dates confirmed' : member.includedCount ? 'Awaiting reply' :
+              'No reply needed' }}
+            </span>
+          </span>
+        </summary>
+        <div class="reply-body">
+          <fieldset class="date-choices">
+            <legend>Expected dates for {{ member.name }}</legend>
+            @for (date of member.dates; track date.participant.id) {
+            <label class="checkbox-label">
+              <input
+                type="checkbox"
+                [checked]="expectedOnDate(date.participant) && !date.view.lesson.is_closed"
+                [disabled]="!canChangeMemberDate(group, member, date)"
+                (change)="changeMemberDate(group, member, date, $event)"
+              />
+              {{ date.view.dateLabel }}{{ date.view.lesson.is_closed ? ' · Closed' : '' }}
+            </label>
+            }
+          </fieldset>
+          <div class="form-actions">
+            <button
+              class="primary-button"
+              [class.return-to-awaiting]="member.confirmed"
+              type="button"
+              [disabled]="!canRecordReply(group,member)"
+              (click)="recordReply(group, member, !member.confirmed)"
+            >
+              {{ member.confirmed ? 'Mark awaiting reply' : 'Confirm listed dates' }}
+            </button>
+            @if (isEditingReply(group,member)) {
+            <button
+              type="button"
+              class="secondary-button"
+              [disabled]="saving()"
+              (click)="discardSelections()"
+            >
+              Discard reply changes
+            </button>
+            <p class="field-help">
+              Confirm the listed dates to save this reply. Other students’ dates will not change.
+            </p>
+            } @if (currentPlan.status === planStatus.Draft) {
+            <button
+              class="secondary-button"
+              type="button"
+              [disabled]="!canEdit() || hasChanges() || bulkDatesLocked(member)"
+              (click)="recordReply(group, member, true, member.includedCount === 0)"
+            >
+              {{ member.includedCount === 0 ? 'Restore usual dates' : 'Skip ' + monthLabel() }}
+            </button>
+            }
+          </div>
+        </div>
+      </details>
+      } @empty {
+      <p class="field-help">No regular students enrolled.</p>
       }
     </details>
   </details>
@@ -192,12 +284,12 @@
   <button
     class="secondary-button"
     type="button"
-    [disabled]="!canEdit() || hasChanges()"
+    [disabled]="!canEdit() || hasChanges() || currentPlan.is_revision"
     (click)="rebuild()"
   >
     Rebuild from current defaults
   </button>
-  @if (currentPlan.status === planStatus.Draft) {
+  @if (currentPlan.status === planStatus.Draft && !currentPlan.is_revision) {
   <form class="closure-panel" [formGroup]="closureForm" aria-label="Class closures">
     <fieldset [disabled]="!canEdit() || hasChanges()">
       <legend>Close or reopen class dates</legend>
@@ -317,7 +409,7 @@
           === null ? 'Coach capacity not set' : view.lesson.players_per_coach + ' players per coach'
           }}
         </p>
-        @if (view.lesson.source_active && !view.lesson.is_closed) {
+        @if (view.lesson.source_active && !view.lesson.is_closed && !currentPlan.is_revision) {
         <div class="form-actions">
           <button
             class="secondary-button"
@@ -347,7 +439,7 @@
                 [id]="'participant-' + participant.id"
                 type="checkbox"
                 [checked]="selectionIncluded(participant)"
-                [disabled]="!canEdit() || !view.lesson.source_active || !participant.source_active"
+                [disabled]="!canEdit() || !view.lesson.source_active || !participant.source_active || participant.selection_editable === false"
                 [attr.aria-describedby]="'participant-status-' + participant.id"
                 (change)="changeSelection(view.lesson, participant, $event)"
               />
@@ -373,7 +465,9 @@
 @if (currentPlan.status === planStatus.Draft) {
 <section class="confirmation-panel" aria-label="Confirm monthly plan">
   <div>
-    <h2>Publish this month’s lessons</h2>
+    <h2>
+      {{currentPlan.is_revision ? 'Update the published plan' : 'Publish this month’s lessons'}}
+    </h2>
     <p>
       Confirmation adds lessons to the calendar. It does not bill students or confirm court
       bookings.
@@ -383,9 +477,26 @@
     class="primary-button"
     type="button"
     [disabled]="!canEdit() || hasChanges()"
-    (click)="confirm()"
+    (click)="requestConfirmation(replyDialog)"
   >
     Confirm {{ monthLabel() }}
   </button>
 </section>
+<dialog #replyDialog aria-labelledby="pending-heading" class="reply-dialog">
+  <h2 id="pending-heading">Confirm {{monthLabel()}} with replies pending?</h2>
+  <p>These students have not replied. Confirming publishes lessons, not replies or bills.</p>
+  <ul>
+    @for (group of waitingClasses(); track group.id) {
+    <li><strong>{{group.name}}</strong> · {{group.awaiting.length}} awaiting reply</li>
+    }
+  </ul>
+  <div class="form-actions">
+    <button type="button" class="primary-button" autofocus (click)="reviewReplies(replyDialog)">
+      Review replies
+    </button>
+    <button type="button" class="secondary-button" (click)="replyDialog.close(); confirm()">
+      Confirm anyway
+    </button>
+  </div>
+</dialog>
 } }

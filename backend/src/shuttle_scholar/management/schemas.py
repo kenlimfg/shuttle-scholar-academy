@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated, Self
+from typing import Annotated, ClassVar, Self
 
 from pydantic import (
     BaseModel,
@@ -46,12 +46,13 @@ class RecordMetadata(BaseModel):
 
 class UpdateVersion(BaseModel):
     version: PositiveNumber
+    optional_update_fields: ClassVar[frozenset[str]] = frozenset()
 
     @model_validator(mode="before")
     @classmethod
     def require_all_fields(cls, value: object) -> object:
         if isinstance(value, dict):
-            missing = set(cls.model_fields) - value.keys()
+            missing = set(cls.model_fields) - value.keys() - cls.optional_update_fields
             if missing:
                 fields = ", ".join(sorted(missing))
                 raise ValueError(f"Include every editable field when updating: {fields}.")
@@ -206,6 +207,7 @@ class CoachResponse(CoachFields, RecordMetadata):
 
 
 class RecurringSlotFields(ManagedFields):
+    usual_coach_ids: list[ReferenceId] = Field(default_factory=list)
     class_type_id: ReferenceId
     venue_id: ReferenceId | None = None
     weekday: Annotated[int, Field(strict=True, ge=1, le=7)]
@@ -213,9 +215,17 @@ class RecurringSlotFields(ManagedFields):
     duration_minutes: Annotated[int, Field(strict=True, ge=1, le=1440)]
     notes: Notes = ""
 
+    @field_validator("usual_coach_ids")
+    @classmethod
+    def distinct_coaches(cls, ids: list[str]) -> list[str]:
+        if len(set(ids)) != len(ids):
+            raise ValueError("Choose each teaching coach only once.")
+        return ids
+
 
 class RecurringSlotUpdate(RecurringSlotFields, UpdateVersion):
-    pass
+    # Older clients update class details without sending teaching-coach defaults.
+    optional_update_fields = frozenset({"usual_coach_ids"})
 
 
 class RecurringSlotResponse(RecurringSlotFields, RecordMetadata):

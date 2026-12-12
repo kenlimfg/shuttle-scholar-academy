@@ -56,6 +56,21 @@
         }
       </select></label
     >
+    <fieldset>
+      <legend>Who’s teaching?</legend>
+      @for (coach of options.coaches; track coach.id) {
+      <label class="student"
+        ><input
+          #teaching
+          type="checkbox"
+          [checked]="chosenCoaches().has(coach.id)"
+          (change)="toggleCoach(coach.id, teaching.checked)"
+        />{{ coach.name }}</label
+      >
+      } @empty {
+      <p>No coaches set up yet.</p>
+      }
+    </fieldset>
     <details>
       <summary>Students ({{chosenStudents().size}})</summary>
       @for (item of options.students; track item.id) {

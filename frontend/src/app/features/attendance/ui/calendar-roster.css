@@ -24,6 +24,25 @@ small {
   flex-wrap: wrap;
   gap: 0.4rem 0.6rem;
 }
+.person-title summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding-block: 0.45rem;
+}
+.lesson-change-options {
+  margin-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+summary {
+  cursor: pointer;
+  padding-block: 0.65rem;
+}
+input[type='month'],
+input[type='date'] {
+  min-height: 44px;
+  padding: 0.4rem;
+  font: inherit;
+}
 .roster-toolbar {
   justify-content: space-between;
 }

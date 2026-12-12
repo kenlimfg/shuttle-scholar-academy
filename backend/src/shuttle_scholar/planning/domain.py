@@ -38,6 +38,9 @@ class PlanningMonth:
     def contains(self, value: date) -> bool:
         return value.year == self.year and value.month == self.month
 
+    def last_date(self) -> date:
+        return date(self.year, self.month, calendar.monthrange(self.year, self.month)[1])
+
 
 @dataclass(frozen=True, slots=True)
 class LessonTimes:

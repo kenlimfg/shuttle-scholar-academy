@@ -2,6 +2,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Boolean,
     CheckConstraint,
@@ -14,7 +15,7 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.engine import Dialect
-from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
 
 
@@ -136,6 +137,25 @@ class LessonRecord(Base):
     attendance_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     players_per_court_override: Mapped[int | None] = mapped_column(BigInteger)
     players_per_coach_override: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class LessonChangeRecord(Base):
+    __tablename__ = "lesson_changes"
+    __table_args__ = (
+        ForeignKeyConstraint(["lesson_id", "business_id"], ["lessons.id", "lessons.business_id"]),
+        ForeignKeyConstraint(
+            ["replacement_id", "business_id"], ["lessons.id", "lessons.business_id"]
+        ),
+    )
+
+    lesson_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    business_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    replacement_id: Mapped[str | None] = mapped_column(String(64))
+    actor_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    local_date: Mapped[date] = mapped_column(Date)
+    request_hash: Mapped[str] = mapped_column(String(64))
+    outcomes: Mapped[list[dict[str, str]]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))
 
 
 class LessonResourceRecord(Base):
@@ -287,6 +307,21 @@ class CoachRecord(ManagedRecord):
     notes: Mapped[str] = mapped_column(String(2000), default="")
 
 
+class RecurringSlotCoachRecord(Base):
+    __tablename__ = "recurring_slot_coaches"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["recurring_slot_id", "business_id"],
+            ["recurring_slots.id", "recurring_slots.business_id"],
+        ),
+        ForeignKeyConstraint(["coach_id", "business_id"], ["coaches.id", "coaches.business_id"]),
+    )
+
+    business_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    recurring_slot_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    coach_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+
+
 class RecurringSlotRecord(ManagedRecord):
     __tablename__ = "recurring_slots"
     __table_args__ = (
@@ -304,6 +339,13 @@ class RecurringSlotRecord(ManagedRecord):
     start_time: Mapped[str] = mapped_column(String(5))
     duration_minutes: Mapped[int] = mapped_column(Integer)
     notes: Mapped[str] = mapped_column(String(2000), default="")
+    usual_coaches: Mapped[list[RecurringSlotCoachRecord]] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", order_by=RecurringSlotCoachRecord.coach_id
+    )
+
+    @property
+    def usual_coach_ids(self) -> list[str]:
+        return [link.coach_id for link in self.usual_coaches]
 
 
 class StudentEnrolmentRecord(Base):
@@ -340,6 +382,8 @@ class MonthlyPlanRecord(Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
     status: Mapped[str] = mapped_column(String(12), default="draft")
     draft_prepared: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    # Staged corrections live separately from the confirmed rows used by the calendar and ledger.
+    revision: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     business_timezone: Mapped[str] = mapped_column(String(64))
     currency: Mapped[str] = mapped_column(String(3))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: datetime.now(UTC))
@@ -381,6 +425,9 @@ class LessonParticipantRecord(Base):
     lesson_id: Mapped[str] = mapped_column(String(64))
     student_id: Mapped[str] = mapped_column(String(36))
     student_name: Mapped[str] = mapped_column(String(120))
+    cancelled_before_billing: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="0"
+    )
     billing_frequency: Mapped[str] = mapped_column(String(20))
     source_active: Mapped[bool] = mapped_column(Boolean, default=True)
     included: Mapped[bool] = mapped_column(Boolean, default=True)

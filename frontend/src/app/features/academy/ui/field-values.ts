@@ -2,6 +2,14 @@ export function optionalText(value: string): string | null {
   return value.trim() || null;
 }
 
+export function parseCourtNumbers(value: string): readonly number[] | null {
+  const entry: string = value.trim();
+  if (!entry) return [];
+  if (!/^[1-9]\d*(?:\s*,\s*[1-9]\d*)*$/.test(entry)) return null;
+  const numbers: number[] = entry.split(',').map(Number);
+  return numbers.every(Number.isSafeInteger) ? [...new Set(numbers)] : null;
+}
+
 export function parseAmountMinor(value: string): number | null {
   const amount: string = value.trim();
   if (amount === '') return null;

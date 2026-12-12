@@ -10,6 +10,7 @@ import {
 } from '@playwright/test';
 
 import { signIn, type AccountCredentials } from './helpers/accounts.js';
+import { randomUUID } from 'node:crypto';
 import { createResourceFixture, type ResourceFixture } from './helpers/lesson-resources.js';
 import {
   AttendanceStatus,
@@ -109,6 +110,76 @@ async function openLessonFinances(card: Locator, expectedIncome: string): Promis
     card.locator('.figures-row').getByText(expectedIncome, { exact: true }).first(),
   ).toBeVisible();
 }
+
+test('moves an agreed student, then previews a class reschedule and cancellation without changing the usual class', async ({
+  page,
+}, testInfo: TestInfo): Promise<void> => {
+  await signIn(page);
+  const fixture: PlanningFixture = await createPlanningFixture(page.request, testInfo);
+  const year: number =
+    Number(planningMonth(testInfo, PlanningScenario.CalendarJourney).slice(0, 4)) + 65;
+  const month: string = year + '-06';
+  const plan: MonthlyPlan = await prepareBillingMonth(page.request, month, fixture);
+  const groupDates: readonly PlannedLesson[] = lessonsForSlot(plan, fixture.slot.id);
+  const source: PlannedLesson = groupDates[0];
+  const startDay: number = Number(source.local_date.slice(-2));
+  const extraDate: string = month + '-' + String(startDay + 1).padStart(2, '0');
+  const newDate: string = month + '-' + String(startDay + 2).padStart(2, '0');
+  const extra: APIResponse = await page.request.post(`/api/v1/monthly-plans/${month}/lessons`, {
+    headers: { 'X-CSRF-Token': await sessionCsrfToken(page.request) },
+    data: {
+      request_id: randomUUID(),
+      title: 'Agreed replacement',
+      local_date: extraDate,
+      start_time: '17:00',
+      duration_minutes: 60,
+      class_type_id: fixture.classType.id,
+      venue_id: null,
+      student_ids: [],
+      coach_ids: [],
+    },
+  });
+  expect(extra.status()).toBe(201);
+  const extraLesson: { id: string } = await extra.json();
+  await showMonthOptions(page);
+  await page.getByLabel('Month', { exact: true }).fill(month);
+  await openLessonDay(page, source);
+  await lessonCard(page, source.id).locator('.lesson-title-button').click();
+  const person: Locator = page.getByRole('article', {
+    name: fixture.students[0].name,
+    exact: true,
+  });
+  await person.locator('summary').click();
+  await person.getByRole('button', { name: 'Move student' }).click();
+  await page.getByLabel('Replacement lesson').selectOption(extraLesson.id);
+  await page.getByRole('button', { name: 'Move student', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'No second charge' })).toBeVisible();
+  const roster: Locator = page.locator('app-calendar-roster');
+  await roster.getByText('Lesson options', { exact: true }).click();
+  await roster.getByRole('button', { name: 'Reschedule lesson' }).click();
+  await roster.getByLabel('New date').fill(newDate);
+  await roster.getByRole('button', { name: 'Review change' }).click();
+  await expect(roster).toContainText('Moves to the new date');
+  expect((await readAttendanceRoster(page.request, source.id)).participants).toHaveLength(2);
+  await roster.getByRole('button', { name: 'Save new date' }).click();
+  const panel: Locator = page.getByRole('region', { name: 'Selected day' });
+  await expect(panel).toContainText('Lesson rescheduled.');
+  await panel.getByRole('button', { name: fixture.slotName, exact: true }).click();
+  await expect(roster).toContainText(fixture.students[1].name);
+  await expect(roster).not.toContainText(fixture.students[0].name);
+  await roster.getByText('Lesson options', { exact: true }).click();
+  await roster.getByRole('button', { name: 'Cancel lesson', exact: true }).click();
+  await roster.getByRole('button', { name: 'Review change' }).click();
+  await roster.getByRole('button', { name: 'Cancel this lesson' }).click();
+  await expect(panel).toContainText('Lesson cancelled.');
+  expect(
+    (await readAttendanceRoster(page.request, extraLesson.id)).participants.map(
+      (row: AttendanceParticipant) => row.student_id,
+    ),
+  ).toEqual([fixture.students[0].id]);
+  expect((await readAttendanceRoster(page.request, groupDates[1].id)).participants).toHaveLength(2);
+  await expectNoHorizontalOverflow(page);
+});
 
 test('adds a student, moves a dated booking, marks attendance, and records payment from the calendar', async ({
   page,
@@ -421,15 +492,70 @@ test('adds one dated lesson and resolves its resource warning without leaving th
   await shortage.focus();
   await shortage.press('Enter');
   await panel.getByRole('checkbox', { name: fixture.firstCourt.name, exact: true }).check();
+  await panel.getByRole('button', { name: 'Save courts' }).click();
+  await panel.getByRole('button', { name: /Needs 1 more coach/ }).click();
   await panel.getByRole('checkbox', { name: fixture.firstCoach.name, exact: true }).check();
-  await panel.getByRole('button', { name: 'Save assignments' }).click();
+  await panel.getByRole('button', { name: 'Save coaches' }).click();
   await expect(dateButton).not.toHaveAttribute('aria-label', /needs a court or coach/);
   await expect(shortage).toHaveCount(0);
   await expect(panel).toContainText(fixture.firstCoach.name);
-  await panel.getByRole('button', { name: new RegExp(title) }).press('Enter');
+  await panel.getByRole('button', { name: title, exact: true }).press('Enter');
   await expect(panel.getByRole('article')).toHaveCount(6);
   await panel.locator('app-calendar-roster .back').press('Enter');
   await expect(panel.locator('.lesson-title-button')).toBeFocused();
+  await expectNoHorizontalOverflow(page);
+});
+
+test('copies courts only to selected dates and changes the teaching coach for one lesson', async ({
+  page,
+}: Pick<PlaywrightTestArgs, 'page'>, testInfo: TestInfo): Promise<void> => {
+  test.setTimeout(90_000);
+  await signIn(page);
+  // Other test months share regular-class defaults; this usual coach adds no cost to them.
+  const fixture: ResourceFixture = await createResourceFixture(page.request, testInfo, 0);
+  await page.getByRole('button', { name: 'Regular classes', exact: true }).click();
+  const regular: Locator = page.getByRole('article', { name: fixture.slot.name, exact: true });
+  await regular.getByRole('button', { name: 'Edit', exact: true }).click();
+  const form: Locator = page.getByRole('form', { name: 'Regular class details' });
+  await form.getByRole('checkbox', { name: fixture.firstCoach.name, exact: true }).check();
+  await form.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(regular).toContainText('Usual teaching coaches: ' + fixture.firstCoach.name);
+  const year: number =
+    Number(planningMonth(testInfo, PlanningScenario.CalendarJourney).slice(0, 4)) + 61;
+  const month: string = year + '-02';
+  const plan: MonthlyPlan = await prepareConfirmedMonth(page.request, month);
+  const [source, target, untouched]: readonly PlannedLesson[] = lessonsForSlot(
+    plan,
+    fixture.slot.id,
+  );
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click();
+  await showMonthOptions(page);
+  await page.getByLabel('Month', { exact: true }).fill(month);
+  await openLessonDay(page, source);
+  const card: Locator = lessonCard(page, source.id);
+  await expect(card).toContainText(fixture.firstCoach.name);
+  await card.getByRole('button', { name: /Change courts/ }).click();
+  const editor: Locator = page.locator('app-calendar-assignments');
+  await editor.getByRole('checkbox', { name: fixture.secondCourt.name, exact: true }).check();
+  await editor.getByText('Other court numbers', { exact: true }).click();
+  await editor.getByLabel('Booked court numbers', { exact: true }).fill('17, 18');
+  await editor.getByText('Also use these courts on other dates', { exact: true }).click();
+  await editor.locator(`input[value="${target.id}"]`).check();
+  await editor.getByRole('button', { name: 'Save courts for 2 lessons' }).click();
+  await expect(card).toContainText(fixture.secondCourt.name);
+  await expect(card).toContainText('Court 17');
+  await card.getByRole('button', { name: /Change coaches/ }).click();
+  await editor.getByRole('checkbox', { name: fixture.firstCoach.name, exact: true }).uncheck();
+  await editor.getByRole('checkbox', { name: fixture.secondCoach.name, exact: true }).check();
+  await editor.getByRole('button', { name: 'Save coaches' }).click();
+  await expect(card).toContainText(fixture.secondCoach.name);
+  await openLessonDay(page, target);
+  await expect(lessonCard(page, target.id)).toContainText(fixture.secondCourt.name);
+  await expect(lessonCard(page, target.id)).toContainText('Court 18');
+  await expect(lessonCard(page, target.id)).toContainText(fixture.firstCoach.name);
+  await openLessonDay(page, untouched);
+  await expect(lessonCard(page, untouched.id)).toContainText('Add courts');
+  await expect(lessonCard(page, untouched.id)).toContainText(fixture.firstCoach.name);
   await expectNoHorizontalOverflow(page);
 });
 

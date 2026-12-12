@@ -81,7 +81,8 @@ class ReportingService(OwnerCatalogAccess):
         )
         for expense in expenses:
             if not expense.is_reversed and expense.lesson_id is not None:
-                lesson = selected_lessons[expense.lesson_id]
+                # A real expense remains on its original date even if the class is cancelled.
+                lesson = lessons[expense.lesson_id]
                 self._lesson_figure(
                     figures, lesson, expense.currency
                 ).manual_lesson_cost_minor += expense.amount_minor
@@ -158,7 +159,9 @@ class ReportingService(OwnerCatalogAccess):
         eligible = [
             row
             for row in participants
-            if row.source_active and (row.included or row.operational_added)
+            if row.source_active
+            and not row.cancelled_before_billing
+            and (row.included or row.operational_added)
         ]
         roots = [row for row in eligible if row.root_participant_id is None]
         terminals = {
@@ -184,8 +187,10 @@ class ReportingService(OwnerCatalogAccess):
                 origin is None
                 or origin.monthly_plan_id not in plans
                 or (not origin.is_one_off and plans[origin.monthly_plan_id].status != "confirmed")
-                or not origin.source_active
-                or origin.is_closed
+                or (
+                    (not origin.source_active or origin.is_closed)
+                    and root.booking_status != "moved"
+                )
                 or not lesson.source_active
                 or lesson.is_closed
             ):

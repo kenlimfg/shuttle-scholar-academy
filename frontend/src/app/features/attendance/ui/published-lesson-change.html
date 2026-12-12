@@ -1,0 +1,75 @@
+<button type="button" class="back" [disabled]="busy()" (click)="back.emit()">
+  ← Back to students
+</button>
+<h3>{{ cancel() ? 'Cancel lesson' : 'Reschedule lesson' }}</h3>
+<p>
+  {{ roster().lesson.title }} · {{ lessonTime() }} · {{ roster().lesson.venue_name ?? 'Venue not
+  set' }}
+</p>
+@if (preview(); as result) { @if (change().new_date; as date) {
+<p>New date: <strong>{{date}}</strong>. Record courts and teaching coaches again for this date.</p>
+}
+<ul>
+  @for (person of result.students; track person.participant_id) {
+  <li><strong>{{person.student_name}}</strong> · {{person.outcome}}</li>
+  }
+</ul>
+@for (blocker of result.blockers; track blocker) {
+<p role="alert">{{blocker}}</p>
+}
+<div class="actions">
+  <button type="button" [disabled]="busy()" (click)="preview.set(null)">Back to details</button>
+  <button
+    type="button"
+    class="primary"
+    [disabled]="busy() || result.blockers.length > 0"
+    (click)="apply()"
+  >
+    {{cancel() ? 'Cancel this lesson' : 'Save new date'}}
+  </button>
+</div>
+} @else { @if (!cancel()) {
+<label for="new-lesson-date">New date</label>
+<input
+  type="date"
+  id="new-lesson-date"
+  #date
+  [disabled]="busy()"
+  [value]="newDate()"
+  (change)="newDate.set(date.value)"
+/>
+@if (expected().length) {
+<details>
+  <summary>Students who can’t make the new date</summary>
+  @for (person of expected(); track person.id) {
+  <label
+    ><input
+      type="checkbox"
+      #exception
+      [disabled]="busy()"
+      [checked]="exceptions().has(person.id)"
+      (change)="changeException(person.id,exception.checked)"
+    />
+    {{person.student_name}}</label
+  >
+  }
+</details>
+} } @else {
+<p>
+  Review what happens to each student’s booking before cancelling this lesson. Other dates are
+  unchanged.
+</p>
+}
+<button
+  class="primary"
+  type="button"
+  [disabled]="busy() || (!cancel() && !newDate())"
+  (click)="review()"
+>
+  Review change
+</button>
+} @if (busy()) {
+<p role="status">Working…</p>
+} @if (error()) {
+<p role="alert">{{error()}}</p>
+}

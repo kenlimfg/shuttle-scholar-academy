@@ -15,31 +15,35 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
+import { DatePipe } from '@angular/common';
+import { parseCourtNumbers } from '../../academy/ui/field-values';
 import { authErrorMessage } from '../../accounts/data-access/auth-error';
 import { LessonResourceApi } from '../../planning/data-access/lesson-resource-api';
 import {
   AssignmentStatus,
   LessonResources,
-  ResourceAssignmentInput,
+  ConfirmedResourcesEditor,
+  CourtCopyDate,
+  LessonResourceVersion,
   ResourceCandidate,
   ResourceConflict,
   ResourceKind,
-  ResourceRate,
+  ResourceLesson,
 } from '../../planning/data-access/lesson-resource.models';
 
 interface BookingChoice {
-  readonly key: string;
+  readonly venue_name: string | null;
   readonly kind: ResourceKind;
   readonly resource_id: string;
   readonly name: string;
   readonly conflicts: readonly ResourceConflict[];
   readonly original: AssignmentStatus | null;
   readonly eligible: boolean;
-  readonly rate_override: ResourceRate | null;
 }
 
 @Component({
   selector: 'app-calendar-assignments',
+  imports: [DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './calendar-assignments.html',
   styles: `
@@ -91,11 +95,18 @@ interface BookingChoice {
       min-height: 44px;
       overflow-wrap: anywhere;
     }
-    input {
+    input[type='checkbox'] {
       width: 1.1rem;
       height: 1.1rem;
       accent-color: var(--green);
       flex-shrink: 0;
+    }
+    input[type='text'] {
+      width: 100%;
+      max-width: 18rem;
+      min-height: 44px;
+      padding-inline: 0.6rem;
+      font: inherit;
     }
     small {
       display: block;
@@ -106,6 +117,11 @@ interface BookingChoice {
       flex-wrap: wrap;
       gap: 0.5rem;
     }
+    summary {
+      min-height: 44px;
+      cursor: pointer;
+      align-content: center;
+    }
   `,
 })
 export class CalendarAssignments implements OnInit {
@@ -115,104 +131,159 @@ export class CalendarAssignments implements OnInit {
   readonly busyChange: OutputEmitterRef<boolean> = output<boolean>();
   private readonly api: LessonResourceApi = inject(LessonResourceApi);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+  readonly kind: InputSignal<ResourceKind> = input.required<ResourceKind>();
   protected readonly court: ResourceKind = ResourceKind.Court;
-  protected readonly data: WritableSignal<LessonResources | null> = signal(null);
-  protected readonly edits: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
+  protected readonly editor: WritableSignal<ConfirmedResourcesEditor | null> = signal(null);
+  protected readonly edits: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  protected readonly copyDates: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  protected readonly numberEntry: WritableSignal<string> = signal('');
+  protected readonly extraNumbers: Signal<readonly number[] | null> = computed(() =>
+    parseCourtNumbers(this.numberEntry()),
+  );
   protected readonly saving: WritableSignal<boolean> = signal(false);
   protected readonly stale: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string> = signal('');
+  protected readonly dirty: Signal<boolean> = computed(
+    () =>
+      this.edits().size > 0 || this.copyDates().size > 0 || this.numberEntry().trim().length > 0,
+  );
   protected readonly choices: Signal<readonly BookingChoice[]> = computed(
     (): readonly BookingChoice[] => {
-      const data: LessonResources | null = this.data();
-      if (!data) return [];
-      return [
+      const editor: ConfirmedResourcesEditor | null = this.editor();
+      if (!editor) return [];
+      const data: LessonResources = editor.resources;
+      const choices: BookingChoice[] = [
         ...data.assignments.map((item) => ({
           ...item,
-          key: item.kind + ':' + item.resource_id,
           original: item.status,
           eligible: item.is_active && item.venue_matches,
         })),
         ...data.candidates.map((item: ResourceCandidate) => ({
           ...item,
-          key: item.kind + ':' + item.resource_id,
           original: null,
           eligible: true,
-          rate_override: null,
         })),
-      ];
+      ].filter((choice) => choice.kind === this.kind());
+      const preferred: ReadonlyMap<string, number> = new Map(
+        editor.preferred_coach_ids.map((id, index) => [id, index]),
+      );
+      return choices.sort(
+        (a, b) =>
+          (preferred.get(a.resource_id) ?? preferred.size) -
+            (preferred.get(b.resource_id) ?? preferred.size) ||
+          a.name.localeCompare(b.name, undefined, { numeric: true }),
+      );
     },
   );
+  protected readonly selectedIds: Signal<readonly string[]> = computed(() =>
+    this.choices()
+      .filter((item) => this.selected(item))
+      .map((item) => item.resource_id),
+  );
+  protected readonly canSave: Signal<boolean> = computed(
+    () =>
+      this.dirty() &&
+      !this.saving() &&
+      !this.stale() &&
+      this.extraNumbers() !== null &&
+      (!this.copyDates().size ||
+        this.selectedIds().length > 0 ||
+        (this.extraNumbers()?.length ?? 0) > 0),
+  );
+  protected readonly when: Signal<string> = computed((): string => {
+    const lesson: ResourceLesson | undefined = this.editor()?.resources.lesson;
+    if (!lesson) return '';
+    const date: Date = new Date(lesson.starts_at);
+    const day: Intl.DateTimeFormat = new Intl.DateTimeFormat('en-SG', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: lesson.business_timezone,
+    });
+    const time: Intl.DateTimeFormat = new Intl.DateTimeFormat('en-SG', {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: lesson.business_timezone,
+    });
+    return (
+      day.format(date) + ' · ' + time.format(date) + '–' + time.format(new Date(lesson.ends_at))
+    );
+  });
 
   ngOnInit(): void {
     this.load();
   }
 
-  protected choicesFor(kind: ResourceKind): readonly BookingChoice[] {
-    return this.choices().filter((choice: BookingChoice): boolean => choice.kind === kind);
-  }
-
   protected load(): void {
-    this.data.set(null);
+    this.editor.set(null);
     this.error.set('');
-    this.edits.set(new Map());
+    this.edits.set(new Set());
+    this.copyDates.set(new Set());
+    this.numberEntry.set('');
     this.stale.set(false);
     this.busyChange.emit(false);
     this.api
-      .get(this.lessonId())
+      .confirmedEditor(this.lessonId(), this.kind())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (data: LessonResources): void => this.data.set(data),
+        next: (data: ConfirmedResourcesEditor): void => this.editor.set(data),
         error: (failure: unknown): void =>
           this.error.set(authErrorMessage(failure, 'Could not load this lesson’s bookings.')),
       });
   }
 
   protected selected(choice: BookingChoice): boolean {
-    return this.edits().get(choice.key) ?? choice.original === AssignmentStatus.Confirmed;
+    return (
+      this.edits().has(choice.resource_id) !== (choice.original === AssignmentStatus.Confirmed)
+    );
   }
 
   protected toggle(choice: BookingChoice): void {
-    const selected: boolean = !this.selected(choice);
-    const edits: Map<string, boolean> = new Map(this.edits());
-    if (selected === (choice.original === AssignmentStatus.Confirmed)) edits.delete(choice.key);
-    else edits.set(choice.key, selected);
-    this.edits.set(edits);
-    this.busyChange.emit(edits.size > 0);
+    this.toggleId(this.edits, choice.resource_id);
+  }
+
+  protected toggleDate(id: string): void {
+    this.toggleId(this.copyDates, id);
+  }
+
+  protected enterNumbers(value: string): void {
+    this.numberEntry.set(value);
+    this.busyChange.emit(this.dirty());
+  }
+
+  private toggleId(selection: WritableSignal<ReadonlySet<string>>, id: string): void {
+    const ids: Set<string> = new Set(selection());
+    if (ids.has(id)) ids.delete(id);
+    else ids.add(id);
+    selection.set(ids);
+    this.busyChange.emit(this.dirty());
   }
 
   protected save(): void {
-    const data: LessonResources | null = this.data();
-    if (!data || !this.edits().size || this.saving() || this.stale()) return;
-    const assignments: ResourceAssignmentInput[] = [];
-    for (const choice of this.choices()) {
-      const status: AssignmentStatus | null = this.selected(choice)
-        ? AssignmentStatus.Confirmed
-        : choice.original === AssignmentStatus.Proposed
-          ? AssignmentStatus.Proposed
-          : null;
-      if (status)
-        assignments.push({
-          kind: choice.kind,
-          resource_id: choice.resource_id,
-          status,
-          rate_override: choice.rate_override,
-        });
-    }
+    const editor: ConfirmedResourcesEditor | null = this.editor();
+    const newNumbers: readonly number[] | null = this.extraNumbers();
+    if (!editor || !this.canSave() || !newNumbers) return;
+    const targets: LessonResourceVersion[] = editor.other_dates
+      .filter((target: CourtCopyDate) => this.copyDates().has(target.lesson_id))
+      .map(({ lesson_id, version }) => ({ lesson_id, version }));
     this.saving.set(true);
     this.error.set('');
     this.api
-      .save(this.lessonId(), {
-        version: data.version,
-        players_per_court_override: data.players_per_court_override,
-        players_per_coach_override: data.players_per_coach_override,
-        assignments,
+      .saveConfirmed(this.lessonId(), {
+        version: editor.resources.version,
+        kind: this.kind(),
+        resource_ids: this.selectedIds(),
+        ...(newNumbers.length ? { new_court_numbers: newNumbers } : {}),
+        other_dates: targets,
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (updated: LessonResources): void => {
-          this.data.set(updated);
-          this.edits.set(new Map());
+        next: (): void => {
           this.saving.set(false);
+          this.edits.set(new Set());
+          this.copyDates.set(new Set());
+          this.numberEntry.set('');
           this.busyChange.emit(false);
           this.saved.emit();
         },

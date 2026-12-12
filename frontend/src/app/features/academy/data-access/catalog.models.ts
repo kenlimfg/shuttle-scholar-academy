@@ -109,6 +109,7 @@ export interface CoachRecord extends CoachInput, CatalogRecord {
   readonly currency: string;
 }
 export interface RecurringSlotInput extends ActiveRecord {
+  readonly usual_coach_ids?: readonly string[];
   readonly class_type_id: string;
   readonly venue_id: string | null;
   readonly weekday: Weekday;

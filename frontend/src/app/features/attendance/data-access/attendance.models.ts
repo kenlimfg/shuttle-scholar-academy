@@ -68,6 +68,26 @@ export interface AttendanceRoster {
   readonly history: readonly AttendanceHistory[];
 }
 
+export interface LessonChangeInput {
+  readonly new_date: string | null;
+  readonly excluded_participant_ids: readonly string[];
+}
+
+export interface LessonChangePreview {
+  readonly token: string;
+  readonly students: readonly {
+    readonly participant_id: string;
+    readonly student_name: string;
+    readonly outcome: string;
+  }[];
+  readonly blockers: readonly string[];
+}
+
+export interface ChangedLesson {
+  readonly lesson_id: string | null;
+  readonly local_date: string;
+}
+
 export interface AdditionInput {
   readonly version: number;
   readonly student_id: string;
@@ -87,6 +107,7 @@ export interface MoveInput {
   readonly target_lesson_id: string;
   readonly target_version: number;
   readonly same_week?: boolean;
+  readonly target_month?: string;
 }
 
 export interface MoveResult {

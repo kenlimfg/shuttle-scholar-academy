@@ -4,6 +4,10 @@ P06 manages courts and coaches for dated lessons. It uses the saved participant 
 
 ## Owner workflow
 
+For a published lesson, open its date in **Calendar**. Select its court or teaching-coach row to record a confirmed arrangement, including when there is no shortage. These controls do not contact anyone or make a reservation. Only assigned teaching coaches count toward coverage. Substituting a coach changes just the selected lesson.
+
+**Save courts** normally affects just this date. Expand **Also use these courts on other dates** only when the venue has confirmed the same courts for several occurrences. Review the current bookings beside each date and tick the ones to replace. Only open occurrences of the same regular class, venue, local start time and duration are eligible. A stale selection leaves the whole batch unapplied; reload to review the latest bookings. Other coaches, unselected proposals and existing rate overrides are not replaced.
+
 Open **More tools → Monthly planning → Lesson resources**, select a month, and choose a lesson. **Arrange resources** beside a lesson in **Dates & students** opens that lesson directly; Calendar also offers a contextual resource action. Active, open draft and confirmed lessons can be managed. Prepare a monthly draft first when the required dates do not exist yet.
 
 Review the players per court and per coach, then add the required courts and coaches as proposals. Suggestions use the application's recorded assignments; they do not check a venue's booking system or a coach's external calendar. Check availability and arrange the booking yourself before marking an assignment confirmed.
@@ -16,11 +20,13 @@ Confirmation counts describe recorded decisions, not guaranteed capacity or avai
 
 ## Costs and saved arrangements
 
+**Other court numbers** in Calendar or Monthly Planning accepts numbers not yet listed at this venue. A matching active numbered court is reused. A new court is saved with an unknown hourly rate; set its usual rate in Settings or override a dated arrangement if a price is known. In a reopened monthly plan, the number joins the venue list, but its assignment is not published until the draft is confirmed.
+
 Court defaults are hourly; coaching defaults can be hourly or per lesson. A lesson-specific arrangement can override the amount and either charging unit. Rates are stored in integer minor units, and hourly estimates use the lesson duration with half-up rounding per resource. These are estimates for resource arrangements, not invoices or payments.
 
 An unset rate means the cost is unknown. An explicit zero means no charge. Known subtotals and the number of unpriced arrangements are shown separately so an incomplete estimate cannot appear to be a complete zero-cost booking.
 
-Saved arrangements retain their names and rate snapshots when catalog defaults change. **Use saved rate** removes a lesson-specific override without fetching a newer catalog rate. Changing a draft's time or venue turns its assignments back into proposals. Closing or removing a draft occurrence removes it from overlap checks and also resets confirmations, so reopening it requires a fresh availability check. An unchanged rebuild retains the assignments and confirmations.
+Saved arrangements retain their names and rate snapshots when catalog defaults change. **Use saved rate** removes a lesson-specific override without fetching a newer catalog rate. Changing a draft's time or venue turns its assignments back into proposals. **Skip lesson** removes a single draft occurrence from overlap checks but keeps its assignments for **Undo skip**. Advanced date-range closure, removing an occurrence, or publishing a skipped date resets its confirmations. An unchanged rebuild retains existing arrangements.
 
 ## Continuing the demonstration
 
@@ -37,6 +43,8 @@ Capacity, coach coverage, actual rates, and minimum booking periods remain provi
 - `GET /api/v1/lesson-resources?month=YYYY-MM` lists the month's open lessons.
 - `GET /api/v1/lessons/{lesson_id}/resources` returns the saved assignments, capacity assessment, candidates, overlaps, and estimated costs.
 - `PUT /api/v1/lessons/{lesson_id}/resources` replaces the lesson's assignments and capacity overrides atomically using the returned version.
+- `GET /api/v1/lessons/{lesson_id}/confirmed-resources?kind=court|coach` returns the calendar editor with eligible court-copy dates or the class’s previously assigned teachers.
+- `PUT /api/v1/lessons/{lesson_id}/confirmed-resources` updates only the selected kind using `version`, `kind`, and `resource_ids`. For courts, `new_court_numbers` can register numbers at the lesson’s venue. Pass `other_dates: []` for a single lesson, or explicit `{lesson_id, version}` entries when copying booked courts. The complete change succeeds or fails together.
 
 These endpoints require an owner account and use its business identity. Writes also require the session's CSRF token. Stale versions return the existing `stale_version` conflict code. The editor preserves unsaved changes until the owner saves, discards, or explicitly reloads the latest record.
 

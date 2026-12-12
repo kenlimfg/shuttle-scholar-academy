@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from shuttle_scholar.lesson_resources.domain import (
     AssignmentStatus,
@@ -9,11 +9,15 @@ from shuttle_scholar.lesson_resources.domain import (
     ResourceKind,
     required_resources,
 )
+from shuttle_scholar.lesson_resources.lifecycle import ResourceAllocationLifecycle
 from shuttle_scholar.lesson_resources.schemas import (
     AssignmentRequest,
     AssignmentResponse,
     CapacityResponse,
+    ConfirmedResourcesEditor,
+    ConfirmedResourcesRequest,
     CostResponse,
+    CourtCopyDate,
     LessonSummary,
     RateOverride,
     ResourceCandidate,
@@ -72,6 +76,219 @@ class LessonResourcesService(OwnerCatalogAccess):
     def read(self, lesson_id: str) -> ResourcesResponse:
         return self._response(self._lesson(lesson_id))
 
+    def confirmed_editor(self, lesson_id: str, kind: ResourceKind) -> ConfirmedResourcesEditor:
+        lesson = self._lesson(lesson_id)
+        other_dates: list[CourtCopyDate] = []
+        preferred: list[str] = []
+        if kind == ResourceKind.COURT:
+            matching = self._matching_court_dates(lesson)
+            names: dict[str, list[str]] = {}
+            if matching:
+                for target_id, name in self.session.execute(
+                    select(LessonResourceRecord.lesson_id, LessonResourceRecord.name)
+                    .where(
+                        LessonResourceRecord.business_id == self.business_id,
+                        LessonResourceRecord.lesson_id.in_([target.id for target in matching]),
+                        LessonResourceRecord.court_id.is_not(None),
+                        LessonResourceRecord.status == AssignmentStatus.CONFIRMED.value,
+                    )
+                    .order_by(LessonResourceRecord.name, LessonResourceRecord.id)
+                ):
+                    names.setdefault(target_id, []).append(name)
+            for target in matching:
+                assert target.local_date is not None
+                other_dates.append(
+                    CourtCopyDate(
+                        lesson_id=target.id,
+                        version=target.resource_version,
+                        local_date=target.local_date,
+                        court_names=names.get(target.id, []),
+                    )
+                )
+        elif lesson.recurring_slot_id is not None:
+            coach_ids = self.session.scalars(
+                select(LessonResourceRecord.coach_id)
+                .join(
+                    LessonRecord,
+                    (LessonRecord.id == LessonResourceRecord.lesson_id)
+                    & (LessonRecord.business_id == LessonResourceRecord.business_id),
+                )
+                .where(
+                    LessonRecord.business_id == self.business_id,
+                    LessonRecord.recurring_slot_id == lesson.recurring_slot_id,
+                    LessonRecord.starts_at < lesson.starts_at,
+                    LessonRecord.source_active.is_(True),
+                    LessonRecord.is_closed.is_(False),
+                    LessonResourceRecord.status == AssignmentStatus.CONFIRMED.value,
+                    LessonResourceRecord.coach_id.is_not(None),
+                )
+                .group_by(LessonResourceRecord.coach_id)
+                .order_by(
+                    func.count().desc(),
+                    func.max(LessonRecord.starts_at).desc(),
+                    LessonResourceRecord.coach_id,
+                )
+            )
+            preferred = [coach_id for coach_id in coach_ids if coach_id is not None]
+        return ConfirmedResourcesEditor(
+            resources=self._response(lesson), other_dates=other_dates, preferred_coach_ids=preferred
+        )
+
+    def _matching_court_dates(self, lesson: LessonRecord) -> list[LessonRecord]:
+        if not lesson.recurring_slot_id or not lesson.monthly_plan_id or not lesson.venue_id:
+            return []
+        plan = self.session.get(MonthlyPlanRecord, (lesson.monthly_plan_id, self.business_id))
+        assert plan is not None
+        query = (
+            select(LessonRecord)
+            .join(
+                MonthlyPlanRecord,
+                (MonthlyPlanRecord.id == LessonRecord.monthly_plan_id)
+                & (MonthlyPlanRecord.business_id == LessonRecord.business_id),
+            )
+            .where(
+                LessonRecord.business_id == self.business_id,
+                LessonRecord.recurring_slot_id == lesson.recurring_slot_id,
+                LessonRecord.venue_id == lesson.venue_id,
+                LessonRecord.id != lesson.id,
+                LessonRecord.is_closed.is_(False),
+                LessonRecord.source_active.is_(True),
+                MonthlyPlanRecord.business_timezone == plan.business_timezone,
+                MonthlyPlanRecord.status == plan.status,
+            )
+        )
+        if plan.status == PlanStatus.DRAFT.value:
+            query = query.where(LessonRecord.monthly_plan_id == plan.id)
+        zone = LessonClock(plan.business_timezone).timezone
+        local_start = lesson.starts_at.astimezone(zone).time()
+        duration = lesson.ends_at - lesson.starts_at
+        return [
+            other
+            for other in self.session.scalars(query.order_by(LessonRecord.starts_at))
+            if other.starts_at.astimezone(zone).time() == local_start
+            and other.ends_at - other.starts_at == duration
+        ]
+
+    def save_confirmed(self, lesson_id: str, request: ConfirmedResourcesRequest) -> None:
+        source = self._lesson(lesson_id)
+        if source.resource_version != request.version:
+            raise StaleCatalogVersion(STALE_RECORD)
+        lessons = [source]
+        if request.other_dates:
+            matching = {item.id: item for item in self._matching_court_dates(source)}
+            for selection in request.other_dates:
+                target = matching.get(selection.lesson_id)
+                if target is None:
+                    raise CatalogConflict("Only matching dates for this class can share courts.")
+                if target.resource_version != selection.version:
+                    raise StaleCatalogVersion(STALE_RECORD)
+                lessons.append(target)
+        resource_ids = list(request.resource_ids)
+        if request.new_court_numbers:
+            resource_ids = self.include_numbered_courts(
+                source, resource_ids, request.new_court_numbers
+            )
+        for lesson in lessons:
+            self.set_confirmed(lesson, request.kind, resource_ids)
+        ResourceAllocationLifecycle.validate_estimates(self.session, self.business_id, lessons)
+        self.commit()
+
+    def include_numbered_courts(
+        self, lesson: LessonRecord, selected: list[str], numbers: list[int]
+    ) -> list[str]:
+        """Resolve numbers at the recorded venue; new courts join the current transaction."""
+        if not lesson.venue_id:
+            raise CatalogConflict("Set a venue before adding a new court number.")
+        self.reference(VenueRecord, lesson.venue_id)
+        booked = set(selected)
+        existing = list(
+            self.session.scalars(
+                select(CourtRecord).where(
+                    CourtRecord.business_id == self.business_id,
+                    CourtRecord.venue_id == lesson.venue_id,
+                )
+            )
+        )
+        for number in set(numbers):
+            name = f"Court {number}"
+            matches = [
+                row
+                for row in existing
+                if row.name.strip().casefold() in {str(number), name.casefold()}
+            ]
+            if any(row.id in booked for row in matches):
+                continue
+            active = [row for row in matches if row.is_active]
+            if len(active) > 1:
+                raise CatalogConflict(f"Select the intended {name} from this venue’s court list.")
+            if active:
+                booked.add(active[0].id)
+            elif matches:
+                raise CatalogConflict(
+                    f"{name} is inactive at this venue. Restore it in Settings first."
+                )
+            else:
+                court = CourtRecord(
+                    id=str(uuid4()),
+                    business_id=self.business_id,
+                    venue_id=lesson.venue_id,
+                    name=name,
+                    court_type="Unspecified",
+                    hourly_rate_minor=None,
+                )
+                self.session.add(court)
+                booked.add(court.id)
+        return sorted(booked)
+
+    def set_confirmed(
+        self, lesson: LessonRecord, kind: ResourceKind, resource_ids: list[str]
+    ) -> None:
+        """Change just the booked resources of one kind inside the caller's transaction."""
+        selected = set(resource_ids)
+        existing: dict[str, LessonResourceRecord] = {}
+        for row in self._assignments(lesson):
+            row_kind, resource_id = self._key(row)
+            if row_kind == kind:
+                existing[resource_id] = row
+        changed = False
+        for resource_id in selected:
+            booked = existing.get(resource_id)
+            if booked is not None and booked.status == AssignmentStatus.CONFIRMED.value:
+                continue
+            resource = self._resource(kind, resource_id)
+            active, matches = self._eligibility(lesson, resource)
+            if not active or not matches:
+                raise CatalogConflict("Choose active resources at the lesson venue.")
+            if booked is None:
+                booked = self._new_assignment(lesson, resource)
+            booked.status = AssignmentStatus.CONFIRMED.value
+            changed = True
+        for resource_id, row in existing.items():
+            if resource_id not in selected and row.status == AssignmentStatus.CONFIRMED.value:
+                self.session.delete(row)
+                changed = True
+        if changed:
+            self._bump_resource_version(lesson)
+
+    def _new_assignment(
+        self, lesson: LessonRecord, resource: CourtRecord | CoachRecord
+    ) -> LessonResourceRecord:
+        amount, unit = self._rate(resource)
+        venue = self._court_venue(resource)
+        row = LessonResourceRecord(
+            id=str(uuid4()),
+            business_id=self.business_id,
+            lesson_id=lesson.id,
+            court_id=resource.id if isinstance(resource, CourtRecord) else None,
+            coach_id=resource.id if isinstance(resource, CoachRecord) else None,
+            name=resource.name,
+            venue_name=venue.name if venue is not None else None,
+            rate_amount_minor=amount,
+            rate_unit=unit.value,
+        )
+        self.session.add(row)
+        return row
+
     def replace(self, lesson_id: str, request: ResourcesRequest) -> ResourcesResponse:
         lesson = self._lesson(lesson_id)
         if lesson.resource_version != request.version:
@@ -92,26 +309,20 @@ class LessonResourcesService(OwnerCatalogAccess):
                     "Existing unavailable resources can be retained as proposed or removed."
                 )
             if row is None:
-                amount, unit = self._rate(resource)
-                venue = self._court_venue(resource)
-                row = LessonResourceRecord(
-                    id=str(uuid4()),
-                    business_id=self.business_id,
-                    lesson_id=lesson.id,
-                    court_id=item.resource_id if item.kind == ResourceKind.COURT else None,
-                    coach_id=item.resource_id if item.kind == ResourceKind.COACH else None,
-                    name=resource.name,
-                    venue_name=venue.name if venue is not None else None,
-                    rate_amount_minor=amount,
-                    rate_unit=unit.value,
-                )
-                self.session.add(row)
+                row = self._new_assignment(lesson, resource)
             self._apply_assignment(row, item)
         for key, row in existing.items():
             if key not in retained:
                 self.session.delete(row)
         lesson.players_per_court_override = request.players_per_court_override
         lesson.players_per_coach_override = request.players_per_coach_override
+        self._bump_resource_version(lesson)
+        self.session.flush()
+        response = self._response(lesson)
+        self.commit()
+        return response
+
+    def _bump_resource_version(self, lesson: LessonRecord) -> None:
         lesson.resource_version += 1
         if lesson.monthly_plan_id is not None:
             plan = self.session.get(MonthlyPlanRecord, (lesson.monthly_plan_id, self.business_id))
@@ -119,10 +330,6 @@ class LessonResourcesService(OwnerCatalogAccess):
                 # The shared token prevents an old draft from overwriting resource decisions.
                 plan.version += 1
                 plan.updated_at = datetime.now(UTC)
-        self.session.flush()
-        response = self._response(lesson)
-        self.commit()
-        return response
 
     def _lesson(self, lesson_id: str) -> LessonRecord:
         lesson = self.session.get(LessonRecord, (lesson_id, self.business_id))

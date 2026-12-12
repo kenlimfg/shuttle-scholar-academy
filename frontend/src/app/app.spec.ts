@@ -194,6 +194,7 @@ describe('Monthly planning workspace navigation', (): void => {
       .expectOne('/api/v1/class-types?include_inactive=true')
       .flush({ items: [{ id: 'group', name: 'Group', is_active: true }] });
     http.expectOne('/api/v1/venues?include_inactive=true').flush({ items: [] });
+    http.expectOne('/api/v1/coaches?include_inactive=true').flush({ items: [] });
     http.expectOne('/api/v1/students?include_inactive=false').flush({ items: [] });
     await fixture.whenStable();
     button('New regular class').click();

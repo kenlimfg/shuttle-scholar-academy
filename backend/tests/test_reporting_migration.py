@@ -57,7 +57,7 @@ def test_p09_upgrade_preserves_paid_absence_and_all_prior_records(
             assert session.scalar(text("PRAGMA foreign_key_check")) is None
             assert (
                 session.scalar(text("SELECT version_num FROM alembic_version"))
-                == "0011_advance_notice"
+                == "0014_lesson_changes"
             )
     finally:
         database.close()

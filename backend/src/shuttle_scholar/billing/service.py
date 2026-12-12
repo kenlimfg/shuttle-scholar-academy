@@ -3,7 +3,7 @@ import json
 from dataclasses import dataclass
 from uuid import uuid4
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 
 from shuttle_scholar.billing.domain import ChargePricing
 from shuttle_scholar.billing.schemas import (
@@ -32,6 +32,7 @@ from shuttle_scholar.persistence.models import (
     BillRecord,
     BusinessRecord,
     ChargeRecord,
+    LessonChangeRecord,
     LessonParticipantRecord,
     LessonRecord,
     LessonResourceRecord,
@@ -328,13 +329,24 @@ class BillingService(OwnerCatalogAccess):
             .where(
                 LessonParticipantRecord.business_id == self.business_id,
                 LessonParticipantRecord.root_participant_id.is_(None),
+                LessonParticipantRecord.cancelled_before_billing.is_(False),
                 LessonParticipantRecord.source_active.is_(True),
                 or_(
                     LessonParticipantRecord.included.is_(True),
                     LessonParticipantRecord.operational_added.is_(True),
                 ),
-                LessonRecord.source_active.is_(True),
-                LessonRecord.is_closed.is_(False),
+                or_(
+                    and_(LessonRecord.source_active.is_(True), LessonRecord.is_closed.is_(False)),
+                    and_(
+                        LessonParticipantRecord.booking_status == "moved",
+                        select(LessonChangeRecord.lesson_id)
+                        .where(
+                            LessonChangeRecord.business_id == self.business_id,
+                            LessonChangeRecord.lesson_id == LessonRecord.id,
+                        )
+                        .exists(),
+                    ),
+                ),
                 or_(
                     MonthlyPlanRecord.status == PlanStatus.CONFIRMED.value,
                     LessonRecord.is_one_off.is_(True),

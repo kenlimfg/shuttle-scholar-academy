@@ -16,6 +16,7 @@ from shuttle_scholar.persistence.models import (
     BusinessRecord,
     ChargeRecord,
     CreditAllocationRecord,
+    LessonChangeRecord,
     LessonEntitlementRecord,
     LessonParticipantRecord,
     LessonRecord,
@@ -104,7 +105,7 @@ class ReconciliationService(OwnerCatalogAccess):
             entitlements=[self._response(row) for row in entitlements],
         )
 
-    def _original_payment(
+    def original_payment(
         self, participant: LessonParticipantRecord
     ) -> tuple[BillResponse, ChargeResponse] | None:
         root_id = participant.root_participant_id or participant.id
@@ -161,7 +162,7 @@ class ReconciliationService(OwnerCatalogAccess):
     def notice_options(self, participant_id: str) -> AdvanceNoticeOptions:
         participant = self._participant(participant_id)
         roster = self._notice_roster(participant)
-        payment = self._original_payment(participant)
+        payment = self.original_payment(participant)
         if self._awaiting_initial_reply(participant, payment):
             local_date = roster.lesson.starts_at.astimezone(
                 LessonClock(roster.lesson.business_timezone).timezone
@@ -196,7 +197,7 @@ class ReconciliationService(OwnerCatalogAccess):
             bill_version=payment[0].version if payment else None,
             can_carry_over=paid,
             payment_note=note,
-            lessons=self.attendance.same_week_options(participant_id),
+            lessons=self.attendance.move_options(participant_id),
         )
 
     def record_notice(
@@ -204,7 +205,7 @@ class ReconciliationService(OwnerCatalogAccess):
     ) -> AttendanceResponse:
         participant = self._participant(participant_id)
         roster = self._notice_roster(participant)
-        payment = self._original_payment(participant)
+        payment = self.original_payment(participant)
         bill_version = payment[0].version if payment else None
         if request.version != roster.version or request.bill_version != bill_version:
             raise StaleCatalogVersion(STALE_RECORD)
@@ -252,15 +253,24 @@ class ReconciliationService(OwnerCatalogAccess):
         return self.attendance.read(participant.lesson_id)
 
     def approve(
-        self, participant_id: str, request: ApprovalRequest, *, paid_notice: bool = False
+        self,
+        participant_id: str,
+        request: ApprovalRequest,
+        *,
+        paid_notice: bool = False,
+        cancelled_class: bool = False,
     ) -> EntitlementResponse:
         participant = self._participant(participant_id)
         roster = self.attendance.read(participant.lesson_id)
         if roster.version != request.version:
             raise StaleCatalogVersion(STALE_RECORD)
         current = next(row for row in roster.participants if row.id == participant.id)
-        if not current.effective_included or (
-            not paid_notice and current.attendance_status != AttendanceStatus.ABSENT
+        if (
+            not current.effective_included and not (cancelled_class and participant.advance_notice)
+        ) or (
+            not paid_notice
+            and not cancelled_class
+            and current.attendance_status != AttendanceStatus.ABSENT
         ):
             raise CatalogConflict("Mark the current included booking absent before approving it.")
         charge = self.session.scalar(
@@ -292,6 +302,8 @@ class ReconciliationService(OwnerCatalogAccess):
             if not self._paid_for_rollover(payment):
                 raise CatalogConflict("A rollover requires a fully paid lesson.")
             participant.advance_notice = True
+        if cancelled_class:
+            participant.advance_notice = True
         if entitlement is None:
             entitlement = LessonEntitlementRecord(
                 id=str(uuid4()),
@@ -316,7 +328,10 @@ class ReconciliationService(OwnerCatalogAccess):
         self._bill(charge.bill_id).version += 1
         self._touch_lessons([participant.lesson_id])
         return self._finish(
-            entitlement, "approved_paid" if paid else "cancelled_unpaid", request.note
+            entitlement,
+            "approved_paid" if paid else "cancelled_unpaid",
+            request.note,
+            commit=not cancelled_class,
         )
 
     def makeup(self, entitlement_id: str, request: MakeupRequest) -> EntitlementResponse:
@@ -338,6 +353,9 @@ class ReconciliationService(OwnerCatalogAccess):
                 target_version=request.target_version,
             ),
             commit=False,
+            makeup_source=source_lesson
+            if self.session.get(LessonChangeRecord, (source_lesson.id, self.business_id))
+            else None,
         )
         target = next(
             row for row in moved.target.participants if row.student_id == source.student_id
@@ -393,6 +411,18 @@ class ReconciliationService(OwnerCatalogAccess):
         entitlement = self._entitlement(entitlement_id, request.version)
         if entitlement.status == EntitlementStatus.REVERSED:
             raise CatalogConflict("This decision has already been reversed.")
+        participant = self._participant(entitlement.participant_id)
+        cancelled_class = (
+            self.session.get(LessonChangeRecord, (participant.lesson_id, self.business_id))
+            is not None
+        )
+        if cancelled_class and entitlement.status in (
+            EntitlementStatus.AVAILABLE,
+            EntitlementStatus.CANCELLED_UNPAID,
+        ):
+            raise CatalogConflict(
+                "This class was cancelled. Its original place cannot be restored."
+            )
         if entitlement.status == EntitlementStatus.MAKEUP:
             self._reverse_makeup(entitlement)
         if entitlement.status == EntitlementStatus.CREDIT_APPLIED:
@@ -408,10 +438,15 @@ class ReconciliationService(OwnerCatalogAccess):
                 allocation.is_active = False
         charge = self._charge(entitlement.charge_id)
         self._bill(charge.bill_id).version += 1
-        participant = self._participant(entitlement.participant_id)
-        participant.advance_notice = False
+        participant.advance_notice = cancelled_class
         self._touch_lessons([participant.lesson_id])
-        entitlement.status = EntitlementStatus.REVERSED.value
+        if cancelled_class:
+            # Undo the use, not the paid benefit still owed for the cancelled class.
+            entitlement.status = EntitlementStatus.AVAILABLE.value
+            entitlement.target_bill_id = None
+            entitlement.replacement_participant_id = None
+        else:
+            entitlement.status = EntitlementStatus.REVERSED.value
         entitlement.version += 1
         return self._finish(entitlement, "reversed", request.note)
 
@@ -450,12 +485,16 @@ class ReconciliationService(OwnerCatalogAccess):
                     LessonParticipantRecord.lesson_id == lesson_id,
                 )
             )
-            lesson.participant_count = sum(
-                row.source_active
-                and not row.advance_notice
-                and (row.included or row.operational_added)
-                and row.booking_status == BookingStatus.BOOKED
-                for row in participants
+            lesson.participant_count = (
+                sum(
+                    row.source_active
+                    and not row.advance_notice
+                    and (row.included or row.operational_added)
+                    and row.booking_status == BookingStatus.BOOKED
+                    for row in participants
+                )
+                if lesson.source_active and not lesson.is_closed
+                else 0
             )
             if lesson.monthly_plan_id is not None:
                 plan = self.session.get(
@@ -467,7 +506,7 @@ class ReconciliationService(OwnerCatalogAccess):
             plan.version += 1
 
     def _finish(
-        self, entitlement: LessonEntitlementRecord, action: str, note: str
+        self, entitlement: LessonEntitlementRecord, action: str, note: str, *, commit: bool = True
     ) -> EntitlementResponse:
         self.session.flush()
         self.session.add(
@@ -484,7 +523,8 @@ class ReconciliationService(OwnerCatalogAccess):
         )
         self.session.flush()
         result = self._response(entitlement)
-        self.commit()
+        if commit:
+            self.commit()
         return result
 
     def _entitlement(self, entitlement_id: str, version: int) -> LessonEntitlementRecord:

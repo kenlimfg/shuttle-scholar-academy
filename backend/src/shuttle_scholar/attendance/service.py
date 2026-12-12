@@ -173,7 +173,7 @@ class AttendanceService(OwnerCatalogAccess):
         self.commit()
         return response
 
-    def same_week_options(self, participant_id: str) -> list[MoveOption]:
+    def move_options(self, participant_id: str, month: str | None = None) -> list[MoveOption]:
         source = self._participant(participant_id)
         lesson = self._lesson(source.lesson_id)
         zone = LessonClock(self._plan(lesson).business_timezone).timezone
@@ -185,6 +185,19 @@ class AttendanceService(OwnerCatalogAccess):
             if (date.max - monday).days >= 7
             else datetime.max.replace(tzinfo=UTC)
         )
+        if month is None:
+            period = (LessonRecord.starts_at >= beginning, LessonRecord.starts_at < end)
+        else:
+            if (
+                source.attendance_status != AttendanceStatus.UNMARKED.value
+                or day < datetime.now(zone).date()
+            ):
+                raise CatalogConflict("Choose an upcoming unmarked booking for this move.")
+            target_month = PlanningMonth.parse(month)
+            period = (
+                LessonRecord.local_date >= date(target_month.year, target_month.month, 1),
+                LessonRecord.local_date <= target_month.last_date(),
+            )
         rows = self.session.execute(
             select(LessonRecord, MonthlyPlanRecord)
             .join(
@@ -194,8 +207,8 @@ class AttendanceService(OwnerCatalogAccess):
             )
             .where(
                 LessonRecord.business_id == self.business_id,
-                LessonRecord.starts_at >= max(beginning, datetime.now(UTC)),
-                LessonRecord.starts_at < end,
+                LessonRecord.starts_at >= datetime.now(UTC),
+                *period,
                 LessonRecord.source_active.is_(True),
                 LessonRecord.is_closed.is_(False),
                 or_(
@@ -248,10 +261,17 @@ class AttendanceService(OwnerCatalogAccess):
         ]
 
     def move(
-        self, participant_id: str, request: MoveRequest, *, commit: bool = True
+        self,
+        participant_id: str,
+        request: MoveRequest,
+        *,
+        commit: bool = True,
+        makeup_source: LessonRecord | None = None,
     ) -> MoveResponse:
         source = self._participant(participant_id)
-        source_lesson = self._lesson(source.lesson_id)
+        source_lesson = (
+            makeup_source if makeup_source is not None else self._lesson(source.lesson_id)
+        )
         self._check_version(source_lesson, request.version)
         self.check_reconciliation(source)
         if not self._effective(source):
@@ -262,10 +282,13 @@ class AttendanceService(OwnerCatalogAccess):
             raise CatalogConflict("Choose a different lesson for the move.")
         target_lesson = self._lesson(request.target_lesson_id)
         self._check_version(target_lesson, request.target_version)
-        if request.same_week and not any(
-            option.lesson.id == target_lesson.id for option in self.same_week_options(source.id)
+        if (request.same_week or request.target_month is not None) and not any(
+            option.lesson.id == target_lesson.id
+            for option in self.move_options(
+                source.id, None if request.same_week else request.target_month
+            )
         ):
-            raise CatalogConflict("Choose a remaining lesson this week without a booking conflict.")
+            raise CatalogConflict("Choose an available replacement without a booking conflict.")
         target = self._student_booking(target_lesson, source.student_id)
         if target is None:
             target = LessonParticipantRecord(
@@ -448,8 +471,10 @@ class AttendanceService(OwnerCatalogAccess):
     def _finish(self, lessons: list[LessonRecord]) -> None:
         plans: dict[str, MonthlyPlanRecord] = {}
         for lesson in lessons:
-            lesson.participant_count = sum(
-                self._effective(row) for row in self._participants(lesson)
+            lesson.participant_count = (
+                sum(self._effective(row) for row in self._participants(lesson))
+                if lesson.source_active and not lesson.is_closed
+                else 0
             )
             lesson.attendance_version += 1
             lesson.resource_version += 1

@@ -159,6 +159,7 @@ def test_calendar_reports_confirmed_coverage_using_the_same_thresholds_as_assign
     lesson = next(item for item in response.lessons if item.id == plan.lessons[0].id)
     capacities = {item.kind: item.shortfall for item in allocator.read(lesson.id).capacity}
     assert lesson.coach_names == ["Mei Lin"]
+    assert lesson.court_names == [court["name"]]
     assert lesson.courts_short == capacities[ResourceKind.COURT] == 1
     assert lesson.coaches_short == capacities[ResourceKind.COACH] == 1
 

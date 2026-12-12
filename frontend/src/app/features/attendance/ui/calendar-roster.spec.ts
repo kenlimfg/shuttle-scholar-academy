@@ -77,6 +77,43 @@ describe('CalendarRoster', () => {
   });
   afterEach(() => http.verify());
 
+  it('allows changes to an unmarked class when an absent student has already moved away', () => {
+    fixture.componentRef.setInput('lessonId', 'future');
+    fixture.detectChanges();
+    http.expectOne('/api/v1/lessons/future/attendance').flush({
+      version: 2,
+      lesson: {
+        id: 'future',
+        title: 'Tuesday group',
+        starts_at: '2099-12-29T11:00:00Z',
+        business_timezone: 'Asia/Singapore',
+        participant_count: 1,
+      },
+      participants: [
+        {
+          id: 'amy',
+          student_name: 'Amy',
+          effective_included: false,
+          booking_status: 'moved',
+          attendance_status: 'absent',
+        },
+        {
+          id: 'jay',
+          student_name: 'Jay',
+          effective_included: true,
+          booking_status: 'booked',
+          attendance_status: 'unmarked',
+        },
+      ],
+      history: [],
+    });
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Moved to another lesson');
+    button('Reschedule lesson').click();
+    fixture.detectChanges();
+    expect(element.querySelector('#new-lesson-date')).not.toBeNull();
+  });
+
   it('saves one batch for only the unmarked expected students and restores just those marks', () => {
     expect(element.textContent).toContain('Paid lesson carried forward');
     button('All Present').click();

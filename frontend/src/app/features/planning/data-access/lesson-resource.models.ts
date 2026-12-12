@@ -113,3 +113,27 @@ export interface LessonResourcesInput {
   readonly players_per_coach_override: number | null;
   readonly assignments: readonly ResourceAssignmentInput[];
 }
+
+export interface LessonResourceVersion {
+  readonly lesson_id: string;
+  readonly version: number;
+}
+
+export interface CourtCopyDate extends LessonResourceVersion {
+  readonly local_date: string;
+  readonly court_names: readonly string[];
+}
+
+export interface ConfirmedResourcesEditor {
+  readonly resources: LessonResources;
+  readonly other_dates: readonly CourtCopyDate[];
+  readonly preferred_coach_ids: readonly string[];
+}
+
+export interface ConfirmedResourcesInput {
+  readonly version: number;
+  readonly kind: ResourceKind;
+  readonly resource_ids: readonly string[];
+  readonly new_court_numbers?: readonly number[];
+  readonly other_dates: readonly LessonResourceVersion[];
+}

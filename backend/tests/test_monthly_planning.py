@@ -282,6 +282,7 @@ def test_one_date_lesson_publishes_only_that_date_and_retries_without_duplicate_
     lesson_id = first.json()["id"]
     retry = planner.request(month, "lessons", body)
     assert retry.status_code == 201 and retry.json() == first.json()
+    assert planner.request(month, "lessons", {**body, "coach_ids": []}).json() == first.json()
     assert planner.request(month, "lessons", {**body, "title": "Changed"}).status_code == 409
     assert planner.client.get(f"/api/v1/monthly-plans/{month}").status_code == 404
     draft = planner.generate(month)
@@ -303,6 +304,72 @@ def test_one_date_lesson_publishes_only_that_date_and_retries_without_duplicate_
         == lesson_id
     )
     assert planner.request("2027-01", "lessons", body).status_code == 422
+
+
+def test_usual_teaching_coaches_apply_to_new_dates_only_and_retries_preserve_assignments(
+    planner: Planner,
+) -> None:
+    catalog = planner.catalog
+    source = planner.source()
+    old = planner.generate("2026-11")
+    teacher = catalog.create(
+        "coaches", name="Regular teacher", rate_unit="hour", rate_amount_minor=4400
+    )
+    substitute = catalog.create("coaches", name="Other teacher", rate_unit="lesson")
+    slot = catalog.update("recurring-slots", source.slot, usual_coach_ids=[record_id(teacher)])
+    assert slot["usual_coach_ids"] == [record_id(teacher)]
+    legacy = {key: value for key, value in slot.items() if key != "usual_coach_ids"}
+    slot = catalog.update("recurring-slots", legacy, notes="Changed by an older client")
+    assert slot["usual_coach_ids"] == [record_id(teacher)]
+    assert catalog.update_response("coaches", teacher, is_active=False).status_code == 409
+    assert (
+        catalog.update_response(
+            "recurring-slots", slot, usual_coach_ids=[record_id(teacher), record_id(teacher)]
+        ).status_code
+        == 422
+    )
+    assert (
+        catalog.update_response("recurring-slots", slot, usual_coach_ids=["missing"]).status_code
+        == 404
+    )
+    old = planner.generate(old.month, old.version)
+    original = planner.client.get(f"/api/v1/lessons/{old.lessons[0].id}/resources").json()
+    assert original["assignments"] == []
+    new = planner.generate("2026-12")
+    first_id = new.lessons[0].id
+    detail = planner.client.get(f"/api/v1/lessons/{first_id}/resources").json()
+    assert [
+        (row["resource_id"], row["status"], row["estimated_cost_minor"])
+        for row in detail["assignments"]
+    ] == [(record_id(teacher), "confirmed", 4400)]
+    catalog.update("recurring-slots", slot, usual_coach_ids=[record_id(substitute)])
+    planner.generate(new.month, new.version)
+    assert (
+        planner.client.get(f"/api/v1/lessons/{first_id}/resources").json()["assignments"]
+        == detail["assignments"]
+    )
+    private = {
+        "request_id": str(uuid4()),
+        "local_date": "2026-12-30",
+        "title": "Private mixed doubles",
+        "start_time": "17:00",
+        "duration_minutes": 60,
+        "class_type_id": record_id(source.class_type),
+        "venue_id": None,
+        "student_ids": [],
+        "coach_ids": [record_id(teacher), record_id(substitute)],
+    }
+    created = planner.request(new.month, "lessons", private)
+    assert created.status_code == 201
+    assert planner.request(new.month, "lessons", private).json() == created.json()
+    assert planner.request(new.month, "lessons", {**private, "coach_ids": []}).status_code == 409
+    assignments = planner.client.get(f"/api/v1/lessons/{created.json()['id']}/resources").json()[
+        "assignments"
+    ]
+    assert sorted(row["resource_id"] for row in assignments) == sorted(
+        [record_id(teacher), record_id(substitute)]
+    )
+    assert all(row["status"] == "confirmed" for row in assignments)
 
 
 @pytest.mark.parametrize(

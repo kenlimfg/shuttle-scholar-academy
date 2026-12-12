@@ -9,6 +9,7 @@ import {
 } from '@playwright/test';
 
 import { signIn } from './helpers/accounts.js';
+import { openMoreDestination } from './helpers/navigation.js';
 import { CatalogCollection, readCatalogRecord, sessionCsrfToken } from './helpers/catalog.js';
 import {
   PlanAction,
@@ -199,8 +200,10 @@ test('reviews dated enrolments, preserves exclusions through closures and rebuil
     page,
     month,
     PlanAction.Confirm,
-    (): Promise<void> =>
-      page.getByRole('button', { name: /^Confirm [A-Za-z]+$/, exact: false }).click(),
+    async (): Promise<void> => {
+      await page.getByRole('button', { name: /^Confirm [A-Za-z]+$/, exact: false }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Confirm anyway' }).click();
+    },
   );
   expect(confirmed.status).toBe(PlanStatus.Confirmed);
   await expect(excludedCheckbox).toBeDisabled();
@@ -256,6 +259,35 @@ test('reviews dated enrolments, preserves exclusions through closures and rebuil
   expect(
     await page.evaluate((): boolean => document.documentElement.scrollWidth <= window.innerWidth),
   ).toBe(true);
+
+  await openMoreDestination(page, 'Monthly planning');
+  await performPlanAction(page, month, PlanAction.Reopen, () =>
+    page.getByRole('button', { name: 'Re-open plan', exact: true }).click(),
+  );
+  const group: Locator = page
+    .locator('.reply-class')
+    .filter({ has: page.getByText(fixture.slotName, { exact: true }) });
+  await group.locator(':scope > summary').click();
+  await group.getByText('Lesson dates', { exact: true }).click();
+  const last: Locator = group.locator('.plan-date').last();
+  await last.locator('summary').click();
+  await performPlanAction(page, month, PlanAction.Closures, () =>
+    last.getByRole('button', { name: 'Skip lesson' }).click(),
+  );
+  expect(
+    (await readPublishedLessons(page.request)).some(
+      (item: PublishedLesson): boolean => item.id === finalLesson.id,
+    ),
+  ).toBe(true);
+  await performPlanAction(page, month, PlanAction.Confirm, async (): Promise<void> => {
+    await page.getByRole('button', { name: /^Confirm [A-Za-z]+$/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Confirm anyway' }).click();
+  });
+  const revised: readonly PublishedLesson[] = await readPublishedLessons(page.request);
+  expect(revised.some((item: PublishedLesson): boolean => item.id === finalLesson.id)).toBe(false);
+  expect(
+    revised.filter((item: PublishedLesson): boolean => originalLessonIds.includes(item.id)),
+  ).toHaveLength(originalLessonIds.length - 1);
 });
 
 test('a stale selection save preserves local choices until the owner reloads the latest plan', async ({
