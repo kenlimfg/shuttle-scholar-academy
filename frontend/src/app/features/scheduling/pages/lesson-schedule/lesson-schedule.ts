@@ -24,6 +24,7 @@ import { AttendanceRoster } from '../../../attendance/data-access/attendance.mod
 import { LessonParticipantAddition } from '../../../attendance/ui/lesson-participant-addition';
 import { CalendarRoster } from '../../../attendance/ui/calendar-roster';
 import { MonthlyPlanStatus } from '../../../planning/data-access/monthly-plan.models';
+import { ResourceKind } from '../../../planning/data-access/lesson-resource.models';
 import { DatedLessonEditor } from './dated-lesson-editor';
 import { CalendarAssignments } from '../../ui/calendar-assignments';
 import { CurrencyFigures, LessonFigures } from '../../../reporting/data-access/reporting.models';
@@ -124,8 +125,12 @@ export class LessonSchedule {
     this.navigation.calendarDay(),
   );
   protected readonly dayOpen: WritableSignal<boolean> = this.navigation.calendarDayOpen;
-  protected readonly rosterLessonId: WritableSignal<string> = signal('');
+  protected readonly rosterLessonId: WritableSignal<string> = signal(
+    this.navigation.lessonFor(WorkspaceView.Schedule)?.lessonId ?? '',
+  );
   protected readonly assignmentLessonId: WritableSignal<string> = signal('');
+  protected readonly resourceKind: typeof ResourceKind = ResourceKind;
+  protected readonly assignmentKind: WritableSignal<ResourceKind> = signal(ResourceKind.Court);
   protected readonly panelBusy: WritableSignal<boolean> = signal(false);
   protected readonly dayNotice: WritableSignal<string> = signal('');
   protected readonly editorKind: typeof CalendarEditor = CalendarEditor;
@@ -263,10 +268,11 @@ export class LessonSchedule {
     this.focusAfterRender('calendar-detail');
   }
 
-  protected openAssignments(lesson: LessonViewModel): void {
+  protected openAssignments(lesson: LessonViewModel, kind: ResourceKind): void {
     if (!this.owner() || !lesson.workflow_month || this.panelBusy()) return;
     this.dayOpen.set(true);
     this.navigation.calendarDay.set(lesson.local_date);
+    this.assignmentKind.set(kind);
     this.assignmentLessonId.set(lesson.id);
     this.focusAfterRender('calendar-detail');
   }
@@ -276,10 +282,12 @@ export class LessonSchedule {
     this.panelBusy.set(false);
     this.assignmentLessonId.set('');
     if (saved) {
-      this.dayNotice.set('Court and coach assignments saved.');
+      this.dayNotice.set(
+        this.assignmentKind() === ResourceKind.Court ? 'Courts saved.' : 'Teaching coaches saved.',
+      );
       this.refreshFigures();
     }
-    this.focusAfterRender('open-lesson-' + id);
+    this.focusAfterRender(this.assignmentKind() + '-' + id);
   }
 
   protected openRosterAddition(id: string): void {
@@ -299,6 +307,18 @@ export class LessonSchedule {
   protected openDatedLesson(): void {
     if (!this.owner() || !this.selectedDate()) return;
     this.openDialog(CalendarEditor.Lesson);
+  }
+
+  protected publishedLessonChanged(date: string, rescheduled: boolean): void {
+    this.panelBusy.set(false);
+    this.selectDay(date);
+    this.month.set(date.slice(0, 7));
+    this.loadLessons();
+    this.dayNotice.set(
+      rescheduled
+        ? 'Lesson rescheduled. Record the courts and teaching coaches for this date.'
+        : 'Lesson cancelled.',
+    );
   }
 
   protected datedLessonCreated(date: string): void {

@@ -21,6 +21,8 @@ The workspace lists absence candidates for the selected month and entitlement hi
 
 Reverse a mistaken decision explicitly. Reversing a deduction deactivates its credit allocations and restores the later bill's balance; receipts remain unchanged. Reversing an unpaid cancellation restores the original debt. Reversing an unused approval removes the available credit. Reapprove the absence to make another decision.
 
+Whole-class changes are different: the original lesson no longer runs. Its unpaid waiver or unused carryover cannot be reversed to restore the original place. Reversing a makeup or deduction used from that lesson makes the paid benefit available again; it does not reopen the cancelled lesson.
+
 A makeup can be reversed while its replacement remains unmarked and has not moved again. Correct replacement attendance first if necessary. Makeup reversal is unavailable after another move; the application rejects changes that would silently erase that history. The source booking is restored and the replacement is excluded, retaining any original planning exclusion. Reconciliation events preserve the actor, note, replacement and bill links even after reversal.
 
 Approvals check both roster and bill versions. Makeup and deduction writes also check the entitlement and destination versions. SQLite serializes the transaction; simultaneous makeup and credit requests cannot consume the same entitlement. Repeated or stale requests return a conflict rather than apply a second benefit. The UI retains failed drafts until **Discard and reload** or explicit discard. A charge already funded with a credit cannot generate another paid credit; reverse its incoming credit first.

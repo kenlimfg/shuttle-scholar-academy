@@ -132,6 +132,21 @@ describe('Monthly planning', (): void => {
     return result;
   }
 
+  function confirmWithPendingReplies(): void {
+    const dialog: HTMLDialogElement = element.querySelector<HTMLDialogElement>('.reply-dialog')!;
+    dialog.showModal = (): void => {
+      dialog.open = true;
+    };
+    dialog.close = (): void => {
+      dialog.open = false;
+    };
+    button('Confirm December').click();
+    expect(dialog.open).toBe(true);
+    http.expectNone('/api/v1/monthly-plans/2026-12/confirm');
+    button('Confirm anyway').click();
+    expect(dialog.open).toBe(false);
+  }
+
   function text(): string {
     return element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
   }
@@ -151,10 +166,12 @@ describe('Monthly planning', (): void => {
     save.flush({
       ...draft,
       version: 2,
-      lessons: [{ ...lesson, participants: [{ ...ana, included: false }, ben] }],
+      lessons: [
+        { ...lesson, participants: [{ ...ana, included: false, effective_included: false }, ben] },
+      ],
     });
     await fixture.whenStable();
-    expect(text()).toContain('2 awaiting reply');
+    expect(text()).toContain('1 awaiting reply');
     button('Confirm listed dates').click();
     const reply: TestRequest = request('/replies', 'PUT');
     expect(reply.request.body).toMatchObject({
@@ -167,7 +184,13 @@ describe('Monthly planning', (): void => {
       ...draft,
       version: 3,
       lessons: [
-        { ...lesson, participants: [{ ...ana, reply_confirmed: true, included: false }, ben] },
+        {
+          ...lesson,
+          participants: [
+            { ...ana, reply_confirmed: true, included: false, effective_included: false },
+            ben,
+          ],
+        },
       ],
     });
     await fixture.whenStable();
@@ -240,7 +263,12 @@ describe('Monthly planning', (): void => {
       ...published,
       version: 2,
       lessons: [
-        { ...first, participants: [{ ...ana, included: false, reply_confirmed: true }] },
+        {
+          ...first,
+          participants: [
+            { ...ana, included: false, effective_included: false, reply_confirmed: true },
+          ],
+        },
         {
           ...second,
           participants: [
@@ -423,7 +451,7 @@ describe('Monthly planning', (): void => {
     await fixture.whenStable();
     expect(checkbox(ana.id).checked).toBe(true);
     expect(element.querySelector<HTMLInputElement>('#closure-start')?.value).toBe('2026-12-20');
-    button('Confirm December').click();
+    confirmWithPendingReplies();
     const confirm: TestRequest = request('/confirm', 'POST');
     expect(confirm.request.body as unknown).toEqual({ version: 4 });
     confirm.flush({ ...draft, version: 5, status: MonthlyPlanStatus.Confirmed });
@@ -460,7 +488,7 @@ describe('Monthly planning', (): void => {
     });
     await fixture.whenStable();
     expect(text()).toContain('SGD 0.00 · whole lesson · per hour');
-    button('Confirm December').click();
+    confirmWithPendingReplies();
     fixture.detectChanges();
     expect(button('Confirm December').disabled).toBe(true);
     expect(checkbox(ana.id).disabled).toBe(true);

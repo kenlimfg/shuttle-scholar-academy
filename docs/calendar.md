@@ -2,11 +2,17 @@
 
 **Calendar** opens the full current month in the business timezone on phones and desktops. The current week is shaded; **Today** returns to it. Use the arrows to move a month, or **Calendar options** to jump to a month or refresh. Dates show lesson counts only; empty dates remain selectable.
 
-Tap a date for its lessons, time, venue, expected students and confirmed coaches. A triangle flags a date where a lesson needs more courts or coaches. On that lesson, tap the shortage to review its assignments. Proposals do not count as confirmed. Owners can select a lesson name to mark attendance without leaving the calendar. **All Present** only marks students who are still unmarked; **Undo** reverses the last attendance change if the roster is still current. **Back** returns to the day. Earlier standalone samples are read-only.
+Tap a date to see a separate card for each lesson: time, venue, expected students, confirmed courts and teaching coaches. Owners can select the court or coach row even when there is no shortage. Courts change on one lesson by default. For a block booking, explicitly choose **Also use these courts on other dates**. These are records of arrangements already made, not requests to the venue. A triangle flags a date where a lesson needs more confirmed courts or teaching coaches. Suggested coaches and consultants do not count unless assigned to teach.
+
+Select the lesson name to mark attendance. **All Present** marks only unmarked students; **Undo** reverses the last attendance change if the roster is still current. **Back** returns to the day. Earlier standalone samples are read-only.
 
 **Add lesson** on any date creates one published lesson. Start with the usual time, venue, class type and enrolled students from a regular class, or choose **Start from scratch**. It does not create a new regular class, change the usual roster or generate a bill. The action beside the month heading opens its plan even if the month is empty. Confirmed regular lessons and individual dated lessons are visible on the calendar; closed or inactive dates and other draft lessons are not.
 
 **Add student to this lesson** on the roster lets you choose an existing student or register a new student or trial for this date. Trials require an explicit fee, including zero for a free trial. Registration persists if the booking fails; retry the booking instead of registering the student again. Save or discard pending input before changing views.
+
+For a private lesson, select **Who’s teaching?** on **Add lesson**. A regular class can instead have usual teaching coaches. Editing that default does not change past or already-generated lessons; change the coach row for a one-date substitution.
+
+When one student agrees to a different lesson, expand their name in the roster and use **Move student**. When the class itself must change, open **Lesson options** on the roster and review the student-by-student outcomes before saving. A replacement date needs its own court and teaching arrangements. Existing receipts stay on record; partial and credit-funded payments are not automatically converted into carryovers.
 
 For broader booking moves, notes, billing or assignments, open **Lesson options**. The lesson context is carried across and **Back to calendar** restores the date. Billing a monthly student settles the monthly bill, not just the selected booking. An outstanding payment recovery takes precedence over a new payment.
 
@@ -24,9 +30,19 @@ Phone browser tests use an emulated viewport. A physical phone still needs the r
 
 ## Calendar UX discussion log
 
-[Open the standalone, interactive calendar mock-up](mockups/coach-calendar.html). It uses fictional lessons and browser-local changes, not the application database. Try **11 December → Friday juniors** for attendance or a shortage, and **January → Plan January** for monthly planning.
+[Open the standalone, interactive calendar mock-up](mockups/coach-calendar.html). It uses fictional lessons and browser-local changes, not the application database. **Reset sample data** restores the demo. The earlier **11 December → Friday juniors** attendance example is still available.
 
-**Mock-up feedback:** The user tried the prototype and liked the design. No specific changes were requested in this review. The coach's own feedback has not yet been recorded.
+**Courts, teaching coaches and planning — prototype walkthrough:**
+
+- Open **29 December → Tuesday adults**. Record courts **17 and 18** as confirmed by the venue. Replace Mei Lin with Alvin and Aisha for this date. Only coaches selected to teach count; a consultant does not count simply by being present. Check that the private lesson that evening and the previous Tuesday are unchanged.
+- Courts can vary each week. For a block booking, choose **Also use these courts on other dates** and select just the dates the venue confirmed. Without that choice, only the open lesson changes.
+- Use **Add lesson → Start from scratch** for a private booking; choose one or both teaching coaches when recording the decision. Usual teaching coaches for a recurring class can be set under **Regular classes**.
+- Go to **January → Plan January → Tuesday adults → Lesson dates**. Skip the 5 January group lesson and try **Undo**. If left skipped when publishing, that evening’s private lesson still goes ahead. There is no whole-day or date-range action.
+- In the same class, expand **Students** to review individual replies. If any student still has dates awaiting a reply, **Confirm January** offers a choice: review the outstanding replies or publish the lessons anyway. Publishing does not confirm anyone’s reply or create bills.
+- Open **View plan → Re-open plan** to make a correction after confirmation. The published lessons stay on the calendar while you edit. Confirm again to apply the changes, or discard the edits to keep the published plan.
+- If one student agrees to move, start from their name on the roster. For the rarer case where the entire published lesson changes, use **Lesson options** on its roster and review the affected students before saving. These are simulations, not financial transactions.
+
+**Mock-up feedback:** The user tested the collapsible student list, re-opening a confirmed plan, the pending-reply warning, and the revised class cards. These workflows are now implemented in the working application; the standalone mock-up remains independent. The coach’s own feedback has not yet been recorded.
 
 **Working app feedback:** The user completed all three demo tasks and found the calendar more intuitive. They asked for clearer spacing on the advance-notice actions and lesson totals, and distinct visual treatments for confirmed and awaiting replies. The **Lesson details and planning tools** section and **Lesson resources** remain topics for a separate UX discussion.
 
@@ -80,10 +96,10 @@ Phone browser tests use an emulated viewport. A physical phone still needs the r
 
 **Last-minute change in the five-Tuesday example:** If the student paid for all five but later cannot attend one, keep the original five-lesson bill. A same-week replacement uses that paid lesson with no extra charge. If the student declines the replacement, record one paid lesson carried from December into January. When reviewing January's bill, show January's available dates separately from the carried lesson. Whether it offsets one of those dates or remains a separately bookable makeup has not been explicitly confirmed.
 
-### Remaining UX questions
+### Questions raised during the initial calendar discussion
 
 - **Court arrangements while waiting for replies:** It is not yet known whether the coach books courts before every student has replied. Proposed design: let him review court needs and record a manual booking from the draft month without confirming anyone's dates, publishing the month, or generating bills. This leaves both orders possible.
 - **A change to the whole lesson:** If a venue closes after the month is confirmed, draft closures and individual student moves do not cover the whole class. Consider **Reschedule lesson** and **Cancel lesson** on that date, with a preview of the affected students and any paid bookings. Do not mark the whole roster absent or change the weekly class by mistake.
 - **A place freed by advance notice:** Decide when **Can't attend** should take the student out of that date's expected headcount, so court/coach warnings and **All Present** reflect who is actually expected. Keep the paid booking's history and any rollover separate.
 
-These are discussion points, not agreed features. A useful next check is to ask the coach to plan a month, handle a paid student's change, and resolve a shortage on a phone-sized mock-up without prompting.
+These were questions at the time, not prerequisites for using the app. The workflows above describe the subsequent decisions: record confirmed arrangements, review whole-class changes separately, and release a place when advance notice is saved.

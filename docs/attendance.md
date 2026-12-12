@@ -4,6 +4,10 @@ Open a published lesson from **Calendar** to take attendance, or use **More tool
 
 ## Participation and attendance
 
+To record a voluntary change already agreed with a student, open their name on the upcoming lesson’s calendar roster, choose **Move student**, and select a replacement in the appropriate month. Opening the options does not release their original place; saving transfers the booking without a second charge. There is no invitation to track in the app.
+
+For a whole-class change, **Lesson options → Reschedule lesson** or **Cancel lesson** previews the outcome for each booking. Students unavailable on a replacement date can be excluded individually. The original lesson remains in the history, eligible paid cancellations receive one carryover, and unbilled cancellations do not create new fees. A change with an unresolved payment or attendance conflict cannot be partly applied.
+
 From **Calendar**, choose a date and open a lesson to see its student list without leaving the day. **Present** and **Absent** save immediately; **Undo** restores only the marks made by the last successful action in that roster view. **All Present** changes only unmarked, expected students and preserves recorded absences. Concurrent updates require reloading instead of overwriting another operator's changes.
 
 **Can't attend** records advance notice rather than silently marking the student absent. First offer a remaining lesson in the same business-local week; the replacement picker excludes conflicting bookings and retains the original charge. If there is no replacement, a fully paid eligible booking can carry one credit forward. Other bookings can be recorded as **Not coming** without adjusting a bill. Notice releases the booked place and removes the student from **All Present**. **Undo notice** restores the place and reverses an unused rollover; a credit already applied to a bill must be reviewed in **Missed lessons**.
@@ -42,7 +46,10 @@ Paths below are relative to `/api/v1` and require an owner session. Unknown or o
 | GET `/lessons/{id}/attendance` | None | Lesson summary, roster `version`, participants, and linked booking history. |
 | POST `/lessons/{id}/participants` | `{version, student_id, kind, participation_type_id?, fee_amount_minor?, billing_frequency?}` | Updated roster; kind is `trial` or `ad_hoc` and must match the active participation type. Omitting the type uses the default for that kind. A trial requires an explicit fee. |
 | PUT `/participants/{id}/attendance` | `{version, attendance_status, attendance_note}` | Updated roster; status is `unmarked`, `present`, or `absent`. |
-| POST `/participants/{id}/move` | `{version, target_lesson_id, target_version}` | Atomically updated `source` and `target` rosters. |
+| GET `/participants/{id}/move-options?month=YYYY-MM` | None | Available lessons and their roster versions for an agreed move. |
+| POST `/participants/{id}/move` | `{version, target_lesson_id, target_version, same_week?, target_month?}` | Returns updated source and target rosters. A requested week or month is rechecked before the move. |
+| POST `/lessons/{id}/change-preview` | `{new_date, excluded_participant_ids}` | Returns a token, the per-student outcomes and any blockers without changing bookings. Use a null date and no exceptions for cancellation. |
+| POST `/lessons/{id}/change` | Same as preview plus `token` | Applies the reviewed changes atomically; an identical retry returns the saved result. |
 
 Participants expose the stable ID, student and billing snapshots, participation kind, `participation_type_id`, the current `participation_type_name`, attendance status/note, booking status (`booked`/`moved`), saved planning flags, `operational_added`, derived `effective_included`, and fee amount/unit/scope/currency/original duration. `root_participant_id`, `previous_participant_id`, and destination IDs preserve the movement chain. The history lists linked dated bookings with current participation names; it is not a receipt ledger or an audit of every attendance correction.
 

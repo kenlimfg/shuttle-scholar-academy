@@ -9,6 +9,7 @@ from shuttle_scholar.planning.schemas import (
     MonthlyPlanResponse,
     OneDateRequest,
     OneDateResponse,
+    PlannedCourtsRequest,
     ReplyRequest,
     SelectionsRequest,
     VersionRequest,
@@ -73,3 +74,24 @@ def confirm_plan(
     month: MonthPath, body: VersionRequest, service: PlanningService
 ) -> MonthlyPlanResponse:
     return service.confirm(month, body.version)
+
+
+@router.post("/{month}/reopen")
+def reopen_plan(
+    month: MonthPath, body: VersionRequest, service: PlanningService
+) -> MonthlyPlanResponse:
+    return service.reopen(month, body.version)
+
+
+@router.post("/{month}/discard-revision")
+def discard_revision(
+    month: MonthPath, body: VersionRequest, service: PlanningService
+) -> MonthlyPlanResponse:
+    return service.discard_revision(month, body.version)
+
+
+@router.put("/{month}/lessons/{lesson_id}/courts")
+def record_planned_courts(
+    month: MonthPath, lesson_id: str, body: PlannedCourtsRequest, service: PlanningService
+) -> MonthlyPlanResponse:
+    return service.record_courts(month, lesson_id, body)

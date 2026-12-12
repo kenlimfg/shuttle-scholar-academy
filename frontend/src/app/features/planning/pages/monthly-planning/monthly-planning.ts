@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -15,11 +16,11 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { finalize, Observable, Subscription } from 'rxjs';
+import { finalize, Observable, Subscription, tap } from 'rxjs';
 
 import { WorkspaceNavigation, WorkspaceView } from '../../../../workspace-navigation';
 import { FeeScope, RateUnit } from '../../../academy/data-access/catalog.models';
-import { amountInput } from '../../../academy/ui/field-values';
+import { amountInput, parseCourtNumbers } from '../../../academy/ui/field-values';
 import { MonthlyPlanApi } from '../../data-access/monthly-plan-api';
 import {
   ClosureRequest,
@@ -84,6 +85,7 @@ interface ClassReview {
   readonly dates: LessonView[];
   readonly members: Map<string, MemberReview>;
   confirmedCount: number;
+  awaiting: MemberReview[];
 }
 
 interface ReplyMember {
@@ -95,12 +97,13 @@ interface ReplyMember {
   selector: 'app-monthly-planning',
   imports: [ReactiveFormsModule],
   templateUrl: './monthly-planning.html',
-  styleUrl: './monthly-planning.css',
+  styleUrls: ['../../../academy/ui/catalog.css', './monthly-planning.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MonthlyPlanning {
   readonly pendingSelectionsChange: OutputEmitterRef<boolean> = output<boolean>();
   private readonly api: MonthlyPlanApi = inject(MonthlyPlanApi);
+  private readonly document: Document = inject(DOCUMENT);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly navigation: WorkspaceNavigation = inject(WorkspaceNavigation);
   private readSubscription: Subscription | null = null;
@@ -153,6 +156,7 @@ export class MonthlyPlanning {
             dates: [],
             members: new Map(),
             confirmedCount: 0,
+            awaiting: [],
           };
           groups.set(group.id, group);
         }
@@ -172,16 +176,22 @@ export class MonthlyPlanning {
           }
           member.dates.push({ view, participant });
           member.confirmed &&= participant.reply_confirmed;
-          if (!lesson.is_closed && this.selectionIncluded(participant)) member.includedCount++;
+          if (!lesson.is_closed && this.expectedOnDate(participant)) member.includedCount++;
         }
       }
       for (const group of groups.values()) {
         group.confirmedCount = Array.from(group.members.values()).filter(
           (member: MemberReview): boolean => member.confirmed,
         ).length;
+        group.awaiting = Array.from(group.members.values()).filter(
+          (member: MemberReview): boolean => !member.confirmed && member.includedCount > 0,
+        );
       }
       return Array.from(groups.values());
     },
+  );
+  protected readonly waitingClasses: Signal<readonly ClassReview[]> = computed(() =>
+    this.classReviews().filter((group: ClassReview): boolean => group.awaiting.length > 0),
   );
   protected readonly monthLabel: Signal<string> = computed((): string =>
     this.validMonth(this.selectedMonth())
@@ -308,7 +318,7 @@ export class MonthlyPlanning {
 
   protected rebuild(): void {
     const plan: MonthlyPlan | null = this.editablePlan();
-    if (!plan || this.hasChanges()) return;
+    if (!plan || plan.is_revision || this.hasChanges()) return;
     this.mutate(
       this.api.generate(plan.month, plan.version),
       'Draft rebuilt. Saved exclusions have been kept.',
@@ -319,12 +329,22 @@ export class MonthlyPlanning {
     return this.changes().get(participant.id)?.included ?? participant.included;
   }
 
+  protected expectedOnDate(participant: PlannedParticipant): boolean {
+    return this.changes().get(participant.id)?.included ?? participant.effective_included;
+  }
+
   protected changeSelection(
     lesson: PlannedLesson,
     participant: PlannedParticipant,
     event: Event,
   ): void {
-    if (!this.canEdit() || !lesson.source_active || !participant.source_active) return;
+    if (
+      !this.canEdit() ||
+      !lesson.source_active ||
+      !participant.source_active ||
+      participant.selection_editable === false
+    )
+      return;
     this.stageDate(lesson, participant, event);
     this.clearAutosave();
     if (this.hasChanges()) this.autosaveTimer = setTimeout((): void => this.saveSelections(), 350);
@@ -362,8 +382,10 @@ export class MonthlyPlanning {
   ): boolean {
     if (date.view.lesson.is_closed) return false;
     return (
-      this.canEdit() ||
-      (date.participant.late_selection_editable === true && this.canRecordReply(group, member))
+      (this.canEdit() && date.participant.selection_editable !== false) ||
+      (this.plan()?.status === MonthlyPlanStatus.Confirmed &&
+        date.participant.late_selection_editable === true &&
+        this.canRecordReply(group, member))
     );
   }
 
@@ -471,6 +493,129 @@ export class MonthlyPlanning {
     );
   }
 
+  protected requestConfirmation(dialog: HTMLDialogElement): void {
+    if (this.waitingClasses().length) dialog.showModal();
+    else this.confirm();
+  }
+
+  protected reviewReplies(dialog: HTMLDialogElement): void {
+    dialog.close();
+    const group: ClassReview | undefined = this.waitingClasses()[0];
+    if (!group) return;
+    const member: HTMLElement | null = this.document.getElementById(
+      'plan-member-' + group.id + '-' + group.awaiting[0].id,
+    );
+    for (let current: HTMLElement | null = member; current; current = current.parentElement) {
+      if (current instanceof HTMLDetailsElement) current.open = true;
+    }
+    member?.querySelector('summary')?.focus();
+  }
+
+  protected reopen(): void {
+    const plan: MonthlyPlan | null = this.plan();
+    if (
+      !plan ||
+      plan.status !== MonthlyPlanStatus.Confirmed ||
+      this.hasChanges() ||
+      this.busy() ||
+      this.stale()
+    )
+      return;
+    this.mutate(
+      this.api.reopen(plan.month, plan.version),
+      'Plan re-opened. Published lessons stay on the calendar until you confirm these changes.',
+    );
+  }
+
+  protected discardRevision(): void {
+    const plan: MonthlyPlan | null = this.editablePlan();
+    if (
+      !plan?.is_revision ||
+      this.hasChanges() ||
+      !window.confirm('Discard draft changes? Your published lessons will stay as they are.')
+    )
+      return;
+    this.mutate(
+      this.api.discardRevision(plan.month, plan.version),
+      'Draft changes discarded. The published plan is unchanged.',
+    );
+  }
+
+  protected toggleLesson(lesson: PlannedLesson): void {
+    const plan: MonthlyPlan | null = this.editablePlan();
+    if (!plan || this.hasChanges() || lesson.closure_editable === false) return;
+    this.mutate(
+      this.api.updateClosures(plan.month, {
+        version: plan.version,
+        start_date: lesson.local_date,
+        end_date: lesson.local_date,
+        recurring_slot_id: lesson.recurring_slot_id,
+        closed: !lesson.is_closed,
+        keep_assignments: true,
+      }),
+      lesson.is_closed ? 'Lesson restored.' : 'Lesson skipped. Other lessons are unchanged.',
+    );
+  }
+
+  protected openPublishedRoster(lesson: PlannedLesson): void {
+    if (!this.plan()?.is_revision || lesson.is_closed || this.busy() || this.hasChanges()) return;
+    this.navigation.calendarMonth.set(this.selectedMonth());
+    this.navigation.calendarDay.set(lesson.local_date);
+    this.navigation.calendarDayOpen.set(true);
+    this.navigation.navigate(WorkspaceView.Schedule, {
+      month: this.selectedMonth(),
+      lessonId: lesson.id,
+    });
+  }
+
+  protected bulkDatesLocked(member: MemberReview): boolean {
+    const restore: boolean = member.includedCount === 0;
+    return (
+      member.dates.every((date: MemberDate): boolean => date.view.lesson.is_closed) ||
+      member.dates.some(
+        (date: MemberDate): boolean =>
+          !date.view.lesson.is_closed &&
+          date.participant.selection_editable === false &&
+          date.participant.included !== restore,
+      )
+    );
+  }
+
+  protected changeCourt(lesson: PlannedLesson, courtId: string, event: Event): void {
+    const plan: MonthlyPlan | null = this.editablePlan();
+    if (!plan || this.hasChanges() || lesson.is_closed) return;
+    const ids: Set<string> = new Set(lesson.court_ids);
+    const input: HTMLInputElement = event.target as HTMLInputElement;
+    if (input.checked) ids.add(courtId);
+    else ids.delete(courtId);
+    input.checked = !input.checked;
+    this.mutate(
+      this.api.saveCourts(plan.month, lesson.id, plan.version, [...ids]),
+      'Court selection saved in the plan.',
+    );
+  }
+
+  protected addCourtNumbers(lesson: PlannedLesson, input: HTMLInputElement): void {
+    const plan: MonthlyPlan | null = this.editablePlan();
+    if (!plan || this.hasChanges() || lesson.is_closed) return;
+    const numbers: readonly number[] | null = parseCourtNumbers(input.value);
+    if (!numbers?.length) {
+      input.setCustomValidity('Enter positive whole court numbers separated by commas.');
+      input.reportValidity();
+      return;
+    }
+    this.mutate(
+      this.api
+        .saveCourts(plan.month, lesson.id, plan.version, lesson.court_ids ?? [], numbers)
+        .pipe(
+          tap((): void => {
+            input.value = '';
+          }),
+        ),
+      'Court numbers saved in the plan.',
+    );
+  }
+
   protected arrangeResources(lesson: PlannedLesson): void {
     if (
       this.busy() ||
@@ -565,7 +710,7 @@ export class MonthlyPlanning {
             : lesson.source_active && !lesson.is_closed
               ? lesson.participants.filter(
                   (participant: PlannedParticipant): boolean =>
-                    participant.source_active && this.selectionIncluded(participant),
+                    participant.source_active && this.expectedOnDate(participant),
                 ).length
               : 0;
         const feeLabel: string =

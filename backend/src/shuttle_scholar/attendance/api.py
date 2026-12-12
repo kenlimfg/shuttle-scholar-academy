@@ -7,6 +7,7 @@ from shuttle_scholar.attendance.schemas import (
     AttendanceRequest,
     AttendanceResponse,
     CalendarMarksRequest,
+    MoveOption,
     MoveRequest,
     MoveResponse,
 )
@@ -63,3 +64,12 @@ def mark_attendance(
 @router.post("/participants/{participant_id}/move")
 def move_participant(participant_id: str, body: MoveRequest, service: Attendance) -> MoveResponse:
     return service.move(participant_id, body)
+
+
+@router.get("/participants/{participant_id}/move-options")
+def move_options(
+    participant_id: str,
+    month: Annotated[str, Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")],
+    service: Attendance,
+) -> list[MoveOption]:
+    return service.move_options(participant_id, month)

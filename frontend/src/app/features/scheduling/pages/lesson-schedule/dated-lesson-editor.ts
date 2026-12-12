@@ -17,6 +17,7 @@ import { finalize, forkJoin } from 'rxjs';
 import { CatalogApi } from '../../../academy/data-access/catalog-api';
 import {
   ClassTypeRecord,
+  CoachRecord,
   RecurringSlotRecord,
   StudentRecord,
   VenueRecord,
@@ -25,6 +26,7 @@ import { CreatedDatedLesson, DatedLessonRequest } from '../../data-access/calend
 import { LessonApi } from '../../data-access/lesson-api';
 
 interface LessonChoices {
+  readonly coaches: readonly CoachRecord[];
   readonly slots: readonly RecurringSlotRecord[];
   readonly types: readonly ClassTypeRecord[];
   readonly venues: readonly VenueRecord[];
@@ -52,6 +54,7 @@ export class DatedLessonEditor {
   protected readonly chosenStudents: WritableSignal<ReadonlySet<string>> = signal(
     new Set<string>(),
   );
+  protected readonly chosenCoaches: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   protected readonly retry: WritableSignal<DatedLessonRequest | null> = signal(null);
   protected title: string = '';
   protected start: string = '';
@@ -70,18 +73,19 @@ export class DatedLessonEditor {
       types: this.catalog.classTypes.list(false),
       venues: this.catalog.venues.list(false),
       students: this.catalog.students.list(false),
+      coaches: this.catalog.coaches.list(false),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ slots, types, venues, students }): void =>
+        next: ({ slots, types, venues, students, coaches }): void =>
           this.choices.set({
             slots: slots.items,
             types: types.items,
             venues: venues.items,
             students: students.items,
+            coaches: coaches.items,
           }),
-        error: (): void =>
-          this.error.set('Could not load regular classes and students. Try again.'),
+        error: (): void => this.error.set('Could not load the lesson options. Try again.'),
       });
   }
 
@@ -95,6 +99,7 @@ export class DatedLessonEditor {
     this.duration = slot?.duration_minutes ?? 60;
     this.typeId = slot?.class_type_id ?? (options.types.length === 1 ? options.types[0].id : '');
     this.venueId = slot?.venue_id ?? '';
+    this.chosenCoaches.set(new Set(slot?.usual_coach_ids));
     this.chosenStudents.set(
       new Set(
         options.students
@@ -113,6 +118,13 @@ export class DatedLessonEditor {
     this.chosenStudents.set(selected);
   }
 
+  protected toggleCoach(id: string, checked: boolean): void {
+    const selected: Set<string> = new Set(this.chosenCoaches());
+    if (checked) selected.add(id);
+    else selected.delete(id);
+    this.chosenCoaches.set(selected);
+  }
+
   protected save(event: Event): void {
     event.preventDefault();
     if (this.saving() || !this.source()) return;
@@ -126,6 +138,7 @@ export class DatedLessonEditor {
       class_type_id: this.typeId,
       venue_id: this.venueId || null,
       student_ids: Array.from(this.chosenStudents()),
+      coach_ids: Array.from(this.chosenCoaches()),
     };
     this.error.set('');
     this.saving.set(true);

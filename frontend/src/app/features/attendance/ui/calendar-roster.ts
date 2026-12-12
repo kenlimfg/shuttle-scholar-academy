@@ -20,6 +20,7 @@ import { finalize, map, Observable, Subscription } from 'rxjs';
 import { authErrorMessage } from '../../accounts/data-access/auth-error';
 import { ResourceLesson } from '../../planning/data-access/lesson-resource.models';
 import { AttendanceApi } from '../data-access/attendance-api';
+import { PublishedLessonChange } from './published-lesson-change';
 import {
   AdvanceNoticeOptions,
   AttendanceMark,
@@ -27,6 +28,7 @@ import {
   AttendanceRoster,
   AttendanceStatus,
   BookingStatus,
+  ChangedLesson,
   MoveResult,
   WeeklyMoveOption,
 } from '../data-access/attendance.models';
@@ -36,8 +38,14 @@ interface SavedMarks {
   readonly previous: readonly AttendanceMark[];
 }
 
+enum LessonChangeAction {
+  Reschedule = 'reschedule',
+  Cancel = 'cancel',
+}
+
 @Component({
   selector: 'app-calendar-roster',
+  imports: [PublishedLessonChange],
   templateUrl: './calendar-roster.html',
   styleUrl: './calendar-roster.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,6 +56,9 @@ export class CalendarRoster implements OnChanges {
   readonly addStudent: OutputEmitterRef<void> = output<void>();
   readonly busyChange: OutputEmitterRef<boolean> = output<boolean>();
   readonly rosterChanged: OutputEmitterRef<AttendanceRoster> = output<AttendanceRoster>();
+  readonly lessonChanged: OutputEmitterRef<ChangedLesson> = output<ChangedLesson>();
+  protected readonly lessonChange: WritableSignal<LessonChangeAction | null> = signal(null);
+  protected readonly changeAction: typeof LessonChangeAction = LessonChangeAction;
   private readonly api: AttendanceApi = inject(AttendanceApi);
   private readonly navigation: WorkspaceNavigation = inject(WorkspaceNavigation);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
@@ -61,6 +72,11 @@ export class CalendarRoster implements OnChanges {
   protected readonly options: WritableSignal<AdvanceNoticeOptions | null> = signal(null);
   protected readonly showMoves: WritableSignal<boolean> = signal(false);
   protected readonly targetId: WritableSignal<string> = signal('');
+  protected readonly moveMonth: WritableSignal<string | null> = signal(null);
+  private readonly agreedTargets: WritableSignal<readonly WeeklyMoveOption[] | null> = signal(null);
+  protected readonly targets: Signal<readonly WeeklyMoveOption[] | null> = computed(() =>
+    this.moveMonth() !== null ? this.agreedTargets() : (this.options()?.lessons ?? null),
+  );
   protected readonly status: typeof AttendanceStatus = AttendanceStatus;
   protected readonly visible: Signal<readonly AttendanceParticipant[]> = computed(
     () =>
@@ -77,6 +93,23 @@ export class CalendarRoster implements OnChanges {
         p.effective_included && p.attendance_status === AttendanceStatus.Unmarked,
     ),
   );
+  protected readonly upcoming: Signal<boolean> = computed((): boolean => {
+    const lesson: ResourceLesson | undefined = this.roster()?.lesson;
+    if (!lesson) return false;
+    const day: Intl.DateTimeFormat = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: lesson.business_timezone,
+    });
+    return day.format(new Date(lesson.starts_at)) >= day.format(new Date());
+  });
+  protected readonly canChangeLesson: Signal<boolean> = computed(
+    (): boolean =>
+      this.upcoming() &&
+      !this.visible().some(
+        (person: AttendanceParticipant): boolean =>
+          person.booking_status !== BookingStatus.Moved &&
+          person.attendance_status !== AttendanceStatus.Unmarked,
+      ),
+  );
 
   ngOnChanges(): void {
     this.reload();
@@ -85,6 +118,7 @@ export class CalendarRoster implements OnChanges {
   protected reload(): void {
     this.readRequest?.unsubscribe();
     this.roster.set(null);
+    this.lessonChange.set(null);
     this.clearOptions();
     this.undo.set(null);
     this.message.set('');
@@ -173,11 +207,44 @@ export class CalendarRoster implements OnChanges {
     this.navigation.navigate(WorkspaceView.MonthlyPlanning, { month, lessonId: this.lessonId() });
   }
 
+  protected openAgreedMove(participant: AttendanceParticipant): void {
+    const roster: AttendanceRoster | null = this.roster();
+    if (!roster || this.busy() || this.error()) return;
+    this.clearOptions();
+    this.selected.set(participant);
+    this.showMoves.set(true);
+    const localDate: string = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: roster.lesson.business_timezone,
+    }).format(new Date(roster.lesson.starts_at));
+    this.loadMoveMonth(localDate.slice(0, 7));
+  }
+
+  protected loadMoveMonth(month: string): void {
+    const person: AttendanceParticipant | null = this.selected();
+    if (!person || this.busy()) return;
+    this.readRequest?.unsubscribe();
+    this.moveMonth.set(month);
+    this.agreedTargets.set(null);
+    this.targetId.set('');
+    this.error.set(null);
+    if (!month) return;
+    this.readRequest = this.api
+      .moveOptions(person.id, month)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (options: readonly WeeklyMoveOption[]): void => this.agreedTargets.set(options),
+        error: (error: unknown): void =>
+          this.error.set(authErrorMessage(error, 'Could not load replacement lessons.')),
+      });
+  }
+
   protected clearOptions(): void {
     this.readRequest?.unsubscribe();
     this.selected.set(null);
     this.options.set(null);
     this.showMoves.set(false);
+    this.moveMonth.set(null);
+    this.agreedTargets.set(null);
     this.targetId.set('');
   }
 
@@ -195,17 +262,18 @@ export class CalendarRoster implements OnChanges {
 
   protected move(lessonId: string): void {
     const participant: AttendanceParticipant | null = this.selected();
-    const options: AdvanceNoticeOptions | null = this.options();
-    const target: WeeklyMoveOption | undefined = options?.lessons.find(
+    const version: number | undefined = this.roster()?.version;
+    const target: WeeklyMoveOption | undefined = this.targets()?.find(
       (item) => item.lesson.id === lessonId,
     );
-    if (!participant || !options || !target) return;
+    if (!participant || version === undefined || !target) return;
+    const month: string | null = this.moveMonth();
     const source: Observable<AttendanceRoster> = this.api
       .move(participant.id, {
-        version: options.version,
+        version,
         target_lesson_id: target.lesson.id,
         target_version: target.version,
-        same_week: true,
+        ...(month ? { target_month: month } : { same_week: true }),
       })
       .pipe(map((result: MoveResult): AttendanceRoster => result.source));
     this.save(

@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { expect, it } from 'vitest';
 import { CalendarAssignments } from './calendar-assignments';
 
-it('records a new booked court without deleting existing proposals or overriding saved rates', async (): Promise<void> => {
+it('saves only booked courts for the chosen dates and retains choices on conflict', async (): Promise<void> => {
   TestBed.configureTestingModule({
     imports: [CalendarAssignments],
     providers: [provideHttpClient(), provideHttpClientTesting()],
@@ -14,11 +14,18 @@ it('records a new booked court without deleting existing proposals or overriding
   const http: HttpTestingController = TestBed.inject(HttpTestingController);
   const panel: HTMLElement = fixture.nativeElement;
   fixture.componentRef.setInput('lessonId', 'lesson-1');
+  fixture.componentRef.setInput('kind', 'court');
   fixture.detectChanges();
   const savedRate = { amount_minor: 3500, unit: 'hour' };
-  const endpoint = '/api/v1/lessons/lesson-1/resources';
+  const endpoint = '/api/v1/lessons/lesson-1/confirmed-resources';
   const data = {
-    lesson: { title: 'Juniors', participant_count: 7 },
+    lesson: {
+      title: 'Juniors',
+      participant_count: 7,
+      business_timezone: 'Asia/Singapore',
+      starts_at: '2026-12-01T11:00:00Z',
+      ends_at: '2026-12-01T12:00:00Z',
+    },
     version: 3,
     players_per_court_override: 5,
     players_per_coach_override: null,
@@ -40,21 +47,30 @@ it('records a new booked court without deleting existing proposals or overriding
     ],
     candidates: [{ kind: 'court', name: 'Court 2', resource_id: 'b', conflicts: [] }],
   };
-  http.expectOne(endpoint).flush(data);
+  http.expectOne(endpoint + '?kind=court').flush({
+    resources: data,
+    other_dates: [
+      { lesson_id: 'other', version: 5, local_date: '2026-12-08', court_names: ['Court 1'] },
+      { lesson_id: 'unselected', version: 9, local_date: '2026-12-15', court_names: [] },
+    ],
+    preferred_coach_ids: [],
+  });
   await fixture.whenStable();
+  expect(panel.querySelector('input[value="other"]')?.closest('label')?.textContent).toContain(
+    'Tue, 8 Dec 2026',
+  );
   panel.querySelector<HTMLInputElement>('fieldset input')!.click();
+  panel.querySelector<HTMLDetailsElement>('details')!.open = true;
+  panel.querySelector<HTMLInputElement>('details input')!.click();
   await fixture.whenStable();
   panel.querySelector<HTMLButtonElement>('button.primary')!.click();
   const pending = http.expectOne(endpoint);
   expect(pending.request.method).toBe('PUT');
   expect(pending.request.body).toEqual({
     version: 3,
-    players_per_court_override: 5,
-    players_per_coach_override: null,
-    assignments: [
-      { kind: 'coach', resource_id: 'a', status: 'proposed', rate_override: savedRate },
-      { kind: 'court', resource_id: 'b', status: 'confirmed', rate_override: null },
-    ],
+    kind: 'court',
+    resource_ids: ['b'],
+    other_dates: [{ lesson_id: 'other', version: 5 }],
   });
   pending.flush(
     { code: 'stale_version', detail: 'Changed elsewhere' },

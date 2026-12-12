@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from shuttle_scholar.lesson_resources.domain import AssignmentStatus, ResourceKind
 from shuttle_scholar.management.domain import RateUnit
@@ -117,3 +117,41 @@ class ResourcesResponse(BaseModel):
     candidates: list[ResourceCandidate]
     costs: ResourceCosts
     availability_note: str
+
+
+class LessonVersion(ResourceRequest):
+    lesson_id: ReferenceId
+    version: PositiveNumber
+
+
+class CourtCopyDate(LessonVersion):
+    local_date: date
+    court_names: list[str]
+
+
+class ConfirmedResourcesEditor(BaseModel):
+    resources: ResourcesResponse
+    other_dates: list[CourtCopyDate]
+    preferred_coach_ids: list[str]
+
+
+class ConfirmedResourcesRequest(ResourceRequest):
+    version: PositiveNumber
+    kind: ResourceKind
+    resource_ids: list[ReferenceId]
+    new_court_numbers: list[PositiveNumber] = Field(default_factory=list)
+    other_dates: list[LessonVersion]
+
+    @model_validator(mode="after")
+    def validate_selection(self) -> Self:
+        if len(set(self.resource_ids)) != len(self.resource_ids):
+            raise ValueError("Select each resource only once.")
+        if len({item.lesson_id for item in self.other_dates}) != len(self.other_dates):
+            raise ValueError("Select each lesson only once.")
+        if self.new_court_numbers and self.kind != ResourceKind.COURT:
+            raise ValueError("Court numbers are only used for court bookings.")
+        if self.other_dates and (
+            self.kind != ResourceKind.COURT or not (self.resource_ids or self.new_court_numbers)
+        ):
+            raise ValueError("Select at least one booked court to copy to other dates.")
+        return self

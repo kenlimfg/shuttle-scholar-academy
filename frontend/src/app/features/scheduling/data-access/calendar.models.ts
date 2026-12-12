@@ -9,6 +9,7 @@ export interface CalendarLesson extends Lesson {
   readonly workflow_month: string | null;
   readonly figures: readonly LessonFigures[] | null;
   readonly coach_names: readonly string[];
+  readonly court_names: readonly string[];
   readonly courts_short: number | null;
   readonly coaches_short: number | null;
 }
@@ -32,6 +33,7 @@ export interface CalendarResponse {
 }
 
 export interface DatedLessonRequest {
+  readonly coach_ids?: readonly string[];
   readonly request_id: string;
   readonly local_date: string;
   readonly title: string;

@@ -35,6 +35,27 @@ export class MonthlyPlanApi {
     return this.http.post<MonthlyPlan>(`${this.endpoint(month)}/confirm`, { version });
   }
 
+  reopen(month: string, version: number): Observable<MonthlyPlan> {
+    return this.http.post<MonthlyPlan>(`${this.endpoint(month)}/reopen`, { version });
+  }
+
+  discardRevision(month: string, version: number): Observable<MonthlyPlan> {
+    return this.http.post<MonthlyPlan>(`${this.endpoint(month)}/discard-revision`, { version });
+  }
+
+  saveCourts(
+    month: string,
+    lessonId: string,
+    version: number,
+    courtIds: readonly string[],
+    newNumbers: readonly number[] = [],
+  ): Observable<MonthlyPlan> {
+    return this.http.put<MonthlyPlan>(
+      `${this.endpoint(month)}/lessons/${encodeURIComponent(lessonId)}/courts`,
+      { version, court_ids: courtIds, new_court_numbers: newNumbers },
+    );
+  }
+
   recordReply(
     month: string,
     version: number,

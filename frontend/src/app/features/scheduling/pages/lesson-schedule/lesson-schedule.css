@@ -229,13 +229,54 @@ button:disabled {
   display: none;
 }
 .lesson-list {
+  display: grid;
+  gap: 1rem;
   list-style: none;
   margin: 0.5rem 0;
   padding: 0;
 }
 .lesson-card {
+  border: 1px solid #becdbf;
+  border-radius: 0.8rem;
+  overflow: hidden;
+}
+.lesson-heading {
+  position: relative;
+  padding: 0.8rem 0.9rem;
+  border-bottom: 1px solid var(--border);
+  background: #eff3e8;
+}
+.lesson-body {
+  padding: 0.2rem 0.9rem 0.5rem;
+}
+.assignment-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.45rem 0;
+  border: 0;
+  background: white;
+  color: var(--green);
+  cursor: pointer;
+  text-align: left;
+}
+.assignment-row + .assignment-row {
+  margin-top: 2px;
   border-top: 1px solid var(--border);
-  padding: 0.85rem 0;
+}
+@media (hover: hover) {
+  .assignment-row:hover span:first-child {
+    text-decoration: underline;
+    text-underline-offset: 0.19em;
+  }
+}
+.lesson-title-button::after {
+  position: absolute;
+  inset: 0;
+  content: '';
 }
 .lesson-time {
   font-weight: 650;

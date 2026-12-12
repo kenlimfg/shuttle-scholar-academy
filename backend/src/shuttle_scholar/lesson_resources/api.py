@@ -3,7 +3,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from shuttle_scholar.auth.dependencies import CurrentIdentity, DatabaseSession
+from shuttle_scholar.lesson_resources.domain import ResourceKind
 from shuttle_scholar.lesson_resources.schemas import (
+    ConfirmedResourcesEditor,
+    ConfirmedResourcesRequest,
     LessonSummary,
     ResourcesRequest,
     ResourcesResponse,
@@ -41,3 +44,17 @@ def replace_resources(
     lesson_id: str, body: ResourcesRequest, service: ResourcesService
 ) -> ResourcesResponse:
     return service.replace(lesson_id, body)
+
+
+@router.get("/lessons/{lesson_id}/confirmed-resources")
+def read_confirmed_resources(
+    lesson_id: str, kind: ResourceKind, service: ResourcesService
+) -> ConfirmedResourcesEditor:
+    return service.confirmed_editor(lesson_id, kind)
+
+
+@router.put("/lessons/{lesson_id}/confirmed-resources", status_code=204)
+def save_confirmed_resources(
+    lesson_id: str, body: ConfirmedResourcesRequest, service: ResourcesService
+) -> None:
+    service.save_confirmed(lesson_id, body)

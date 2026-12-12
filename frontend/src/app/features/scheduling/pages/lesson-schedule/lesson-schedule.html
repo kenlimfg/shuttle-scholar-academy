@@ -129,6 +129,7 @@
     @if (assignmentLessonId(); as assignmentId) { @for (id of [assignmentId]; track id) {
     <app-calendar-assignments
       [lessonId]="id"
+      [kind]="assignmentKind()"
       (back)="backFromAssignments(false)"
       (busyChange)="panelBusy.set($event)"
       (saved)="backFromAssignments(true)"
@@ -140,6 +141,7 @@
       (back)="backFromRoster()"
       (busyChange)="panelBusy.set($event)"
       (rosterChanged)="updateCalendarFromRoster($event)"
+      (lessonChanged)="publishedLessonChanged($event.local_date, $event.lesson_id !== null)"
       (addStudent)="openRosterAddition(rosterId)"
     />
     } } @else if (selectedDay(); as day) {
@@ -160,98 +162,126 @@
           [attr.data-lesson-id]="lesson.id"
           [attr.aria-labelledby]="'lesson-title-' + lesson.id"
         >
-          <p class="lesson-time">
-            <time [attr.datetime]="lesson.starts_at">{{lesson.startTimeLabel}}</time> –
-            <time [attr.datetime]="lesson.ends_at">{{lesson.endTimeLabel}}</time>
-            @if (lesson.timeZoneLabel !== schedule.timeZoneLabel) {
-            <span>{{lesson.timeZoneLabel}}</span>
-            }
-          </p>
-          <h3 [id]="'lesson-title-' + lesson.id">
-            @if (owner() && lesson.workflow_month) {
+          <div class="lesson-heading">
+            <p class="lesson-time">
+              <time [attr.datetime]="lesson.starts_at">{{lesson.startTimeLabel}}</time> –
+              <time [attr.datetime]="lesson.ends_at">{{lesson.endTimeLabel}}</time>
+              @if (lesson.timeZoneLabel !== schedule.timeZoneLabel) {
+              <span>{{lesson.timeZoneLabel}}</span>
+              }
+            </p>
+            <h3 [id]="'lesson-title-' + lesson.id">
+              @if (owner() && lesson.workflow_month) {
+              <button
+                type="button"
+                class="lesson-title-button"
+                [id]="'open-lesson-'+lesson.id"
+                (click)="openRoster(lesson)"
+              >
+                {{lesson.title}} <span aria-hidden="true">›</span>
+              </button>
+              } @else { {{lesson.title}} }
+            </h3>
+            <p class="venue">
+              {{lesson.venue_name ?? 'Venue not set'}} · {{lesson.participantLabel}}
+            </p>
+          </div>
+          <div class="lesson-body">
+            @if(lesson.workflow_month) { @let courts = lesson.court_names.join(', '); @let coaches =
+            lesson.coach_names.length ? (lesson.coach_names.length===1 ? 'Coach: ' : 'Coaches: ') +
+            lesson.coach_names.join(', ') : 'No coach assigned'; @if (owner()) {
             <button
               type="button"
-              class="lesson-title-button"
-              [id]="'open-lesson-'+lesson.id"
-              (click)="openRoster(lesson)"
+              class="assignment-row"
+              [id]="'court-' + lesson.id"
+              (click)="openAssignments(lesson, resourceKind.Court)"
+              [attr.aria-label]="'Change courts for ' + lesson.title + ': ' + (courts || 'No courts recorded')"
             >
-              {{lesson.title}} <span aria-hidden="true">›</span>
+              <span>{{courts || 'Add courts'}}</span><span aria-hidden="true">›</span>
             </button>
-            } @else { {{lesson.title}} }
-          </h3>
-          <p class="venue">
-            {{lesson.venue_name ?? 'Venue not set'}} · {{lesson.participantLabel}}
-          </p>
-          @if(lesson.workflow_month) {
-          <p class="coach-names">
-            {{lesson.coach_names.length ? (lesson.coach_names.length===1 ? 'Coach: ' : 'Coaches: ')
-            + lesson.coach_names.join(', ') : 'No coach assigned'}}
-          </p>
-          } @if (owner() && lesson.shortageLabel) {
-          <button type="button" class="shortage-button" (click)="openAssignments(lesson)">
-            <span aria-hidden="true">⚠︎</span> {{lesson.shortageLabel}}
-            <span aria-hidden="true">›</span>
-          </button>
-          } @if (owner() && lesson.workflow_month) {
-          <details class="lesson-finances">
-            <summary>Lesson options</summary>
-            <div class="workflow-actions">
-              <button
-                type="button"
-                class="secondary-button"
-                (click)="openWorkspace(workspaceView.Attendance, lesson)"
-              >
-                Manage bookings and notes
-              </button>
-              <button
-                type="button"
-                class="secondary-button"
-                (click)="openWorkspace(workspaceView.Billing, lesson)"
-              >
-                Billing
-              </button>
-              <button
-                type="button"
-                class="secondary-button"
-                (click)="openWorkspace(workspaceView.LessonResources, lesson)"
-              >
-                Lesson resources
-              </button>
-            </div>
-            @if (lesson.figures; as figures) { @for (figure of figures; track figure.currency) {
-            <div class="figures-row">
-              <span
-                >Income
-                <strong
-                  >{{ money(figure.attributable_income_minor, figure.currency) }}</strong
-                ></span
-              >
-              <span
-                >{{ figure.unknown_confirmed_cost_count ? 'Known costs' : 'Costs' }}
-                <strong>{{ costs(figure) }}</strong></span
-              >
-              <span
-                >Estimated profit
-                <strong>{{ money(figure.estimated_profit_minor, figure.currency) }}</strong></span
-              >
-            </div>
-            @if (figure.unknown_confirmed_cost_count || figure.unpriced_booking_count) {
-            <p class="warning">
-              Incomplete: {{ figure.unknown_confirmed_cost_count }} confirmed costs and {{
-              figure.unpriced_booking_count }} booking prices are unknown.
-            </p>
+            <button
+              type="button"
+              class="assignment-row"
+              [id]="'coach-' + lesson.id"
+              (click)="openAssignments(lesson, resourceKind.Coach)"
+              [attr.aria-label]="'Change coaches for ' + lesson.title + ': ' + coaches"
+            >
+              <span>{{lesson.coach_names.length ? coaches : 'Add teaching coaches'}}</span
+              ><span aria-hidden="true">›</span>
+            </button>
+            } @else {
+            <p class="coach-names">{{courts || 'No courts recorded'}}</p>
+            <p class="coach-names">{{coaches}}</p>
+            } } @if (owner() && lesson.shortageLabel) {
+            <button
+              type="button"
+              class="shortage-button"
+              (click)="openAssignments(lesson, lesson.courts_short ? resourceKind.Court : resourceKind.Coach)"
+            >
+              <span aria-hidden="true">⚠︎</span> {{lesson.shortageLabel}}
+              <span aria-hidden="true">›</span>
+            </button>
+            } @if (owner() && lesson.workflow_month) {
+            <details class="lesson-finances">
+              <summary>Lesson options</summary>
+              <div class="workflow-actions">
+                <button
+                  type="button"
+                  class="secondary-button"
+                  (click)="openWorkspace(workspaceView.Attendance, lesson)"
+                >
+                  Manage bookings and notes
+                </button>
+                <button
+                  type="button"
+                  class="secondary-button"
+                  (click)="openWorkspace(workspaceView.Billing, lesson)"
+                >
+                  Billing
+                </button>
+                <button
+                  type="button"
+                  class="secondary-button"
+                  (click)="openWorkspace(workspaceView.LessonResources, lesson)"
+                >
+                  Lesson resources
+                </button>
+              </div>
+              @if (lesson.figures; as figures) { @for (figure of figures; track figure.currency) {
+              <div class="figures-row">
+                <span
+                  >Income
+                  <strong
+                    >{{ money(figure.attributable_income_minor, figure.currency) }}</strong
+                  ></span
+                >
+                <span
+                  >{{ figure.unknown_confirmed_cost_count ? 'Known costs' : 'Costs' }}
+                  <strong>{{ costs(figure) }}</strong></span
+                >
+                <span
+                  >Estimated profit
+                  <strong>{{ money(figure.estimated_profit_minor, figure.currency) }}</strong></span
+                >
+              </div>
+              @if (figure.unknown_confirmed_cost_count || figure.unpriced_booking_count) {
+              <p class="warning">
+                Incomplete: {{ figure.unknown_confirmed_cost_count }} confirmed costs and {{
+                figure.unpriced_booking_count }} booking prices are unknown.
+              </p>
+              }
+              <p class="field-help">
+                Proposed costs excluded: {{ money(figure.proposed_resource_cost_minor,
+                figure.currency) }} known, {{ figure.unknown_proposed_cost_count }} unknown.
+              </p>
+              } } @else {
+              <p class="field-help">Figures unavailable for this lesson.</p>
+              }
+            </details>
+            } @else if (owner()) {
+            <p class="field-help">This lesson is read-only. Figures unavailable for this lesson.</p>
             }
-            <p class="field-help">
-              Proposed costs excluded: {{ money(figure.proposed_resource_cost_minor,
-              figure.currency) }} known, {{ figure.unknown_proposed_cost_count }} unknown.
-            </p>
-            } } @else {
-            <p class="field-help">Figures unavailable for this lesson.</p>
-            }
-          </details>
-          } @else if (owner()) {
-          <p class="field-help">This lesson is read-only. Figures unavailable for this lesson.</p>
-          }
+          </div>
         </article>
       </li>
       } @empty {

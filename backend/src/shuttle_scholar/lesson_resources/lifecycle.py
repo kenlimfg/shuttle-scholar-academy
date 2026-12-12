@@ -1,12 +1,33 @@
+from collections.abc import Sequence
+from uuid import uuid4
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from shuttle_scholar.lesson_resources.domain import AssignmentStatus, ResourceCost
 from shuttle_scholar.management.domain import RateUnit
-from shuttle_scholar.persistence.models import LessonRecord, LessonResourceRecord
+from shuttle_scholar.persistence.models import CoachRecord, LessonRecord, LessonResourceRecord
 
 
 class ResourceAllocationLifecycle:
+    @staticmethod
+    def assign_teaching_coaches(
+        session: Session, lesson: LessonRecord, coaches: Sequence[CoachRecord]
+    ) -> None:
+        for coach in coaches:
+            session.add(
+                LessonResourceRecord(
+                    id=str(uuid4()),
+                    business_id=lesson.business_id,
+                    lesson_id=lesson.id,
+                    coach_id=coach.id,
+                    status=AssignmentStatus.CONFIRMED.value,
+                    name=coach.name,
+                    rate_amount_minor=coach.rate_amount_minor,
+                    rate_unit=coach.rate_unit,
+                )
+            )
+
     @staticmethod
     def require_reconfirmation(session: Session, business_id: str, lesson_ids: list[str]) -> None:
         if not lesson_ids:

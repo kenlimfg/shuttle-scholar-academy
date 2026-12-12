@@ -96,6 +96,94 @@ def allocator(client: TestClient, owner: SessionResponse) -> Allocator:
     return Allocator(client, owner)
 
 
+def test_copy_only_booked_courts_to_matching_dates_is_atomic(allocator: Allocator) -> None:
+    source = allocator.planner.source(with_venue=True)
+    other = allocator.planner.source(with_venue=True)
+    court = allocator.court(source)
+    proposed = allocator.court(source, "Court B")
+    coach = allocator.coach()
+    plan = allocator.planner.generate("2026-12")
+    regular = [row for row in plan.lessons if row.recurring_slot_id == record_id(source.slot)]
+    wrong_class = next(
+        row for row in plan.lessons if row.recurring_slot_id == record_id(other.slot)
+    )
+    first = allocator.read(regular[0].id)
+    second = allocator.save(
+        allocator.read(regular[1].id),
+        assignments=[
+            assignment("coach", coach),
+            assignment("court", proposed, "proposed"),
+            assignment("court", court, "proposed", {"amount_minor": 2300, "unit": "lesson"}),
+        ],
+    )
+    path = f"/api/v1/lessons/{first.lesson.id}/confirmed-resources"
+    editor = allocator.client.get(path, params={"kind": "court"})
+    assert editor.status_code == 200
+    assert {row["lesson_id"] for row in editor.json()["other_dates"]} == {
+        row.id for row in regular[1:]
+    }
+
+    def save(target_id: str, version: int) -> httpx.Response:
+        response: httpx.Response = allocator.client.put(
+            path,
+            headers=allocator.catalog.headers,
+            json={
+                "version": first.version,
+                "kind": "court",
+                "resource_ids": [record_id(court)],
+                "other_dates": [{"lesson_id": target_id, "version": version}],
+            },
+        )
+        return response
+
+    assert save(wrong_class.id, 1).status_code == 409
+    assert save(second.lesson.id, second.version - 1).status_code == 409
+    assert allocator.read(first.lesson.id) == first
+    assert save(second.lesson.id, second.version).status_code == 204
+    assert allocator.read(first.lesson.id).capacity[0].confirmed == 1
+    updated = allocator.read(second.lesson.id)
+    assert updated.capacity[0].confirmed == 1 and updated.capacity[0].proposed == 1
+    assert updated.capacity[1].confirmed == 1
+    assert (
+        next(
+            row for row in updated.assignments if row.resource_id == record_id(court)
+        ).estimated_cost_minor
+        == 2300
+    )
+    assert allocator.read(regular[2].id).assignments == []
+    assert allocator.client.get(
+        f"/api/v1/lessons/{regular[2].id}/confirmed-resources", params={"kind": "coach"}
+    ).json()["preferred_coach_ids"] == [record_id(coach)]
+
+
+def test_unlisted_court_numbers_use_the_lesson_venue_and_do_not_invent_rates(
+    allocator: Allocator,
+) -> None:
+    source = allocator.planner.source(with_venue=True)
+    known = allocator.court(source, name="17", rate=4500)
+    plan = allocator.planner.generate("2026-12")
+    for lesson in plan.lessons[:2]:
+        path = f"/api/v1/lessons/{lesson.id}/confirmed-resources"
+        response = allocator.client.put(
+            path,
+            headers=allocator.catalog.headers,
+            json={
+                "version": allocator.read(lesson.id).version,
+                "kind": "court",
+                "resource_ids": [],
+                "new_court_numbers": [17, 18, 18],
+                "other_dates": [],
+            },
+        )
+        assert response.status_code == 204
+        bookings = allocator.read(lesson.id)
+        assert {row.name for row in bookings.assignments} == {"17", "Court 18"}
+        assert any(row.resource_id == record_id(known) for row in bookings.assignments)
+        assert bookings.costs.confirmed.known_amount_minor == 4500
+        assert bookings.costs.confirmed.unknown_count == 1
+    assert len(allocator.catalog.client.get("/api/v1/courts").json()["items"]) == 2
+
+
 def test_seventh_student_needs_second_court_and_coach_with_manual_confirmation(
     allocator: Allocator,
 ) -> None:
@@ -229,6 +317,73 @@ def test_closure_and_source_removal_release_resources_and_require_reconfirmation
     source.slot = allocator.catalog.update("recurring-slots", source.slot, is_active=True)
     allocator.planner.generate(plan.month, plan.version)
     assert allocator.read(first.id).assignments[0].status == AssignmentStatus.PROPOSED
+
+
+@pytest.mark.parametrize("after_skip", ["undo", "change_time", "publish"])
+def test_one_date_skip_can_restore_unchanged_draft_bookings(
+    allocator: Allocator, after_skip: str
+) -> None:
+    source = allocator.planner.source(with_venue=True)
+    court = allocator.court(source)
+    coach = allocator.coach()
+    alternative = allocator.coach("Unconfirmed coach")
+    plan = allocator.planner.generate("2080-01")
+    first = plan.lessons[0]
+    arrangements = [
+        assignment("court", court),
+        assignment("coach", coach),
+        assignment("coach", alternative, "proposed"),
+    ]
+    allocator.save(allocator.read(first.id), assignments=arrangements)
+    body: dict[str, object] = {
+        "version": allocator.planner.read(plan.month).version,
+        "recurring_slot_id": record_id(source.slot),
+        "start_date": first.local_date.isoformat(),
+        "end_date": first.local_date.isoformat(),
+        "closed": True,
+        "keep_assignments": True,
+    }
+    assert (
+        allocator.planner.request(
+            plan.month, "closures", {**body, "recurring_slot_id": None}
+        ).status_code
+        == 422
+    )
+    skipped = allocator.planner.plan(allocator.planner.request(plan.month, "closures", body))
+    if after_skip == "change_time":
+        allocator.catalog.update("recurring-slots", source.slot, start_time="18:30")
+        skipped = allocator.planner.generate(plan.month, skipped.version)
+    if after_skip == "publish":
+        saved = allocator.planner.plan(
+            allocator.planner.request(plan.month, "confirm", {"version": skipped.version})
+        )
+        reopened = allocator.client.post(
+            f"/api/v1/monthly-plans/{plan.month}/reopen",
+            headers=allocator.catalog.headers,
+            json={"version": saved.version},
+        )
+        skipped = allocator.planner.plan(reopened)
+    restored = allocator.planner.plan(
+        allocator.planner.request(
+            plan.month,
+            "closures",
+            {
+                **body,
+                "version": skipped.version,
+                "closed": False,
+            },
+        )
+    )
+    allocator.planner.plan(
+        allocator.planner.request(plan.month, "confirm", {"version": restored.version})
+    )
+    rows = {row.resource_id: row.status for row in allocator.read(first.id).assignments}
+    expected = AssignmentStatus.CONFIRMED if after_skip == "undo" else AssignmentStatus.PROPOSED
+    assert rows == {
+        record_id(court): expected,
+        record_id(coach): expected,
+        record_id(alternative): AssignmentStatus.PROPOSED,
+    }
 
 
 @pytest.mark.parametrize("change", ["time", "venue"])

@@ -165,7 +165,7 @@ def test_p07_upgrade_preserves_moves_attendance_prices_and_creates_no_financial_
             assert session.scalar(text("PRAGMA foreign_key_check")) is None
             assert (
                 session.scalar(text("SELECT version_num FROM alembic_version"))
-                == "0011_advance_notice"
+                == "0014_lesson_changes"
             )
     finally:
         database.close()

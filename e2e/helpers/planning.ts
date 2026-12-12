@@ -41,6 +41,7 @@ export enum PlanAction {
   Selections = 'selections',
   Closures = 'closures',
   Confirm = 'confirm',
+  Reopen = 'reopen',
 }
 
 export enum BillingFrequency {
@@ -390,7 +391,9 @@ export async function performPlanAction(
   perform: () => Promise<void>,
 ): Promise<MonthlyPlan> {
   const method: string =
-    action === PlanAction.Generate || action === PlanAction.Confirm ? 'POST' : 'PUT';
+    action === PlanAction.Generate || action === PlanAction.Confirm || action === PlanAction.Reopen
+      ? 'POST'
+      : 'PUT';
   const responsePromise: Promise<Response> = page.waitForResponse(
     (response: Response): boolean =>
       new URL(response.url()).pathname === `/api/v1/monthly-plans/${month}/${action}` &&

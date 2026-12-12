@@ -18,6 +18,7 @@ import { CatalogApi } from '../../data-access/catalog-api';
 import {
   CatalogList,
   ClassTypeRecord,
+  CoachRecord,
   RecurringSlotInput,
   RecurringSlotRecord,
   StudentRecord,
@@ -39,6 +40,7 @@ interface SlotControls {
   readonly notes: FormControl<string>;
 }
 interface SlotReferences {
+  readonly coaches: CatalogList<CoachRecord>;
   readonly classTypes: CatalogList<ClassTypeRecord>;
   readonly venues: CatalogList<VenueRecord>;
   readonly students: CatalogList<StudentRecord>;
@@ -87,6 +89,8 @@ export class RegularClasses {
   protected readonly listStatus: typeof ListStatus = ListStatus;
   protected readonly classTypes: WritableSignal<readonly ClassTypeRecord[]> = signal([]);
   protected readonly venues: WritableSignal<readonly VenueRecord[]> = signal([]);
+  protected readonly coaches: WritableSignal<readonly CoachRecord[]> = signal([]);
+  protected readonly usualCoachIds: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   protected readonly students: WritableSignal<readonly StudentRecord[]> = signal([]);
   protected readonly membershipSaving: WritableSignal<boolean> = signal(false);
   protected readonly membershipMessage: WritableSignal<string> = signal('');
@@ -147,6 +151,7 @@ export class RegularClasses {
       classTypes: this.api.classTypes.list(true),
       venues: this.api.venues.list(true),
       students: this.api.students.list(false),
+      coaches: this.api.coaches.list(true),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -154,6 +159,7 @@ export class RegularClasses {
           this.classTypes.set(references.classTypes.items);
           this.venues.set(references.venues.items);
           this.students.set(references.students.items);
+          this.coaches.set(references.coaches.items);
           this.referencesReady.set(true);
         },
         error: (): void => this.referencesError.set(true),
@@ -212,6 +218,20 @@ export class RegularClasses {
       this.weekdays.find((option: WeekdayOption): boolean => option.value === day)?.label ?? ''
     );
   }
+
+  protected teachingCoachNames(slot: RecurringSlotRecord): string {
+    return this.coaches()
+      .filter((coach: CoachRecord): boolean => slot.usual_coach_ids?.includes(coach.id) ?? false)
+      .map((coach: CoachRecord): string => coach.name)
+      .join(', ');
+  }
+
+  protected toggleCoach(id: string, checked: boolean): void {
+    const ids: Set<string> = new Set(this.usualCoachIds());
+    if (checked) ids.add(id);
+    else ids.delete(id);
+    this.usualCoachIds.set(ids);
+  }
   protected classTypeName(id: string): string {
     return (
       this.classTypes().find((type: ClassTypeRecord): boolean => type.id === id)?.name ??
@@ -238,6 +258,7 @@ export class RegularClasses {
       return;
     }
     this.editor.save({
+      usual_coach_ids: [...this.usualCoachIds()],
       name: values.name,
       class_type_id: values.class_type_id,
       venue_id: optionalText(values.venue_id),
@@ -251,6 +272,7 @@ export class RegularClasses {
 
   private populateForm(record: RecurringSlotRecord | null): void {
     this.formError.set(null);
+    this.usualCoachIds.set(new Set(record?.usual_coach_ids));
     this.form.reset({
       name: record?.name ?? '',
       class_type_id: record?.class_type_id ?? '',

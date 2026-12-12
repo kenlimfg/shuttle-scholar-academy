@@ -57,6 +57,7 @@ const sampleResponse: CalendarResponse = {
       time_zone: 'Asia/Singapore',
       workflow_month: '2026-12',
       coach_names: ['Mei Lin'],
+      court_names: ['Court 1'],
       courts_short: 1,
       coaches_short: 0,
       figures: [lessonFigures],
@@ -368,7 +369,7 @@ describe('Lesson schedule', (): void => {
     expect(day.querySelector('app-calendar-assignments')).not.toBeNull();
     expect(navigation.request()).toBeNull();
     http
-      .expectOne('/api/v1/lessons/sample-lesson-001/resources')
+      .expectOne('/api/v1/lessons/sample-lesson-001/confirmed-resources?kind=court')
       .flush(null, { status: 503, statusText: 'Unavailable' });
     await fixture.whenStable();
     expect(day.querySelector('[role="alert"]')).not.toBeNull();
@@ -403,6 +404,7 @@ describe('Lesson schedule', (): void => {
         {
           id: 'regular',
           name: 'Juniors',
+          usual_coach_ids: ['teaching-coach'],
           class_type_id: 'junior',
           venue_id: 'hall',
           start_time: '15:30',
@@ -412,6 +414,7 @@ describe('Lesson schedule', (): void => {
       'class-types': [{ id: 'junior', name: 'Junior group' }],
       venues: [{ id: 'hall', name: 'Sports hall' }],
       students: [{ id: 'maya', name: 'Maya', recurring_slot_ids: ['regular'] }],
+      coaches: [{ id: 'teaching-coach', name: 'Regular teacher' }],
     })) {
       http.expectOne('/api/v1/' + path + '?include_inactive=false').flush({ items });
     }
@@ -433,6 +436,7 @@ describe('Lesson schedule', (): void => {
       class_type_id: 'junior',
       venue_id: 'hall',
       student_ids: ['maya'],
+      coach_ids: ['teaching-coach'],
     });
     first.error(new ProgressEvent('error'));
     await fixture.whenStable();

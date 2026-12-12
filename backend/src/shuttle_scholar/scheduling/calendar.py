@@ -33,6 +33,7 @@ class CalendarLesson(BaseModel):
     workflow_month: str | None
     figures: list[LessonFigures] | None
     coach_names: list[str]
+    court_names: list[str]
     courts_short: int | None
     coaches_short: int | None
 
@@ -121,6 +122,7 @@ class CalendarService:
                         workflow_month=plan.month if plan is not None else None,
                         figures=None,
                         coach_names=[],
+                        court_names=[],
                         courts_short=None,
                         coaches_short=None,
                     )
@@ -139,9 +141,9 @@ class CalendarService:
         lessons_by_date: dict[date, list[CalendarLesson]] = {}
         for lesson in lessons:
             lessons_by_date.setdefault(lesson.local_date, []).append(lesson)
-        status = (
+        month_plan = (
             self.session.scalar(
-                select(MonthlyPlanRecord.status).where(
+                select(MonthlyPlanRecord).where(
                     MonthlyPlanRecord.business_id == business.id,
                     MonthlyPlanRecord.month == selected_month,
                     MonthlyPlanRecord.draft_prepared.is_(True),
@@ -153,7 +155,13 @@ class CalendarService:
         return CalendarResponse(
             month=selected_month,
             today=today,
-            plan_status=PlanStatus(status) if status else None,
+            plan_status=(
+                PlanStatus.DRAFT
+                if month_plan.revision is not None
+                else PlanStatus(month_plan.status)
+            )
+            if month_plan
+            else None,
             data_mode=self.data_mode,
             business_timezone=business.timezone,
             lesson_count=len(lessons),
@@ -190,17 +198,18 @@ class CalendarService:
             .order_by(LessonResourceRecord.name, LessonResourceRecord.id)
         )
         coaches: dict[str, list[str]] = {}
-        courts: dict[str, int] = {}
+        courts: dict[str, list[str]] = {}
         for lesson_id, coach_id, name in assignments:
             if coach_id is not None:
                 coaches.setdefault(lesson_id, []).append(name)
             else:
-                courts[lesson_id] = courts.get(lesson_id, 0) + 1
+                courts.setdefault(lesson_id, []).append(name)
         for lesson in lessons:
             source = planned.get(lesson.id)
             if source is None:
                 continue
             lesson.coach_names = coaches.get(lesson.id, [])
+            lesson.court_names = courts.get(lesson.id, [])
             if owner:
                 required_courts = required_resources(
                     lesson.participant_count,
@@ -211,6 +220,6 @@ class CalendarService:
                     source.players_per_coach_override or source.players_per_coach,
                 )
                 if required_courts is not None:
-                    lesson.courts_short = max(0, required_courts - courts.get(lesson.id, 0))
+                    lesson.courts_short = max(0, required_courts - len(lesson.court_names))
                 if required_coaches is not None:
                     lesson.coaches_short = max(0, required_coaches - len(lesson.coach_names))

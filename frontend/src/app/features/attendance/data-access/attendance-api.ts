@@ -11,6 +11,10 @@ import {
   AttendanceRoster,
   MoveInput,
   MoveResult,
+  WeeklyMoveOption,
+  LessonChangeInput,
+  LessonChangePreview,
+  ChangedLesson,
 } from './attendance.models';
 
 @Injectable({ providedIn: 'root' })
@@ -46,6 +50,31 @@ export class AttendanceApi {
       `/api/v1/participants/${encodeURIComponent(participantId)}/move`,
       input,
     );
+  }
+
+  moveOptions(participantId: string, month: string): Observable<readonly WeeklyMoveOption[]> {
+    return this.http.get<readonly WeeklyMoveOption[]>(
+      `/api/v1/participants/${encodeURIComponent(participantId)}/move-options`,
+      { params: { month } },
+    );
+  }
+
+  previewLessonChange(lessonId: string, input: LessonChangeInput): Observable<LessonChangePreview> {
+    return this.http.post<LessonChangePreview>(
+      `/api/v1/lessons/${encodeURIComponent(lessonId)}/change-preview`,
+      input,
+    );
+  }
+
+  changeLesson(
+    lessonId: string,
+    input: LessonChangeInput,
+    token: string,
+  ): Observable<ChangedLesson> {
+    return this.http.post<ChangedLesson>(`/api/v1/lessons/${encodeURIComponent(lessonId)}/change`, {
+      ...input,
+      token,
+    });
   }
 
   markRoster(

@@ -1,56 +1,95 @@
-<button type="button" class="back" [disabled]="saving() || edits().size > 0" (click)="back.emit()">
+<button type="button" class="back" [disabled]="saving() || dirty()" (click)="back.emit()">
   ← Back to day
 </button>
-<h2>Courts and coaches</h2>
-@if (data(); as record) {
+<h2>{{kind() === court ? 'Courts' : 'Teaching coaches'}}</h2>
+@if (editor(); as info) { @let record = info.resources;
 <p>
-  <strong>{{record.lesson.title}}</strong> · {{record.lesson.participant_count}} expected<br />{{record.lesson.venue_name
-  ?? 'Venue not set'}}
+  <strong>{{record.lesson.title}}</strong><br />{{when()}}<br />{{record.lesson.venue_name ?? 'Venue
+  not set'}} · {{record.lesson.participant_count}} expected
 </p>
-<p>
-  Tick the courts and coaches you have booked for this lesson. This records your arrangements; it
-  does not contact the venue.
-</p>
-@for (capacity of record.capacity; track capacity.kind) {
 <fieldset [disabled]="saving() || stale()">
-  <legend>
-    {{capacity.kind === court ? 'Courts' : 'Coaches'}} · {{capacity.required === null ? 'Capacity
-    not set' : capacity.required + ' needed'}}
-  </legend>
-  @for (choice of choicesFor(capacity.kind); track choice.key) {
-  <label
-    ><input
+  <legend>{{kind() === court ? 'Which courts did the venue confirm?' : 'Who’s teaching?'}}</legend>
+  @for (capacity of record.capacity; track capacity.kind) { @if(capacity.kind === kind() &&
+  capacity.required !== null) {
+  <p>
+    {{capacity.required}} {{kind() === court ? (capacity.required === 1 ? 'court' : 'courts') :
+    (capacity.required === 1 ? 'coach' : 'coaches')}} needed
+  </p>
+  } } @for (choice of choices(); track choice.resource_id) {
+  <label>
+    <input
       type="checkbox"
       [checked]="selected(choice)"
       [disabled]="!choice.eligible && !selected(choice)"
       (change)="toggle(choice)"
     />
     <span
-      >{{choice.name}} @if (!choice.eligible) { <small>Not active at this venue</small> } @for
-      (conflict of choice.conflicts; track conflict.lesson_id) {
-      <small>Also assigned to {{conflict.title}} at this time</small> }
+      >{{choice.name}} @if(kind() === court && !record.lesson.venue_id) {
+      <small>{{choice.venue_name}}</small> } @if (!choice.eligible) {
+      <small>Not active at this venue</small> } @for (conflict of choice.conflicts; track
+      conflict.lesson_id) {
+      <small>Also assigned to {{conflict.title}} at this time</small>
+      }
     </span>
   </label>
-  } @empty {
+  } @empty { @if(kind() !== court || !record.lesson.venue_id) {
   <p>
-    No {{ capacity.kind === court ? 'courts at this venue' : 'coaches' }} to choose from. Add them
-    in Settings first.
+    No {{kind() === court ? 'courts at this venue' : 'coaches'}} to choose from. Add them in
+    Settings first.
   </p>
+  } } @if(kind() === court && record.lesson.venue_id) {
+  <details [open]="!choices().length">
+    <summary>Other court numbers</summary>
+    <label for="calendar-court-numbers">Booked court numbers</label>
+    <input
+      #numbers
+      id="calendar-court-numbers"
+      type="text"
+      placeholder="e.g. 17, 18"
+      [value]="numberEntry()"
+      (input)="enterNumbers(numbers.value)"
+      aria-describedby="court-number-hint"
+      [attr.aria-invalid]="extraNumbers() === null"
+    />
+    <p id="court-number-hint">Separate numbers with commas. New courts have no rate set.</p>
+    @if(extraNumbers() === null) {
+    <p role="alert">Enter positive whole court numbers separated by commas.</p>
+    }
+  </details>
   }
 </fieldset>
+@if(kind() === court && info.other_dates.length) {
+<details>
+  <summary>Also use these courts on other dates</summary>
+  <fieldset [disabled]="saving() || stale()">
+    <legend>Other dates confirmed by the venue</legend>
+    <p>Only the dates you select will have their booked courts replaced.</p>
+    @for (target of info.other_dates; track target.lesson_id) {
+    <label
+      ><input
+        type="checkbox"
+        [value]="target.lesson_id"
+        [checked]="copyDates().has(target.lesson_id)"
+        (change)="toggleDate(target.lesson_id)"
+      />
+      <span
+        >{{ target.local_date | date:'EEE, d MMM y' }}<small
+          >{{target.court_names.join(', ') || 'No courts recorded'}}</small
+        ></span
+      >
+    </label>
+    }
+  </fieldset>
+</details>
 }
 <div class="actions">
-  <button
-    type="button"
-    class="primary"
-    [disabled]="!edits().size || saving() || stale()"
-    (click)="save()"
-  >
-    {{ saving() ? 'Saving…' : 'Save assignments' }}
+  <button type="button" class="primary" [disabled]="!canSave()" (click)="save()">
+    {{saving() ? 'Saving…' : kind() === court ? 'Save courts' : 'Save coaches'}}
+    @if(copyDates().size) { for {{copyDates().size + 1}} lessons }
   </button>
-  @if (edits().size) {
+  @if (dirty()) {
   <button type="button" [disabled]="saving()" (click)="load()">
-    {{ stale() ? 'Discard and reload' : 'Discard changes' }}
+    {{stale() ? 'Discard and reload' : 'Discard changes'}}
   </button>
   }
 </div>
@@ -58,4 +97,4 @@
 <p role="status">Loading bookings…</p>
 } @if(error()) {
 <p role="alert">{{error()}}</p>
-@if(!data()) { <button type="button" (click)="load()">Retry</button> } }
+@if(!editor()) { <button type="button" (click)="load()">Retry</button> } }

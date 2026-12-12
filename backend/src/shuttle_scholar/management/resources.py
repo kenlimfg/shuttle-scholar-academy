@@ -18,6 +18,7 @@ from shuttle_scholar.persistence.models import (
     ClassTypeRecord,
     CoachRecord,
     CourtRecord,
+    RecurringSlotCoachRecord,
     RecurringSlotRecord,
     VenueRecord,
 )
@@ -167,6 +168,21 @@ class ResourceService(OwnerCatalogAccess):
     def update_coach(self, record_id: str, fields: CoachUpdate) -> CoachRecord:
         record = self.get_coach(record_id)
         self.check_version(record, fields.version)
+        if record.is_active and not fields.is_active:
+            slot_name = self.session.scalar(
+                select(RecurringSlotRecord.name)
+                .join(RecurringSlotCoachRecord)
+                .where(
+                    RecurringSlotRecord.business_id == self.business_id,
+                    RecurringSlotRecord.is_active.is_(True),
+                    RecurringSlotCoachRecord.coach_id == record.id,
+                )
+                .limit(1)
+            )
+            if slot_name is not None:
+                raise CatalogConflict(
+                    f"Remove this coach from the usual coaches for {slot_name} first."
+                )
         self._set_coach_fields(record, fields)
         self.commit(record)
         return record

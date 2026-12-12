@@ -1,7 +1,7 @@
 <div class="page-heading">
   <div>
     <h1>Regular classes</h1>
-    <p class="page-copy">Set the usual weekly time, venue, and students for each class.</p>
+    <p class="page-copy">Set the usual weekly time, venue, teaching coaches, and students.</p>
   </div>
   <button
     class="primary-button"
@@ -43,7 +43,7 @@
 </div>
 } @if (referencesError()) {
 <div class="form-message error-message" role="alert">
-  Unable to load class types, venues, or students.
+  Unable to load options for regular classes.
   <button class="secondary-button" type="button" (click)="loadReferences()">Retry options</button>
 </div>
 }
@@ -76,7 +76,9 @@
         minutes
       </p>
       <p>{{ classTypeName(record.class_type_id) }}</p>
-      @if (referencesReady() && record.is_active) {
+      @if (teachingCoachNames(record); as names) {
+      <p>Usual teaching coaches: {{ names }}</p>
+      } @if (referencesReady() && record.is_active) {
       <details class="usual-students">
         <summary>Usual students ({{ usualStudents(record.id, true).length }})</summary>
         @for (student of usualStudents(record.id, true); track student.id) {
@@ -207,6 +209,22 @@
           <label for="slot-notes">Notes</label
           ><textarea id="slot-notes" formControlName="notes" maxlength="2000"></textarea>
         </div>
+        <fieldset class="field">
+          <legend>Usual teaching coaches</legend>
+          @for (coach of coaches(); track coach.id) { @if (coach.is_active ||
+          usualCoachIds().has(coach.id)) {
+          <label class="checkbox-label"
+            ><input
+              #teaching
+              type="checkbox"
+              [checked]="usualCoachIds().has(coach.id)"
+              (change)="toggleCoach(coach.id, teaching.checked)"
+            />{{ coach.name }}{{ coach.is_active ? '' : ' (inactive)' }}</label
+          >
+          } } @empty {
+          <p>No coaches set up yet.</p>
+          }
+        </fieldset>
         @if (formError(); as error) {
         <p class="form-message error-message" role="alert">{{ error }}</p>
         }

@@ -75,17 +75,17 @@ Sign in as an owner and open **Settings** to define class types, venues, courts,
 
 Use **Settings → Participation types** to add and rename the ways students join lessons. A rename updates labels on existing bookings and attendance history after you acknowledge the warning; saved fees and payments stay unchanged. Each custom type uses either the lesson fee or an explicit fee. Deactivate a custom type to stop offering it for new bookings while retaining its history.
 
-Use **Regular classes** for weekly times and each class’s **Usual students** list. Use **Settings → Students** for contact details, billing preference, and usual classes. These supply defaults for monthly planning. Archive records instead of deleting them; **Show inactive** exposes archived records for editing and restoration. Active catalog dependants must be moved or archived before their resource can be archived. Saved lesson assignments retain an inactive-resource warning. If another operator saves first, your draft remains visible until you choose **Reload latest**.
+Use **Regular classes** for weekly times, usual teaching coaches and each class’s **Usual students** list. Teaching defaults apply to new lessons; substitutions apply only to the selected date. Use **Settings → Students** for contact details, billing preference, and usual classes. These supply defaults for monthly planning. Archive records instead of deleting them; **Show inactive** exposes archived records for editing and restoration. Active catalog dependants must be moved or archived before their resource can be archived. Saved lesson assignments retain an inactive-resource warning. If another operator saves first, your draft remains visible until you choose **Reload latest**.
 
 ## Calendar and phone access
 
-**Calendar** opens the current business month. Choose a date for its lessons, then a lesson for the student list. Owners can record attendance, undo a mark, add a student, or handle advance notice directly. Select a shortage warning to record booked courts or coaches; these actions do not make external reservations. **Add lesson** creates one dated lesson without changing the weekly schedule. Other options, including billing and finances, remain available. See the [calendar and phone workflow details](docs/calendar.md).
+**Calendar** opens the current business month. Choose a date for its lessons, then a lesson for the student list. Owners can record attendance, undo a mark, add a student, or handle advance notice directly. Select the court or coach row to record arrangements even when there is no shortage. Only explicitly selected matching dates share a court booking; no action reserves a venue. **Add lesson** creates one dated lesson without changing the weekly schedule. Other options, including billing and finances, remain available. See the [calendar and phone workflow details](docs/calendar.md).
 
 ## Monthly planning
 
 Use **Plan [month]** beside the calendar month heading. The app prepares a draft from regular classes, with usual dates preselected and student replies tracked separately. Untick unavailable dates or skip the month for one student; confirm their listed dates once they reply. The main checklist saves changes as you go. Use **Continue planning** to return to the draft. Date closures, rebuilding the draft, and detailed selections remain available under planning tools.
 
-**Confirm [month]** publishes active, open lessons to Calendar and freezes this draft against further rebuilding. It does not create charges or record attendance. Plans use current defaults rather than reconstructing historical enrolments. See the [monthly planning details](docs/monthly-planning.md).
+**Skip lesson** and **Undo skip** apply to just one class on one date. **Confirm [month]** publishes active, open lessons. If replies are outstanding, review them or confirm anyway; publishing does not record replies, attendance, or charges. Use **Re-open plan** to draft corrections without taking lessons off the calendar. Confirm again to apply them, or discard the draft. Plans use current defaults rather than reconstructing historical enrolments. See the [monthly planning details](docs/monthly-planning.md).
 
 ## Lesson resources
 
@@ -97,7 +97,7 @@ Capacity and rate overrides apply to the selected lesson. Cost estimates disting
 
 For last-minute joiners, open a lesson in Calendar and choose **Add student** on the roster. Register a new student inline when needed. **Attendance** also lets you add an existing student for one date and mark attendance. Trials require an explicit fee; enter zero for a free trial. An ad hoc booking can use the lesson's saved fee. These actions do not change usual classes or record payment.
 
-Open the student's **Booking details → Move student** to choose another confirmed lesson, including a date in another month. The original booking and its missed-lesson status remain linked to the replacement. An unused excluded date can receive a move without losing the original planning exclusion. Review class suitability and resource capacity before moving. See the [attendance details](docs/attendance.md).
+From an upcoming lesson’s roster, expand the student’s name and choose **Move student** to record an agreed replacement, including one in another month. Use **Lesson options** on the roster to preview a whole-class reschedule or cancellation before applying it. The original booking and its missed-lesson status remain linked to the replacement. An unused excluded date can receive a move without losing the original planning exclusion. Review class suitability and resource capacity before moving. See the [attendance details](docs/attendance.md).
 
 ## Charges and receipts
 

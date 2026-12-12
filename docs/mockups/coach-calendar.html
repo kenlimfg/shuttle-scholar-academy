@@ -648,20 +648,22 @@
       }
       .d-agenda {
         display: grid;
+        gap: 1rem;
       }
       .d-lesson {
-        position: relative;
         min-width: 0;
-        padding: 1rem 0 1.05rem;
-        border-top: 1px solid #dce3da;
+        overflow: hidden;
+        border: 1px solid #becdbf;
+        border-radius: 0.8rem;
       }
       .d-lesson-link {
         display: grid;
         width: 100%;
         gap: 0.38rem;
-        padding: 0;
+        padding: 0.8rem 0.9rem;
         border: 0;
-        background: transparent;
+        border-bottom: 1px solid var(--rule);
+        background: var(--tint);
         color: inherit;
         text-align: left;
         cursor: pointer;
@@ -688,6 +690,9 @@
         text-decoration: underline;
         text-underline-offset: 0.19em;
       }
+      .d-lesson-link:focus-visible {
+        outline-offset: -3px;
+      }
       .d-arrow {
         font-size: 1.25em;
         line-height: 1;
@@ -695,7 +700,6 @@
         font-weight: 450;
       }
       .d-lesson-meta {
-        margin: 0.34rem 0 0;
         color: #43594c;
         font-size: 0.88rem;
         line-height: 1.45;
@@ -704,17 +708,13 @@
       .d-lesson-meta span {
         padding: 0 0.15rem;
       }
-      .d-coach {
-        font-size: 0.82rem;
-        color: #5b6b60;
-      }
       .d-warning {
         display: inline-flex;
         gap: 0.4rem;
         align-items: center;
-        max-width: 100%;
+        max-width: calc(100% - 1.8rem);
         min-height: 2.5rem;
-        margin-top: 0.55rem;
+        margin: 0.25rem 0.9rem 0.8rem;
         padding: 0.4rem 0.65rem;
         border: 1px solid #ebcdb7;
         border-radius: 0.5rem;
@@ -731,6 +731,9 @@
       }
       .d-add {
         margin-top: 0.45rem;
+      }
+      .d-agenda:not(:empty) + .d-add {
+        margin-top: 1rem;
       }
       .d-feedback {
         margin: 0.65rem 0 0;
@@ -1135,6 +1138,40 @@
         max-width: 460px;
         font-size: 14px;
       }
+      .pc-reply-dialog {
+        width: min(28rem, calc(100% - 2rem));
+        max-height: calc(100dvh - 2rem);
+        padding: 1.5rem;
+        border: 1px solid var(--rule);
+        border-radius: 1rem;
+        background: var(--paper);
+        color: var(--ink);
+      }
+      .pc-reply-dialog::backdrop {
+        background: rgb(17 38 29 / 48%);
+      }
+      .pc-reply-dialog h2 {
+        margin-bottom: 0.6rem;
+      }
+      .pc-reply-dialog ul {
+        list-style: none;
+        margin: 0 0 1rem;
+        padding: 0;
+      }
+      .pc-reply-dialog li {
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+        padding: 0.5rem 0;
+        border-bottom: 1px solid var(--rule);
+        overflow-wrap: anywhere;
+      }
+      .pc-reply-dialog form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
       .pc-carry {
         margin: 16px 0;
       }
@@ -1216,36 +1253,29 @@
         margin: 0 0 10px;
         font-size: 13px;
       }
-      .pc-court-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 6px 10px;
-        padding: 8px 0;
-      }
-      .pc-court-row label {
-        flex: 1 1 120px;
-      }
-      .pc-court-row strong,
-      .pc-court-row small {
-        display: block;
-        font-size: 13px;
-      }
-      .pc-court-row small {
-        color: #516658;
-        margin-top: 3px;
-        font-weight: 400;
-      }
-      .pc-court-row input {
-        flex: 0 0 64px;
-        max-width: 64px;
-        min-height: 44px;
-        font: inherit;
-        font-size: 16px;
-      }
       .pc-late {
-        margin-inline: 20px;
-        border-top: 1px solid #dce4dc;
+        padding-inline: clamp(14px, 3vw, 20px);
+        border-top: 1px solid var(--rule);
+        background: #f6f8f3;
+      }
+      .pc-late > summary {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        min-height: 44px;
+        padding-block: 0.5rem;
+        list-style: none;
+        color: var(--green);
+        font-size: 0.9rem;
+        font-weight: 550;
+        cursor: pointer;
+      }
+      .pc-late > summary::after {
+        order: -1;
+      }
+      .pc-late > summary:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.18em;
       }
       .pc-late-row {
         display: flex;
@@ -1299,6 +1329,67 @@
           flex: 1 1 140px;
         }
       }
+      .assignment-rows {
+        padding-inline: 0.9rem;
+      }
+      .assignment-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem;
+        width: 100%;
+        min-height: 2.75rem;
+        padding: 0.55rem 0;
+        border: 0;
+        background: var(--paper);
+        color: var(--green);
+        font-size: 0.86rem;
+        text-align: left;
+      }
+      .assignment-row + .assignment-row {
+        border-top: 1px solid var(--rule);
+      }
+      @media (hover: hover) {
+        .assignment-row:hover span:first-child {
+          text-decoration: underline;
+          text-underline-offset: 0.19em;
+        }
+      }
+      .assignment-row:focus-visible {
+        outline-offset: -3px;
+      }
+      .assignment-row span:first-child {
+        overflow-wrap: anywhere;
+      }
+      .assignment-choices {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+        gap: 0.45rem;
+      }
+      .assignment-choices .d-check {
+        min-height: 2.75rem;
+        padding: 0.4rem 0.6rem;
+        border: 1px solid var(--rule);
+        border-radius: 0.5rem;
+      }
+      .assignment-choices .d-check:has(:checked) {
+        background: var(--tint);
+        border-color: #648b6e;
+      }
+      .assignment-more {
+        margin: 0.6rem 0 1rem;
+      }
+      .assignment-more summary {
+        padding: 0.6rem 0;
+        color: var(--green);
+        font-size: 0.87rem;
+        font-weight: 650;
+        cursor: pointer;
+      }
+      .assignment-more small {
+        display: block;
+        color: var(--muted);
+      }
     </style>
   </head>
   <body>
@@ -1327,9 +1418,10 @@
       'use strict';
       // Fix the demo clock so opening this file always reproduces the coaching scenarios.
       const TODAY = '2026-12-11';
-      const STORAGE_KEY = 'shuttle-scholar:calendar-ux-sample:v1';
+      const SAMPLE_DAY = '2026-12-29';
+      const STORAGE_KEY = 'shuttle-scholar:calendar-ux-sample:v2';
       let displayedMonth = '2026-12';
-      let selectedDate = TODAY;
+      let selectedDate = SAMPLE_DAY;
       let db = loadSample();
 
       function esc(value) {
@@ -1378,7 +1470,7 @@
           end: template.end,
           venue: template.venue,
           coaches: [...template.coaches],
-          courts: template.courts,
+          courtNumbers: [],
           students: [...students],
           paidStudents: [],
           attendance: {},
@@ -1387,8 +1479,25 @@
       }
       function seedSample() {
         const venue = 'Tampines Sports Hall';
-        const coaches = ['Mei Lin', 'Daniel Tan', 'Aisha Raman'];
+        const coaches = ['Mei Lin', 'Daniel Tan', 'Aisha Raman', 'Alvin'];
         const classes = [
+          {
+            id: 'mon',
+            title: 'Monday adults',
+            weekday: 1,
+            start: '19:00',
+            end: '20:30',
+            venue,
+            coaches: ['Aisha Raman'],
+            students: [
+              'Anya Gill',
+              'Joel Chua',
+              'Ravi Shah',
+              'Nadia Low',
+              'Clara Lim',
+              'Lucas Ong',
+            ],
+          },
           {
             id: 'tue',
             title: 'Tuesday adults',
@@ -1396,9 +1505,28 @@
             start: '19:00',
             end: '20:30',
             venue,
-            coaches: [coaches[1]],
-            courts: 1,
-            students: ['Maya Lee', 'Alex Tan', 'Ben Lim', 'Zoe Ho'],
+            coaches: ['Mei Lin'],
+            preferredCoaches: ['Alvin'],
+            students: [
+              'Maya Lee',
+              'Alex Tan',
+              'Ben Lim',
+              'Zoe Ho',
+              'Sam Lee',
+              'Kai Tan',
+              'Siti Lim',
+              'Leo Ong',
+            ],
+          },
+          {
+            id: 'tue-private',
+            title: 'Private mixed doubles',
+            weekday: 2,
+            start: '20:30',
+            end: '21:30',
+            venue,
+            coaches: [],
+            students: ['Erin Lim', 'Max Ong'],
           },
           {
             id: 'wed',
@@ -1408,7 +1536,6 @@
             end: '17:00',
             venue,
             coaches: [coaches[0]],
-            courts: 1,
             students: ['Amelia Tan', 'Jia Wei', 'Isaac Goh', 'Leah Ng'],
           },
           {
@@ -1419,7 +1546,6 @@
             end: '17:30',
             venue,
             coaches: [coaches[0]],
-            courts: 1,
             students: ['Maya Lee', 'Ben Lim', 'Chloe Wong', 'Ethan Koh', 'Lily Ng', 'Noah Teo'],
           },
           {
@@ -1430,7 +1556,6 @@
             end: '20:30',
             venue: 'Bedok Sports Hall',
             coaches: [coaches[1], coaches[2]],
-            courts: 1,
             students: ['Lucas Ong', 'Anya Gill', 'Clara Lim', 'Joel Chua'],
           },
           {
@@ -1441,7 +1566,6 @@
             end: '10:30',
             venue,
             coaches: [coaches[2]],
-            courts: 1,
             students: ['Amelia Tan', 'Isaac Goh', 'Leah Ng', 'Jia Wei', 'Hana Loh'],
           },
         ];
@@ -1452,6 +1576,12 @@
             (item) => item.weekday === utcDate(date).getUTCDay(),
           )) {
             const lesson = makeLesson(template, date);
+            lesson.courtNumbers = template.venue === venue ? [16] : [1];
+            if (template.id === 'tue') {
+              lesson.courtNumbers = date === SAMPLE_DAY ? [17] : day % 2 ? [16, 17] : [17, 18];
+              if (date !== SAMPLE_DAY) lesson.coaches.push('Alvin');
+            }
+            if (template.id === 'tue-private') lesson.coaches = ['Mei Lin', 'Daniel Tan'];
             if (date === TODAY && template.id === 'fri-junior') lesson.students.push('Sofia Chua');
             if (date === '2026-12-19' && template.id === 'sat') lesson.coaches = [];
             lesson.paidStudents = [...lesson.students];
@@ -1463,7 +1593,13 @@
           lessons,
           plans: { '2026-12': { status: 'confirmed' } },
           carryovers: [],
-          settings: { perCourt: 6, perCoach: 6, coachNames: coaches, courtRate: 40 },
+          settings: {
+            perCourt: 6,
+            perCoach: 6,
+            coachNames: coaches,
+            courtRate: 40,
+            courtsByVenue: { [venue]: [15, 16, 17, 18], 'Bedok Sports Hall': [1, 2, 3, 4] },
+          },
         };
       }
       function loadSample() {
@@ -1497,7 +1633,7 @@
       function shortage(lesson) {
         const count = activeStudents(lesson).length;
         return {
-          courts: Math.max(0, Math.ceil(count / db.settings.perCourt) - lesson.courts),
+          courts: Math.max(0, Math.ceil(count / db.settings.perCourt) - lesson.courtNumbers.length),
           coaches: Math.max(0, Math.ceil(count / db.settings.perCoach) - lesson.coaches.length),
         };
       }
@@ -1721,6 +1857,22 @@
         ];
       }
 
+      function teachingCoachChoices(selected, preferred = []) {
+        const names = [...new Set([...selected, ...preferred, ...db.settings.coachNames])];
+        return names
+          .map(
+            (name) =>
+              '<label class="d-check"><input type="checkbox" name="coach" value="' +
+              esc(name) +
+              '"' +
+              (selected.includes(name) ? ' checked' : '') +
+              '> ' +
+              esc(name) +
+              '</label>',
+          )
+          .join('');
+      }
+
       function dayFeedback(message) {
         const feedback = document.getElementById('dayFeedback');
         if (feedback) feedback.textContent = message;
@@ -1731,21 +1883,50 @@
         dayFeedback(message);
       }
 
+      function availableCourtNumbers(venue) {
+        const recordedNumbers = db.lessons
+          .filter((lesson) => lesson.venue === venue)
+          .flatMap((lesson) => lesson.courtNumbers || []);
+        const venueNumbers = db.settings.courtsByVenue?.[venue];
+        const numbers = [...recordedNumbers, ...(Array.isArray(venueNumbers) ? venueNumbers : [])];
+        return [
+          ...new Set(numbers.filter((number) => Number.isSafeInteger(number) && number > 0)),
+        ].sort((a, b) => a - b);
+      }
+
+      function courtSummary(courtNumbers) {
+        if (courtNumbers.length) {
+          const numbers = new Intl.ListFormat('en-SG', { type: 'conjunction' }).format(
+            courtNumbers.map(String),
+          );
+          return (courtNumbers.length === 1 ? 'Court ' : 'Courts ') + numbers;
+        }
+        return 'No courts recorded';
+      }
+
       function dayLessonRow(lesson) {
-        const gaps = shortage(lesson);
-        const hasGap = gaps.courts > 0 || gaps.coaches > 0;
-        const names = lesson.coaches;
-        const coachText = names.length
-          ? (names.length === 1 ? 'Coach: ' : 'Coaches: ') + names.join(', ')
+        const warning = shortageLabel(lesson);
+        const id = esc(lesson.id);
+        const title = esc(lesson.title);
+        const courtText = esc(courtSummary(lesson.courtNumbers));
+        const coachText = lesson.coaches.length
+          ? (lesson.coaches.length === 1 ? 'Coach: ' : 'Coaches: ') + lesson.coaches.join(', ')
           : 'No coach assigned';
-        return `<article class="d-lesson">
+        return `<article class="d-lesson" aria-label="${title}">
     <button type="button" class="d-lesson-link" data-open-roster="${esc(lesson.id)}">
       <span class="d-time">${esc(displayTime(lesson.start))} – ${esc(displayTime(lesson.end))}</span>
       <span class="d-lesson-title">${esc(lesson.title)} <span aria-hidden="true" class="d-arrow">›</span></span>
+      <span class="d-lesson-meta">${esc(lesson.venue)} <span aria-hidden="true">·</span> ${dayStudentCount(activeStudents(lesson).length)}</span>
     </button>
-    <p class="d-lesson-meta">${esc(lesson.venue)} <span aria-hidden="true">·</span> ${dayStudentCount(activeStudents(lesson).length)}</p>
-    <p class="d-lesson-meta d-coach">${esc(coachText)}</p>
-    ${hasGap ? `<button type="button" class="d-warning" data-assign="${esc(lesson.id)}"><span aria-hidden="true">⚠︎</span> ${esc(shortageLabel(lesson))}<span aria-hidden="true"> ›</span></button>` : ''}
+    <div class="assignment-rows">
+      <button type="button" class="assignment-row" data-assign="${id}" data-editor="courts" aria-label="Change courts for ${title}: ${courtText}">
+        <span>${lesson.courtNumbers.length ? courtText : 'Add courts'}</span><span aria-hidden="true">›</span>
+      </button>
+      <button type="button" class="assignment-row" data-assign="${id}" data-editor="coaches" aria-label="Change coaches for ${title}: ${esc(coachText)}">
+        <span>${esc(coachText)}</span><span aria-hidden="true">›</span>
+      </button>
+    </div>
+    ${warning ? `<button type="button" class="d-warning" data-assign="${id}"><span aria-hidden="true">⚠︎</span> ${esc(warning)}<span aria-hidden="true"> ›</span></button>` : ''}
   </article>`;
       }
 
@@ -1768,51 +1949,132 @@
           button.onclick = () => openRoster(button.dataset.openRoster);
         });
         pane.querySelectorAll('[data-assign]').forEach((button) => {
-          button.onclick = () => renderAssignments(button.dataset.assign);
+          button.onclick = () => renderAssignments(button.dataset.assign, button.dataset.editor);
         });
       }
 
-      function renderAssignments(lessonId) {
-        const lesson = db.lessons.find((item) => item.id === lessonId);
-        if (!lesson) return;
-        const pane = document.getElementById('detailContent');
-        const headcount = activeStudents(lesson).length;
-        const requiredCourts = Math.ceil(headcount / db.settings.perCourt);
-        const requiredCoaches = Math.ceil(headcount / db.settings.perCoach);
-        const candidates = [...new Set([...db.settings.coachNames, ...lesson.coaches])];
-        const coachChoices = candidates
+      function courtEditor(lesson, otherDates) {
+        const numbers = availableCourtNumbers(lesson.venue);
+        const choices = numbers
           .map(
-            (name) => `<label class="d-check">
-    <input type="checkbox" name="coach" value="${esc(name)}" ${lesson.coaches.includes(name) ? 'checked' : ''}> ${esc(name)}
-  </label>`,
+            (number) => `<label class="d-check">
+          <input type="checkbox" name="court" value="${number}" ${lesson.courtNumbers?.includes(number) ? 'checked' : ''}>Court ${number}
+        </label>`,
           )
           .join('');
+        const extraNumbers = `<label class="d-field">${numbers.length ? 'Other court numbers' : 'Court numbers'}
+          <input name="otherNumbers" type="text" placeholder="e.g. 16, 17"
+            pattern="\\s*[1-9][0-9]*(?:\\s*,\\s*[1-9][0-9]*)*\\s*" title="Use positive court numbers separated by commas">
+        </label>`;
+        const dateChoices = otherDates
+          .map(
+            (other) => `<label class="d-check">
+          <input type="checkbox" name="dateLesson" value="${esc(other.id)}">
+          <span>${esc(dayLabel(other.date))}<small>${esc(courtSummary(other.courtNumbers))}</small></span>
+        </label>`,
+          )
+          .join('');
+        return `<fieldset class="d-coach-select">
+          <legend>Which courts did the venue confirm?</legend>
+          <div class="assignment-choices">${choices}</div>
+        </fieldset>
+        ${numbers.length ? `<details class="assignment-more"><summary>Other court number</summary>${extraNumbers}</details>` : extraNumbers}
+        ${
+          dateChoices
+            ? `<details class="assignment-more"><summary>Also use these courts on other dates</summary>
+          <p class="d-field-hint">Choose only the dates the venue confirmed. Their court numbers will be replaced.</p>
+          ${dateChoices}</details>`
+            : ''
+        }`;
+      }
+
+      function teachingCoachEditor(lesson) {
+        const template = db.templates.find((item) => item.id === lesson.classId);
+        const preferred = template?.preferredCoaches || [];
+        const choices = teachingCoachChoices(lesson.coaches, preferred);
+        return `<fieldset class="d-coach-select"><legend>Who’s teaching?</legend>
+          <p class="d-field-hint">Select everyone teaching on this date.</p>
+          ${choices || '<p class="d-field-hint">No coaches available.</p>'}</fieldset>`;
+      }
+
+      function renderAssignments(lessonId, editor) {
+        const lesson = db.lessons.find((item) => item.id === lessonId);
+        if (!lesson) return;
+        const isCourt = (editor || (shortage(lesson).courts ? 'courts' : 'coaches')) === 'courts';
+        const pane = document.getElementById('detailContent');
+        const headcount = activeStudents(lesson).length;
+        const required = Math.ceil(
+          headcount / (isCourt ? db.settings.perCourt : db.settings.perCoach),
+        );
+        const unit = isCourt ? 'court' : 'coach';
+        const units = isCourt ? 'courts' : 'coaches';
+        const otherDates = db.lessons
+          .filter(
+            (other) =>
+              lesson.classId &&
+              other.classId === lesson.classId &&
+              other.date !== lesson.date &&
+              other.start === lesson.start &&
+              other.end === lesson.end &&
+              other.venue === lesson.venue,
+          )
+          .sort((a, b) => a.date.localeCompare(b.date));
         pane.innerHTML = `<section class="d-view d-editor">
     <button type="button" class="back" id="assignmentBack">← Back to ${esc(dayShortDate(lesson.date))}</button>
-    <h2 class="panel-title" id="assignmentHeading" tabindex="-1">Courts &amp; coaches</h2>
-    <p class="d-context"><strong>${esc(lesson.title)}</strong><br>${esc(dayLabel(lesson.date))} · ${esc(displayTime(lesson.start))}<br>${dayStudentCount(headcount)} expected</p>
+    <h2 class="panel-title" id="assignmentHeading" tabindex="-1">${isCourt ? 'Courts' : 'Teaching coaches'}</h2>
+    <p class="d-context"><strong>${esc(lesson.title)}</strong><br>
+      ${esc(dayLabel(lesson.date))} · ${esc(displayTime(lesson.start))}–${esc(displayTime(lesson.end))}<br>
+      ${esc(lesson.venue)}<br>${dayStudentCount(headcount)} expected · ${required} ${required === 1 ? unit : units} needed
+    </p>
     <form id="assignmentForm">
-      <label class="d-field">Courts booked
-        <input type="number" name="courts" min="0" step="1" value="${Number(lesson.courts)}" required>
-      </label>
-      <p class="d-field-hint">${requiredCourts} ${requiredCourts === 1 ? 'court' : 'courts'} needed for this lesson.</p>
-      <fieldset class="d-coach-select"><legend>Assigned coaches</legend>
-        <p class="d-field-hint">${requiredCoaches} ${requiredCoaches === 1 ? 'coach' : 'coaches'} needed for this lesson.</p>
-        ${coachChoices || '<p class="d-field-hint">No coaches available in Settings.</p>'}
-      </fieldset>
-      <button type="submit" class="btn primary">Save assignments</button>
+      ${isCourt ? courtEditor(lesson, otherDates) : teachingCoachEditor(lesson)}
+      <button type="submit" class="btn primary">Save ${isCourt ? 'courts' : 'coaches'}</button>
     </form>
   </section>`;
         pane.querySelector('#assignmentBack').onclick = () => showDay(lesson.date);
         const form = pane.querySelector('#assignmentForm');
+        if (isCourt) {
+          form.oninput = () => {
+            const extraDates = form.querySelectorAll('[name="dateLesson"]:checked').length;
+            form.querySelector('[type="submit"]').textContent = extraDates
+              ? 'Save courts for ' + (extraDates + 1) + ' lessons'
+              : 'Save courts';
+            form.elements.otherNumbers.setCustomValidity('');
+          };
+        }
         form.onsubmit = (event) => {
           event.preventDefault();
           if (!form.reportValidity()) return;
           const data = new FormData(form);
-          lesson.courts = Number(data.get('courts'));
-          lesson.coaches = data.getAll('coach').map(String);
+          let message = 'Teaching coaches saved for this lesson.';
+          if (isCourt) {
+            const extra = dayFieldNames(String(data.get('otherNumbers') || ''));
+            const numbers = [...new Set([...data.getAll('court'), ...extra].map(Number))].sort(
+              (a, b) => a - b,
+            );
+            const chosen = data.getAll('dateLesson');
+            if (
+              numbers.some((number) => !Number.isSafeInteger(number)) ||
+              (chosen.length && !numbers.length)
+            ) {
+              const input = form.elements.otherNumbers;
+              if (input.closest('details')) input.closest('details').open = true;
+              input.setCustomValidity('Choose or enter a valid court number.');
+              input.reportValidity();
+              return;
+            }
+            const changed = [lesson, ...otherDates.filter((other) => chosen.includes(other.id))];
+            for (const item of changed) {
+              item.courtNumbers = [...numbers];
+            }
+            message = chosen.length
+              ? 'Courts saved for ' + changed.length + ' lessons.'
+              : 'Courts saved for this lesson.';
+          } else {
+            lesson.coaches = data.getAll('coach').map(String);
+          }
           persist();
-          dayFinish(lesson.date, 'Assignments saved.');
+          dayFinish(lesson.date, message);
         };
         pane.querySelector('#assignmentHeading').focus({ preventScroll: true });
       }
@@ -1839,6 +2101,9 @@
           <label class="d-field">End time<input type="time" name="end" required></label>
         </div>
         <label class="d-field">Venue<input name="venue" maxlength="120" required></label>
+        <fieldset class="d-coach-select" id="teachingChoices"><legend>Who’s teaching?</legend>
+          ${teachingCoachChoices([])}
+        </fieldset>
         <label class="d-field">Students <span class="d-field-hint">One name per line, or leave empty.</span>
           <textarea name="students" rows="3"></textarea>
         </label>
@@ -1863,6 +2128,9 @@
           controls.namedItem('end').setCustomValidity('');
           controls.namedItem('venue').value = template?.venue || '';
           controls.namedItem('students').value = template?.students.join('\n') || '';
+          for (const choice of form.querySelectorAll('[name="coach"]')) {
+            choice.checked = template?.coaches.includes(choice.value) ?? false;
+          }
         };
         form.oninput = () => {
           controls.namedItem('end').setCustomValidity('');
@@ -1894,8 +2162,7 @@
               start,
               end,
               venue,
-              coaches: [],
-              courts: 0,
+              coaches: data.getAll('coach'),
               students,
             },
             newDate,
@@ -1964,7 +2231,7 @@
           if (!lesson) return;
           if (lessonId !== currentLessonId) reset(lessonId);
           const panel = document.getElementById('detailContent');
-          if (screen === 'notice' || screen === 'move') {
+          if (screen === 'notice' || screen === 'move' || screen === 'transfer') {
             renderChange(panel, lesson);
           } else if (screen === 'add') {
             renderAdd(panel, lesson);
@@ -2025,8 +2292,14 @@
           .map((name, index) => {
             const reason = lesson.unavailable[name];
             const mark = lesson.attendance[name] || '';
+            const studentLabel = `<strong>${esc(name)}${lesson.trialStudents?.includes(name) ? ' <small class="muted">· Trial</small>' : ''}</strong>`;
+            const booking =
+              !reason && !mark && lesson.date >= TODAY
+                ? `<details><summary data-student="${index}">${studentLabel}</summary>
+                  <button type="button" class="roster-link" data-transfer="${index}">Move student</button></details>`
+                : studentLabel;
             return `<article class="roster-person" aria-label="${esc(name)}">
-          <div class="roster-name"><strong>${esc(name)}${lesson.trialStudents?.includes(name) ? ' <small class="muted">· Trial</small>' : ''}</strong>
+          <div class="roster-name">${booking}
             ${reason || mark === 'Present' ? '' : `<button type="button" class="roster-link" data-notice="${index}">Can't attend</button>`}
           </div>
           ${
@@ -2046,7 +2319,15 @@
           })
           .join('') || '<p class="muted">No students yet.</p>'
       }</div>
-      <button class="btn roster-add" id="rosterAdd" type="button">Add student to this lesson</button>`;
+      <button class="btn roster-add" id="rosterAdd" type="button">Add student to this lesson</button>
+      <details class="pc-member"><summary>Lesson options</summary>
+        ${
+          lesson.date < TODAY || population.some((name) => lesson.attendance[name])
+            ? '<p class="muted">This lesson is in the past or has attendance recorded.</p>'
+            : `<div class="pc-member-actions"><button class="btn small" id="rescheduleLesson" type="button">Reschedule lesson</button>
+            <button class="btn small" id="cancelLesson" type="button">Cancel lesson</button></div>`
+        }
+      </details>`;
           eventButton(panel, '#rosterBack', () => {
             reset(null);
             showDay(lesson.date);
@@ -2083,6 +2364,18 @@
               focusIn(panel, '.panel-title');
             });
           }
+          for (const button of panel.querySelectorAll('[data-transfer]')) {
+            button.addEventListener('click', () => {
+              selectedName = lesson.students[Number(button.dataset.transfer)];
+              screen = 'transfer';
+              render(lesson.id);
+              focusIn(panel, '.panel-title');
+            });
+          }
+          eventButton(panel, '#rescheduleLesson', () => chooseNewDate(panel, lesson));
+          eventButton(panel, '#cancelLesson', () =>
+            previewLessonChange(panel, lesson, '', population),
+          );
           eventButton(panel, '#rosterAdd', () => {
             screen = 'add';
             render(lesson.id);
@@ -2126,6 +2419,148 @@
           });
         }
 
+        function chooseNewDate(panel, lesson, previousDate = '', previousExceptions = []) {
+          const students = activeStudents(lesson);
+          const checks = students
+            .map(
+              (name, index) =>
+                `<label class="pc-check"><input type="checkbox" name="exception" value="${index}" ${previousExceptions.includes(name) ? 'checked' : ''}>${esc(name)}</label>`,
+            )
+            .join('');
+          panel.innerHTML =
+            heading(
+              'Reschedule lesson',
+              'Back to students',
+              lesson.title + ' · ' + dayLabel(lesson.date),
+            ) +
+            `<form id="rescheduleForm" class="stack">
+              <label for="newLessonDate">New date</label>
+              <input type="date" id="newLessonDate" required min="${TODAY}" value="${esc(previousDate)}">
+              <p class="muted">${esc(displayTime(lesson.start))}–${esc(displayTime(lesson.end))} · ${esc(lesson.venue)}</p>
+              ${students.length ? `<details class="pc-member"><summary>Students who can’t make the new date</summary>${checks}</details>` : ''}
+              <p id="changeError" role="alert" hidden></p>
+              <button type="submit" class="btn primary">Review change</button>
+            </form>`;
+          focusIn(panel, '.panel-title');
+          eventButton(panel, '#rosterBack', () => listAgain(panel, lesson));
+          panel.querySelector('#rescheduleForm').addEventListener('submit', (event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const date = form.querySelector('#newLessonDate').value;
+            const exceptions = new FormData(form)
+              .getAll('exception')
+              .map((index) => students[Number(index)]);
+            const moving = students.filter((name) => !exceptions.includes(name));
+            const overlaps = db.lessons.filter(
+              (other) =>
+                other.date === date && other.start < lesson.end && lesson.start < other.end,
+            );
+            const conflict = moving.find((name) =>
+              overlaps.some((other) => activeStudents(other).includes(name)),
+            );
+            let problem = '';
+            if (date === lesson.date) problem = 'Choose a different date.';
+            else if (students.length && moving.length === 0)
+              problem =
+                'No students would move. Choose a different date or cancel the original lesson instead.';
+            else if (overlaps.some((other) => other.classId === lesson.classId))
+              problem = 'This class already runs at that time. Choose another date.';
+            else if (conflict)
+              problem =
+                conflict +
+                ' already has a lesson at this time. Choose another date or mark them as unable to come.';
+            if (problem) {
+              const error = form.querySelector('#changeError');
+              error.textContent = problem;
+              error.hidden = false;
+              return;
+            }
+            previewLessonChange(panel, lesson, date, exceptions);
+          });
+        }
+
+        function carryPaidLesson(lesson, person) {
+          const targetMonth = nextMonth(lesson.date);
+          db.carryovers.push({
+            student: person,
+            fromDate: lesson.date,
+            toMonth: targetMonth,
+            lessonId: lesson.id,
+          });
+          return 'Paid lesson carried to ' + monthName(targetMonth);
+        }
+
+        function previewLessonChange(panel, lesson, newDate, exceptions) {
+          const students = activeStudents(lesson);
+          const moving = students.filter((name) => !exceptions.includes(name));
+          const carryovers = exceptions.filter((name) => lesson.paidStudents?.includes(name));
+          const month = monthName(nextMonth(lesson.date));
+          const outcomes = students
+            .map((name) => {
+              let result = 'Place cancelled · no payment recorded';
+              if (moving.includes(name)) result = 'Moves to ' + dayLabel(newDate);
+              else if (carryovers.includes(name)) result = 'Paid lesson carries to ' + month;
+              return `<li><strong>${esc(name)}</strong><small>${esc(result)}</small></li>`;
+            })
+            .join('');
+          const action = newDate ? 'Reschedule lesson' : 'Cancel this lesson';
+          const subtitle = lesson.title + ' · ' + dayLabel(lesson.date);
+          panel.innerHTML =
+            heading(
+              newDate ? 'Review new date' : 'Review cancellation',
+              newDate ? 'Back to new date' : 'Back to students',
+              subtitle,
+            ) +
+            `<div class="stack"><p>${
+              newDate
+                ? `<strong>${esc(dayLabel(newDate))} · ${esc(displayTime(lesson.start))}</strong><br>Record courts and teaching coaches again for the new date.`
+                : 'Only this lesson will be cancelled. The regular class stays on the calendar.'
+            }</p>
+              <ul class="pc-published">${outcomes}</ul>
+              <p class="muted">No absences or new charges will be recorded.</p>
+              <button type="button" id="saveLessonChange" class="btn primary">${action}</button>
+            </div>`;
+          focusIn(panel, '.panel-title');
+          eventButton(panel, '#rosterBack', () => {
+            if (newDate) chooseNewDate(panel, lesson, newDate, exceptions);
+            else listAgain(panel, lesson);
+          });
+          eventButton(panel, '#saveLessonChange', () => {
+            const originalIndex = db.lessons.indexOf(lesson);
+            if (originalIndex < 0) return;
+            db.lessons.splice(originalIndex, 1);
+            let replacementId = null;
+            if (newDate) {
+              replacementId = crypto.randomUUID();
+              db.lessons.push({
+                ...lesson,
+                id: replacementId,
+                date: newDate,
+                courtNumbers: [],
+                coaches: [],
+                students: moving,
+                paidStudents: moving.filter((name) => lesson.paidStudents?.includes(name)),
+                trialStudents: moving.filter((name) => lesson.trialStudents?.includes(name)),
+                attendance: {},
+                unavailable: {},
+              });
+            }
+            for (const person of carryovers) carryPaidLesson(lesson, person);
+            (db.lessonChanges ||= []).push({
+              original: lesson,
+              newDate,
+              replacementId,
+              carryovers,
+            });
+            persist();
+            reset(null);
+            const message = newDate
+              ? lesson.title + ' moved to ' + dayLabel(newDate) + '.'
+              : lesson.title + ' cancelled.';
+            dayFinish(newDate || lesson.date, message);
+          });
+        }
+
         function renderChange(panel, lesson) {
           const person = selectedName;
           if (!lesson.students.includes(person) || lesson.unavailable[person]) {
@@ -2133,7 +2568,12 @@
             return;
           }
           const paid = (lesson.paidStudents || []).includes(person);
-          const title = screen === 'move' ? 'Same-week lessons' : "Can't attend";
+          const voluntaryMove = screen === 'transfer';
+          const title = voluntaryMove
+            ? 'Move student'
+            : screen === 'move'
+              ? 'Same-week lessons'
+              : "Can't attend";
           const info = person + ' · ' + dayLabel(lesson.date) + ' · ' + lesson.title;
           panel.innerHTML = heading(
             title,
@@ -2145,7 +2585,10 @@
               screen = 'notice';
               render(lesson.id);
               focusIn(panel, '#sameWeek');
-            } else listAgain(panel, lesson, `[data-notice="${lesson.students.indexOf(person)}"]`);
+            } else {
+              const origin = voluntaryMove ? 'data-student' : 'data-notice';
+              listAgain(panel, lesson, `[${origin}="${lesson.students.indexOf(person)}"]`);
+            }
           });
           if (screen === 'notice') {
             panel.insertAdjacentHTML(
@@ -2164,14 +2607,7 @@
             eventButton(panel, '#carryLesson', () => {
               if (lesson.unavailable[person]) return;
               if (paid) {
-                const target = nextMonth(lesson.date);
-                db.carryovers.push({
-                  student: person,
-                  fromDate: lesson.date,
-                  toMonth: target,
-                  lessonId: lesson.id,
-                });
-                lesson.unavailable[person] = 'Paid lesson carried to ' + monthName(target);
+                lesson.unavailable[person] = carryPaidLesson(lesson, person);
               } else {
                 lesson.unavailable[person] = 'Not coming';
               }
@@ -2193,7 +2629,7 @@
             .filter(
               (item) =>
                 item.id !== lesson.id &&
-                weekdayStart(item.date) === week &&
+                (voluntaryMove || weekdayStart(item.date) === week) &&
                 item.date >= TODAY &&
                 !item.students.includes(person) &&
                 !otherBookings.some(
@@ -2208,6 +2644,7 @@
             'beforeend',
             targets.length
               ? `<form class="stack roster-form" id="moveRosterForm">
+        ${voluntaryMove ? '<p>Choose the lesson the student agreed to attend. Their original place stays booked until you save.</p>' : ''}
         <label for="sameWeekLesson">Replacement lesson</label>
         <select id="sameWeekLesson" required>
           <option value="">Choose a lesson</option>
@@ -2215,7 +2652,7 @@
         </select>
         <button class="btn primary" type="submit">Move student</button>
       </form>`
-              : '<p class="muted">No other lessons available for this student this week.</p>',
+              : `<p class="muted">No other lessons available for this student${voluntaryMove ? '' : ' this week'}.</p>`,
           );
           panel.querySelector('#moveRosterForm')?.addEventListener('submit', (event) => {
             event.preventDefault();
@@ -2223,6 +2660,7 @@
             const target = pick === '' ? null : targets[Number(pick)];
             if (!target || lesson.unavailable[person] || target.students.includes(person)) return;
             target.students.push(person);
+            (target.movedFrom ||= {})[person] = lesson.id;
             if (paid) (target.paidStudents ||= []).push(person);
             if (lesson.trialStudents?.includes(person)) (target.trialStudents ||= []).push(person);
             lesson.unavailable[person] = `Moved to ${target.title} · ${dayLabel(target.date)}`;
@@ -2289,7 +2727,8 @@
                   coaches: [...template.coaches],
                 },
                 dates,
-                bookedCourts: {},
+                skippedDates: [],
+                courtNumbers: {},
                 members: template.students.map((name) => ({
                   name,
                   dates: [...dates],
@@ -2302,6 +2741,75 @@
 
         function backButton() {
           return '<button type="button" class="back pc-back" data-do="back">← Back to calendar</button>';
+        }
+
+        function scheduledDates(group) {
+          return group.dates.filter((date) => !group.skippedDates?.includes(date));
+        }
+
+        function studentsWithScheduledDates(group) {
+          const dates = scheduledDates(group);
+          return group.members.filter((member) =>
+            dates.some((date) => member.dates.includes(date)),
+          );
+        }
+
+        function studentReplyLabel(member, hasDates) {
+          if (member.replied === true) return 'Dates confirmed';
+          if (!hasDates) return 'No reply needed';
+          return member.replied === false ? 'Awaiting reply' : 'Reply not recorded';
+        }
+
+        function confirmMonthlyPlan(month, plan, trigger) {
+          const outstanding = [];
+          for (const [groupIndex, group] of plan.classes.entries()) {
+            const waiting = studentsWithScheduledDates(group).filter(
+              (member) => member.replied === false,
+            );
+            if (waiting.length) {
+              outstanding.push({
+                title: group.template.title,
+                groupIndex,
+                firstMember: group.members.indexOf(waiting[0]),
+                count: waiting.length,
+              });
+            }
+          }
+          if (!outstanding.length) return publish(month, plan);
+
+          const total = outstanding.reduce((sum, group) => sum + group.count, 0);
+          const dialog = document.createElement('dialog');
+          dialog.className = 'pc-reply-dialog';
+          dialog.setAttribute('aria-labelledby', 'replyDialogTitle');
+          dialog.setAttribute('aria-describedby', 'replyDialogMessage');
+          dialog.innerHTML = `<h2 id="replyDialogTitle">Confirm ${esc(monthName(month))} with replies pending?</h2>
+            <p id="replyDialogMessage">${total === 1 ? '1 reply is' : total + ' replies are'} still outstanding.
+            ${plan.publishedPlan ? 'Confirming updates the published lessons.' : 'Confirming puts the lessons on the calendar.'} It won’t mark these students as confirmed or create bills.</p>
+            <ul>${outstanding.map((group) => `<li><strong>${esc(group.title)}</strong><span>${group.count} awaiting reply</span></li>`).join('')}</ul>
+            <form method="dialog"><button type="submit" class="btn primary" value="review" autofocus>Review replies</button>
+              <button type="submit" class="btn" value="confirm">Confirm anyway</button></form>`;
+          const page = trigger.closest('.pc-page');
+          document.body.append(dialog);
+          dialog.addEventListener('close', () => {
+            const choice = dialog.returnValue;
+            dialog.remove();
+            if (choice === 'confirm') return publish(month, plan);
+            if (choice === 'review') {
+              const { groupIndex, firstMember } = outstanding[0];
+              const group = page.querySelector(`[data-key="group-${groupIndex}"]`);
+              const students = group.querySelector(`[data-key="students-${groupIndex}"]`);
+              const member = students.querySelector(
+                `[data-key="member-${groupIndex}-${firstMember}"]`,
+              );
+              group.open = true;
+              students.open = true;
+              member.open = true;
+              member.querySelector('summary').focus();
+            } else {
+              trigger.focus();
+            }
+          });
+          dialog.showModal();
         }
 
         function carryoverNote(month) {
@@ -2362,21 +2870,182 @@
           return page;
         }
 
+        function reopenPlan(month, publishedPlan) {
+          const classes = publishedPlan.classes || db.templates.map((template) => ({ template }));
+          const revised = [];
+          for (const group of classes) {
+            const lessons = db.lessons.filter(
+              (lesson) => monthKey(lesson.date) === month && lesson.classId === group.template.id,
+            );
+            const originals = Object.fromEntries(
+              lessons.map((lesson) => [lesson.date, structuredClone(lesson)]),
+            );
+            const skippedDates = (group.skippedDates || []).filter((date) => !originals[date]);
+            const dates = [...new Set([...Object.keys(originals), ...skippedDates])].sort();
+            if (!dates.length) continue;
+            const names = [
+              ...new Set([
+                ...(group.members || []).map((member) => member.name),
+                ...lessons.flatMap((lesson) => lesson.students),
+              ]),
+            ];
+            revised.push({
+              template: structuredClone(group.template),
+              dates,
+              skippedDates,
+              originals,
+              courtNumbers: {
+                ...structuredClone(group.courtNumbers || {}),
+                ...Object.fromEntries(
+                  lessons.map((lesson) => [lesson.date, [...lesson.courtNumbers]]),
+                ),
+              },
+              members: names.map((name) => {
+                const previous = group.members?.find((member) => member.name === name);
+                return {
+                  name,
+                  replied: previous?.replied ?? null,
+                  dates: dates.filter((date) =>
+                    originals[date]
+                      ? activeStudents(originals[date]).includes(name)
+                      : previous?.dates.includes(date),
+                  ),
+                };
+              }),
+            });
+          }
+          db.plans[month] = { status: 'draft', publishedPlan, classes: revised };
+          persist();
+          planning(month);
+          document.querySelector('.pc-heading h1').focus();
+        }
+
+        function bookingHasHistory(lesson, name) {
+          if (!lesson) return false;
+          if (
+            lesson.paidStudents?.includes(name) ||
+            lesson.trialStudents?.includes(name) ||
+            Object.hasOwn(lesson.attendance, name) ||
+            Object.hasOwn(lesson.unavailable, name) ||
+            Object.hasOwn(lesson.movedFrom || {}, name)
+          )
+            return true;
+          if (!lesson.students.includes(name)) return false;
+          // Earlier sample bookings stored a move only on the source roster.
+          const moveNote = 'Moved to ' + lesson.title + ' · ' + dayLabel(lesson.date);
+          return (
+            db.lessons.some((source) => source.unavailable[name] === moveNote) ||
+            db.lessonChanges?.some(
+              (change) =>
+                change.original.unavailable[name] === moveNote ||
+                (change.replacementId === lesson.id && change.original.students.includes(name)),
+            )
+          );
+        }
+
+        function lessonHasHistory(lesson) {
+          return (
+            lesson &&
+            (lesson.students.some((name) => bookingHasHistory(lesson, name)) ||
+              db.lessonChanges?.some((change) => change.replacementId === lesson.id))
+          );
+        }
+
+        function plannedLesson(group, date) {
+          const students = group.members
+            .filter((member) => member.dates.includes(date))
+            .map((member) => member.name);
+          const lesson = makeLesson(group.template, date, students);
+          lesson.courtNumbers = [...(group.courtNumbers?.[date] || [])];
+          return lesson;
+        }
+
+        // Apply only the fields edited in planning. Calendar edits made while this draft was open survive.
+        function reconcileLesson(lessons, group, date) {
+          const original = group.originals[date];
+          const skipped = group.skippedDates.includes(date);
+          const index = lessons.findIndex(
+            (lesson) => lesson.classId === group.template.id && lesson.date === date,
+          );
+          const current = lessons[index];
+          const conflict =
+            group.template.title +
+            ' on ' +
+            dayLabel(date) +
+            ' changed on the calendar. Discard this draft and re-open the plan to use the latest lesson.';
+          if (!original) {
+            if (skipped) return;
+            if (current) return conflict;
+            lessons.push(plannedLesson(group, date));
+            return;
+          }
+          if (skipped) {
+            if (!current) return conflict;
+            if (lessonHasHistory(current))
+              return 'This lesson now has recorded bookings. Undo Skip lesson in this draft and use Lesson options on the calendar.';
+            if (JSON.stringify(current) !== JSON.stringify(original)) return conflict;
+            lessons.splice(index, 1);
+            return;
+          }
+          const originalStudents = activeStudents(original);
+          const changes = group.members.filter(
+            (member) => originalStudents.includes(member.name) !== member.dates.includes(date),
+          );
+          const courts = group.courtNumbers[date];
+          const courtsChanged = JSON.stringify(courts) !== JSON.stringify(original.courtNumbers);
+          if (!changes.length && !courtsChanged) return;
+          if (current?.id !== original.id) return conflict;
+          if (courtsChanged) {
+            if (
+              JSON.stringify(current.courtNumbers) !== JSON.stringify(original.courtNumbers) &&
+              JSON.stringify(current.courtNumbers) !== JSON.stringify(courts)
+            )
+              return conflict;
+            current.courtNumbers = [...courts];
+          }
+          for (const member of changes) {
+            const include = member.dates.includes(date);
+            if (activeStudents(current).includes(member.name) === include) continue;
+            if (bookingHasHistory(current, member.name))
+              return (
+                member.name +
+                ' now has a recorded booking on ' +
+                dayLabel(date) +
+                '. Restore their original selection in this draft and use their roster entry on the calendar.'
+              );
+            if (include) current.students.push(member.name);
+            else current.students = current.students.filter((name) => name !== member.name);
+          }
+        }
+
         function publish(month, plan) {
           if (plan.status !== 'draft') return;
-          for (const group of plan.classes) {
-            for (const date of group.dates) {
-              const alreadyExists = db.lessons.some(
-                (lesson) => lesson.classId === group.template.id && lesson.date === date,
-              );
-              if (alreadyExists) continue;
-              const students = group.members
-                .filter((member) => member.dates.includes(date))
-                .map((member) => member.name);
-              const lesson = makeLesson(group.template, date, students);
-              lesson.courts = group.bookedCourts?.[date] || 0;
-              lesson.paidStudents = [];
-              db.lessons.push(lesson);
+          if (plan.publishedPlan) {
+            const lessons = structuredClone(db.lessons);
+            for (const group of plan.classes) {
+              for (const date of group.dates) {
+                const problem = reconcileLesson(lessons, group, date);
+                if (problem) {
+                  const notice = document.getElementById('revisionProblem');
+                  notice.textContent = problem;
+                  notice.hidden = false;
+                  notice.focus();
+                  return;
+                }
+              }
+            }
+            db.lessons = lessons;
+            for (const group of plan.classes) delete group.originals;
+            delete plan.publishedPlan;
+          } else {
+            for (const group of plan.classes) {
+              for (const date of scheduledDates(group)) {
+                const alreadyExists = db.lessons.some(
+                  (lesson) => lesson.classId === group.template.id && lesson.date === date,
+                );
+                if (alreadyExists) continue;
+                db.lessons.push(plannedLesson(group, date));
+              }
             }
           }
           plan.status = 'confirmed';
@@ -2402,7 +3071,7 @@
                 '</strong><small>' +
                 (dates.length ? dates.join(' · ') : 'No scheduled dates') +
                 '</small><small>' +
-                (member.replied ? 'Dates confirmed' : 'Awaiting reply') +
+                studentReplyLabel(member, dates.length > 0) +
                 '</small></div>' +
                 '<button type="button" class="btn small" data-do="late-reply" data-group="' +
                 groupIndex +
@@ -2423,10 +3092,10 @@
             })
             .join('');
           return (
-            '<details class="pc-member pc-late" data-key="late-group-' +
+            '<details class="pc-late" data-key="late-group-' +
             groupIndex +
-            '"><summary><strong>Student replies</strong></summary><p class="muted pc-booking-note">' +
-            'Record replies for the dates listed. To change a date, open the lesson on the calendar.</p>' +
+            '"><summary>Review student replies</summary><p class="muted pc-booking-note">' +
+            'Record replies for the dates listed. To edit the month’s planned dates, re-open the plan.</p>' +
             '<ul class="pc-usual">' +
             items +
             '</ul></details>'
@@ -2445,7 +3114,12 @@
               const dates = lessons.filter((lesson) => (lesson.classId || lesson.id) === id);
               const groupIndex = plan.classes?.findIndex((group) => group.template.id === id) ?? -1;
               const group = plan.classes?.[groupIndex];
-              const awaiting = group?.members.filter((member) => !member.replied).length || 0;
+              const awaiting =
+                group?.members.filter(
+                  (member) =>
+                    member.replied === false &&
+                    dates.some((lesson) => activeStudents(lesson).includes(member.name)),
+                ).length || 0;
               const summary = dates
                 .map(
                   (lesson) =>
@@ -2467,10 +3141,11 @@
                 countLabel(dates.length, 'lesson') +
                 (awaiting ? ' · ' + awaiting + ' awaiting reply' : '') +
                 '</small></span></summary>' +
-                publishedReplies(group, dates, groupIndex) +
                 '<ul class="pc-published">' +
                 summary +
-                '</ul></details>'
+                '</ul>' +
+                publishedReplies(group, dates, groupIndex) +
+                '</details>'
               );
             })
             .join('');
@@ -2479,8 +3154,16 @@
         function memberRow(group, member, groupIndex, memberIndex, month) {
           const key = groupIndex + '-' + memberIndex;
           const coords = ' data-group="' + groupIndex + '" data-member="' + memberIndex + '"';
-          const label = member.replied ? 'Dates confirmed' : 'Awaiting reply';
-          const dates = group.dates
+          const scheduled = scheduledDates(group);
+          const includedCount = scheduled.filter((date) => member.dates.includes(date)).length;
+          const locked = scheduled.filter((date) =>
+            bookingHasHistory(group.originals?.[date], member.name),
+          );
+          const bulkWouldChangeLockedDate = locked.some(
+            (date) => member.dates.includes(date) === Boolean(includedCount),
+          );
+          const label = studentReplyLabel(member, includedCount > 0);
+          const dates = scheduled
             .map(
               (date) =>
                 '<label class="pc-check"><input type="checkbox" data-do="date"' +
@@ -2492,9 +3175,19 @@
                 date +
                 '"' +
                 (member.dates.includes(date) ? ' checked' : '') +
+                (locked.includes(date) ? ' disabled' : '') +
                 '><span>' +
                 esc(dayLabel(date)) +
-                '</span></label>',
+                '</span></label>' +
+                (locked.includes(date)
+                  ? '<button type="button" class="roster-link" data-do="published-lesson" ' +
+                    coords +
+                    ' data-date="' +
+                    date +
+                    '" aria-label="Open roster for ' +
+                    esc(dayLabel(date)) +
+                    '">Open roster</button>'
+                  : ''),
             )
             .join('');
           return (
@@ -2503,9 +3196,9 @@
             '"><summary><span><strong>' +
             esc(member.name) +
             '</strong><small>' +
-            member.dates.length +
+            includedCount +
             ' of ' +
-            group.dates.length +
+            scheduled.length +
             ' dates</small></span><span class="pc-status' +
             (member.replied ? ' pc-confirmed' : '') +
             '">' +
@@ -2513,13 +3206,15 @@
             '</span></summary><fieldset class="pc-dates"><legend>Expected dates for ' +
             esc(member.name) +
             '</legend>' +
-            dates +
+            (dates || '<span class="muted">No lessons scheduled.</span>') +
             '</fieldset><div class="pc-member-actions"><button type="button" class="btn small" data-do="skip"' +
             coords +
             ' data-focus-key="skip-' +
             key +
-            '">' +
-            (member.dates.length ? 'Skip ' + monthName(month) : 'Restore usual dates') +
+            '"' +
+            (scheduled.length && !bulkWouldChangeLockedDate ? '' : ' disabled') +
+            '>' +
+            (includedCount ? 'Skip ' + monthName(month) : 'Restore usual dates') +
             '</button><button type="button" class="btn small' +
             (member.replied ? '' : ' primary') +
             '" data-do="reply"' +
@@ -2528,60 +3223,80 @@
             key +
             '">' +
             (member.replied ? 'Mark as awaiting reply' : 'Confirm student dates') +
-            '</button></div></details>'
-          );
-        }
-
-        function bookedCourtRows(group, groupIndex) {
-          const rows = group.dates
-            .map((date) => {
-              const expected = group.members.filter((member) => member.dates.includes(date)).length;
-              const needed = Math.ceil(expected / db.settings.perCourt);
-              const booked = group.bookedCourts?.[date] || 0;
-              const key = 'court-' + groupIndex + '-' + date;
-              return (
-                '<form data-form="court" data-group="' +
-                groupIndex +
-                '" data-date="' +
-                date +
-                '" class="pc-court-row">' +
-                '<label for="' +
-                key +
-                '"><strong>' +
-                esc(dayLabel(date)) +
-                '</strong><small>' +
-                countLabel(expected, 'student') +
-                ' expected · ' +
-                countLabel(needed, 'court') +
-                ' needed · ' +
-                booked +
-                ' booked</small></label>' +
-                '<input id="' +
-                key +
-                '" name="count" type="number" aria-label="Booked courts on ' +
-                esc(dayLabel(date)) +
-                '" min="0" step="1" required value="' +
-                booked +
-                '"><button type="submit" data-focus-key="save-' +
-                key +
-                '" class="btn small" aria-label="Save booked courts for ' +
-                esc(dayLabel(date)) +
-                '">Save</button></form>'
-              );
-            })
-            .join('');
-          return (
-            '<details class="pc-member" data-key="courts-' +
-            groupIndex +
-            '"><summary><strong>Booked courts</strong></summary>' +
-            '<p class="muted pc-booking-note">Record a booking you have already made. This does not reserve a court or confirm student dates.</p>' +
-            rows +
+            '</button></div>' +
+            (locked.length
+              ? '<small class="muted">Manage paid places, trials, attendance and moves from the lesson on the calendar.</small>'
+              : '') +
             '</details>'
           );
         }
 
+        function draftCourts(group, groupIndex, date) {
+          const venue = group.template.venue;
+          const selected = group.courtNumbers?.[date] || [];
+          const coords = `data-group="${groupIndex}" data-date="${date}"`;
+          const key = `courts-${groupIndex}-${date}`;
+          const numbersForm = `<form class="pc-add-member" data-form="court" ${coords}>
+              <label>Booked court numbers at ${esc(venue)}
+                <input name="numbers" value="${selected.join(', ')}" placeholder="e.g. 17, 18"
+                  pattern=" *[1-9][0-9]{0,8}( *, *[1-9][0-9]{0,8})* *"
+                  title="Enter positive court numbers separated by commas."
+                  aria-describedby="${key}-format">
+                <small id="${key}-format">Separate court numbers with commas.</small>
+              </label><button type="submit" class="btn small" data-focus-key="${key}-save">Save courts</button>
+            </form>`;
+          const knownNumbers = availableCourtNumbers(venue);
+          if (!knownNumbers.length) return numbersForm;
+          const choices = [...new Set([...knownNumbers, ...selected])]
+            .sort((a, b) => a - b)
+            .map(
+              (number) => `<label class="pc-check">
+              <input type="checkbox" data-do="draft-court" ${coords} data-focus-key="${key}-${number}"
+                value="${number}" ${selected.includes(number) ? 'checked' : ''}>Court ${number}
+            </label>`,
+            )
+            .join('');
+          return `<fieldset class="pc-dates"><legend>Booked courts at ${esc(venue)}</legend>${choices}</fieldset>
+            <details class="assignment-more" data-key="${key}-edit"><summary>Enter court numbers</summary>${numbersForm}</details>`;
+        }
+
+        function lessonDateRow(group, groupIndex, date) {
+          const skipped = group.skippedDates?.includes(date);
+          const expected = group.members.filter((member) => member.dates.includes(date)).length;
+          const courts = courtSummary(group.courtNumbers?.[date] || []);
+          const locked = lessonHasHistory(group.originals?.[date]);
+          const key = `lesson-${groupIndex}-${date}`;
+          return `<details class="pc-member" data-key="${key}">
+            <summary><span><strong>${esc(dayLabel(date))}</strong><small>${skipped ? 'Skipped' : countLabel(expected, 'student') + ' · ' + courts}</small></span></summary>
+            ${skipped ? '' : draftCourts(group, groupIndex, date)}
+            <div class="pc-member-actions">${
+              locked
+                ? `<small>Use Lesson options for a lesson with recorded bookings.</small>
+              <button type="button" class="btn small" data-do="published-lesson" data-group="${groupIndex}" data-date="${date}">Open published lesson</button>`
+                : `<button type="button" class="btn small"
+              data-do="skip-lesson" data-group="${groupIndex}" data-date="${date}" data-focus-key="${key}-skip">
+              ${skipped ? 'Undo' : 'Skip lesson'}</button>`
+            }
+            ${skipped ? '<small>Not included in this month’s plan.</small>' : ''}
+            </div></details>`;
+        }
+
+        function draftLessonDates(group, groupIndex) {
+          const rows = group.dates.map((date) => lessonDateRow(group, groupIndex, date)).join('');
+          return `<details class="pc-member" data-key="lessons-${groupIndex}">
+            <summary><span><strong>Lesson dates</strong><small>Record courts or skip a lesson</small></span></summary>
+            <div class="pc-members">${rows}</div></details>`;
+        }
+
         function draftGroup(group, groupIndex, month) {
-          const confirmed = group.members.filter((member) => member.replied).length;
+          const expected = studentsWithScheduledDates(group);
+          const tracked = expected.filter((member) => typeof member.replied === 'boolean');
+          const confirmed = tracked.filter((member) => member.replied).length;
+          const progress = tracked.length
+            ? confirmed + ' confirmed · ' + (tracked.length - confirmed) + ' awaiting reply'
+            : expected.length
+              ? 'No replies recorded'
+              : 'No replies needed';
           return (
             '<details class="pc-card" data-key="group-' +
             groupIndex +
@@ -2592,20 +3307,32 @@
             ' · ' +
             esc(displayTime(group.template.start)) +
             ' · ' +
-            countLabel(group.dates.length, 'lesson') +
+            countLabel(scheduledDates(group).length, 'lesson') +
             '</small></span><span class="pc-summary-count">' +
-            confirmed +
-            ' confirmed · ' +
-            (group.members.length - confirmed) +
-            ' awaiting reply</span></summary><div class="pc-members">' +
+            progress +
+            '</span></summary><div class="pc-members">' +
+            draftLessonDates(group, groupIndex) +
+            '<details class="pc-member" data-key="students-' +
+            groupIndex +
+            '"><summary><span><strong>Students</strong><small>' +
+            countLabel(group.members.length, 'student') +
+            '</small></span></summary><div class="pc-members">' +
             (group.members
               .map((member, memberIndex) =>
                 memberRow(group, member, groupIndex, memberIndex, month),
               )
               .join('') || '<p class="muted">No usual students in this class.</p>') +
-            bookedCourtRows(group, groupIndex) +
-            '</div></details>'
+            '</div></details></div></details>'
           );
+        }
+
+        function saveDraftCourts(month, group, date, numbers) {
+          group.courtNumbers ??= {};
+          group.courtNumbers[date] = [...new Set(numbers)].sort((a, b) => a - b);
+          persist();
+          planning(month);
+          document.getElementById('screenStatus').textContent =
+            'Booked courts saved for ' + dayLabel(date) + '.';
         }
 
         function planning(month) {
@@ -2615,6 +3342,7 @@
           }
           const plan = db.plans[month];
           const confirmed = plan.status === 'confirmed';
+          const revising = Boolean(plan.publishedPlan);
           const title = confirmed ? monthLabel(month) + ' plan' : 'Plan ' + monthLabel(month);
           const groups = confirmed
             ? publishedClasses(month, plan)
@@ -2629,17 +3357,36 @@
             '</h1><p class="muted">' +
             (confirmed
               ? 'Confirmed lessons on your calendar.'
-              : 'Review each class and record the dates students confirm.') +
-            '</p></div><span class="pc-state">' +
-            (confirmed ? 'Confirmed' : 'Draft · saved') +
-            '</span></div>' +
+              : revising
+                ? 'Your published lessons stay on the calendar until you confirm these changes.'
+                : 'Review each class and record the dates students confirm.') +
+            '</p></div><div class="row"><span class="pc-state">' +
+            (confirmed ? 'Confirmed' : revising ? 'Changes · draft saved' : 'Draft · saved') +
+            '</span>' +
+            (confirmed
+              ? '<button type="button" class="btn" data-do="reopen">Re-open plan</button>'
+              : '') +
+            '</div></div>' +
             carryoverNote(month) +
             '<div class="pc-cards">' +
             groups +
             '</div>' +
-            (empty ? '<p class="notice">Add a regular class to start planning.</p>' : '') +
+            (empty
+              ? '<p class="notice">' +
+                (revising
+                  ? 'No regular lessons to edit in this plan.'
+                  : 'Add a regular class to start planning.') +
+                '</p>'
+              : '') +
+            (revising
+              ? '<p id="revisionProblem" role="alert" class="notice" tabindex="-1" hidden></p><button type="button" class="btn" data-do="discard-revision">Discard draft changes</button>'
+              : '') +
             (!confirmed && !empty
-              ? '<div class="pc-footer"><p class="muted">Confirmation adds lessons to your calendar. It does not bill students.</p>' +
+              ? '<div class="pc-footer"><p class="muted">' +
+                (revising
+                  ? 'Confirmation updates the published lessons. It does not bill students.'
+                  : 'Confirmation adds lessons to your calendar. It does not bill students.') +
+                '</p>' +
                 '<button class="btn primary" type="button" data-do="publish">Confirm ' +
                 monthName(month) +
                 '</button></div>'
@@ -2650,6 +3397,30 @@
               if (!target) return;
               const action = target.dataset.do;
               if (action === 'back') return showCalendar();
+              if (revising && action === 'published-lesson') {
+                const group = plan.classes[Number(target.dataset.group)];
+                const date = target.dataset.date;
+                const lesson = db.lessons.find(
+                  (item) => item.classId === group.template.id && item.date === date,
+                );
+                showDay(date);
+                if (lesson) openRoster(lesson.id);
+                return;
+              }
+              if (confirmed && action === 'reopen') return reopenPlan(month, plan);
+              if (revising && action === 'discard-revision') {
+                if (
+                  !window.confirm(
+                    'Discard these draft changes? Your published lessons will stay as they are.',
+                  )
+                )
+                  return;
+                db.plans[month] = plan.publishedPlan;
+                persist();
+                planning(month);
+                document.querySelector('.pc-heading h1').focus();
+                return;
+              }
               if (confirmed && action === 'late-reply') {
                 const member =
                   plan.classes[Number(target.dataset.group)].members[Number(target.dataset.member)];
@@ -2663,11 +3434,28 @@
                 return;
               }
               if (confirmed) return;
-              if (action === 'publish') return publish(month, plan);
+              if (action === 'publish') return confirmMonthlyPlan(month, plan, target);
               const group = plan.classes[Number(target.dataset.group)];
+              if (action === 'skip-lesson') {
+                const date = target.dataset.date;
+                group.skippedDates ??= [];
+                const restore = group.skippedDates.includes(date);
+                if (restore)
+                  group.skippedDates = group.skippedDates.filter((item) => item !== date);
+                else group.skippedDates.push(date);
+                persist();
+                planning(month);
+                document.getElementById('screenStatus').textContent =
+                  group.template.title +
+                  ' on ' +
+                  dayLabel(date) +
+                  (restore ? ' restored.' : ' skipped.');
+                return;
+              }
               const member = group.members[Number(target.dataset.member)];
               if (action === 'skip') {
-                member.dates = member.dates.length ? [] : [...group.dates];
+                const hasDates = scheduledDates(group).some((date) => member.dates.includes(date));
+                member.dates = hasDates ? [] : [...group.dates];
                 member.replied = true;
               } else if (action === 'reply') {
                 member.replied = !member.replied;
@@ -2677,7 +3465,21 @@
             },
             change(event) {
               const target = event.target;
-              if (confirmed || target.dataset.do !== 'date') return;
+              if (confirmed) return;
+              if (target.dataset.do === 'draft-court') {
+                const fieldset = target.closest('fieldset');
+                const numbers = Array.from(fieldset.querySelectorAll('input:checked'), (input) =>
+                  Number(input.value),
+                );
+                saveDraftCourts(
+                  month,
+                  plan.classes[Number(target.dataset.group)],
+                  target.dataset.date,
+                  numbers,
+                );
+                return;
+              }
+              if (target.dataset.do !== 'date') return;
               const member =
                 plan.classes[Number(target.dataset.group)].members[Number(target.dataset.member)];
               if (target.checked) member.dates.push(target.value);
@@ -2690,13 +3492,9 @@
               const form = event.target;
               if (confirmed || form.dataset.form !== 'court' || !form.reportValidity()) return;
               const group = plan.classes[Number(form.dataset.group)];
-              if (!group.bookedCourts) group.bookedCourts = {};
-              group.bookedCourts[form.dataset.date] = form.elements.count.valueAsNumber;
-              persist();
-              planning(month);
-              const status = document.getElementById('screenStatus');
-              if (status)
-                status.textContent = 'Booked courts saved for ' + dayLabel(form.dataset.date) + '.';
+              const value = form.elements.numbers.value.trim();
+              const numbers = value ? value.split(',').map(Number) : [];
+              saveDraftCourts(month, group, form.dataset.date, numbers);
             },
           });
         }
@@ -2733,7 +3531,16 @@
             esc(template.venue) +
             '</small></span><span class="pc-summary-count">' +
             countLabel(template.students.length, 'student') +
-            '</span></summary><div class="pc-members"><h2>Usual students</h2><ul class="pc-usual">' +
+            '</span></summary><div class="pc-members"><details class="pc-member" data-key="usual-coaches-' +
+            index +
+            '"><summary><span><strong>Usual teaching coaches</strong><small>' +
+            (template.coaches.map(esc).join(', ') || 'None set') +
+            '</small></span></summary><form data-form="usual-coaches" data-class="' +
+            index +
+            '"><fieldset class="d-coach-select"><legend>Who normally teaches this class?</legend>' +
+            teachingCoachChoices(template.coaches) +
+            '</fieldset><button type="submit" class="btn small">Save usual coaches</button></form></details>' +
+            '<h2>Usual students</h2><ul class="pc-usual">' +
             members +
             '</ul><form data-form="member" data-class="' +
             index +
@@ -2764,7 +3571,7 @@
 
         function regulars(create = false, message = '') {
           const body =
-            '<div class="pc-heading"><div><h1 tabindex="-1">Regular classes</h1><p class="muted">Usual times, venues and students for new monthly plans.</p></div>' +
+            '<div class="pc-heading"><div><h1 tabindex="-1">Regular classes</h1><p class="muted">Usual times, venues, coaches and students for new monthly plans.</p></div>' +
             (!create
               ? '<button class="btn primary" type="button" data-do="new">Add regular class</button>'
               : '') +
@@ -2800,6 +3607,15 @@
               event.preventDefault();
               const form = event.target;
               const field = new FormData(form);
+              if (form.dataset.form === 'usual-coaches') {
+                const group = db.templates[Number(form.dataset.class)];
+                group.coaches = field.getAll('coach');
+                persist();
+                return regulars(
+                  false,
+                  'Usual coaches saved for new plans. Existing lessons and drafts are unchanged.',
+                );
+              }
               if (form.dataset.form === 'member') {
                 const group = db.templates[Number(form.dataset.class)];
                 const name = String(field.get('name')).trim();
@@ -2839,7 +3655,6 @@
                   venue,
                   students: [],
                   coaches: [],
-                  courts: 0,
                 });
                 persist();
                 const fresh = regulars(
@@ -2881,14 +3696,14 @@
           return;
         db = seedSample();
         displayedMonth = monthKey(TODAY);
-        selectedDate = TODAY;
+        selectedDate = SAMPLE_DAY;
         persist();
         showCalendar();
         document.getElementById('screenStatus').textContent = 'Sample data reset.';
       });
       drawCalendarShell();
       renderCalendar();
-      renderDay(TODAY);
+      renderDay(selectedDate);
     </script>
   </body>
 </html>

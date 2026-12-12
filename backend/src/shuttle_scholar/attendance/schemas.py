@@ -48,6 +48,9 @@ class MoveRequest(RosterRequest):
     target_lesson_id: Annotated[str, StringConstraints(min_length=1, max_length=64)]
     target_version: PositiveNumber
     same_week: bool = False
+    target_month: (
+        Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")] | None
+    ) = None
 
 
 class MoveOption(BaseModel):
