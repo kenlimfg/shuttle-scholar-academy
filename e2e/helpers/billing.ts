@@ -175,7 +175,7 @@ export async function openBillingMonth(page: Page, month: string): Promise<void>
   await page.getByLabel('Month', { exact: true }).fill(month);
   await page.getByLabel('Month', { exact: true }).press('Tab');
   expect((await responsePromise).status()).toBe(200);
-  await expect(page.getByRole('button', { name: 'Generate charges', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Prepare bills', exact: true })).toBeEnabled();
 }
 
 export async function generateCharges(page: Page, month: string): Promise<BillingMonth> {
@@ -184,7 +184,7 @@ export async function generateCharges(page: Page, month: string): Promise<Billin
       new URL(response.url()).pathname === `/api/v1/billing/${month}/generate` &&
       response.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: 'Generate charges', exact: true }).click();
+  await page.getByRole('button', { name: 'Prepare bills', exact: true }).click();
   const response: Response = await responsePromise;
   expect(response.status()).toBe(200);
   const payload: unknown = await response.json();

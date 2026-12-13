@@ -40,6 +40,7 @@ import {
   InvalidPendingPaymentError,
   PendingPaymentStore,
 } from '../../data-access/pending-payment-store';
+import { BillDescription, describeBill, paymentAmount } from './bill-message';
 
 enum BillingLoadStatus {
   Loading = 'loading',
@@ -66,6 +67,34 @@ interface CurrencyBalance {
   readonly amount: number;
 }
 
+interface BillGroup {
+  readonly label: string;
+  readonly bills: readonly Bill[];
+}
+
+interface AwaitingStudent {
+  readonly id: string;
+  readonly name: string;
+}
+
+interface PaymentMessage {
+  readonly billId: string;
+  readonly text: string;
+}
+
+function groupByStudentCurrency<T extends Pick<Bill, 'student_id' | 'currency'>>(
+  records: readonly T[],
+): ReadonlyMap<string, readonly T[]> {
+  const accounts: Map<string, T[]> = new Map();
+  for (const record of records) {
+    const key: string = `${record.currency}:${record.student_id}`;
+    const account: T[] | undefined = accounts.get(key);
+    if (account) account.push(record);
+    else accounts.set(key, [record]);
+  }
+  return accounts;
+}
+
 @Component({
   selector: 'app-billing',
   templateUrl: './billing.html',
@@ -84,17 +113,110 @@ export class Billing {
   private readSubscription: Subscription | null = null;
   protected readonly loadStatus: typeof BillingLoadStatus = BillingLoadStatus;
   protected readonly frequency: typeof BillingFrequency = BillingFrequency;
+  protected readonly paymentAmount: typeof paymentAmount = paymentAmount;
   protected readonly selectedMonth: WritableSignal<string> = signal(
     this.entryLesson?.month ?? inject(WorkspaceNavigation).calendarMonth() ?? this.currentMonth(),
   );
   protected readonly status: WritableSignal<BillingLoadStatus> = signal(BillingLoadStatus.Loading);
   protected readonly data: WritableSignal<BillingResponse | null> = signal(null);
-  protected readonly heldBookings: Signal<number> = computed(
-    (): number =>
+  protected readonly preparationHint: Signal<string | null> = computed((): string | null => {
+    const confirmed: readonly BillingBooking[] =
       this.data()?.bookings.filter(
-        (booking: BillingBooking): boolean => booking.awaiting_reply === true,
-      ).length ?? 0,
+        (booking: BillingBooking): boolean => booking.charge_id === null && !booking.awaiting_reply,
+      ) ?? [];
+    if (!confirmed.length) return null;
+    const count: string =
+      confirmed.length === 1
+        ? '1 confirmed booking is'
+        : `${confirmed.length} confirmed bookings are`;
+    const action: string = confirmed.some(
+      (booking: BillingBooking): boolean => booking.pricing_issue !== null,
+    )
+      ? 'Review the prices in Booking details before preparing bills.'
+      : 'Choose Prepare bills to update the amounts.';
+    return `${count} not yet billed. ${action}`;
+  });
+  protected readonly awaitingStudents: Signal<readonly AwaitingStudent[]> = computed(
+    (): readonly AwaitingStudent[] => {
+      const names: Map<string, AwaitingStudent> = new Map();
+      for (const booking of this.data()?.bookings ?? []) {
+        if (booking.awaiting_student_reply ?? booking.awaiting_reply)
+          names.set(booking.student_id, { id: booking.student_id, name: booking.student_name });
+      }
+      return Array.from(names.values()).sort((a: AwaitingStudent, b: AwaitingStudent): number =>
+        a.name.localeCompare(b.name),
+      );
+    },
   );
+  protected readonly sharedFeesOnHold: Signal<boolean> = computed(
+    (): boolean =>
+      this.data()?.bookings.some(
+        (booking: BillingBooking): boolean =>
+          booking.awaiting_reply === true && booking.fee_scope === FeeScope.Lesson,
+      ) ?? false,
+  );
+  private readonly carryoversByAccount: Signal<ReadonlyMap<string, readonly AvailableCarryover[]>> =
+    computed((): ReadonlyMap<string, readonly AvailableCarryover[]> =>
+      groupByStudentCurrency(this.data()?.carryovers ?? []),
+    );
+  private readonly reviewReasons: Signal<ReadonlyMap<string, string>> = computed(
+    (): ReadonlyMap<string, string> => {
+      const data: BillingResponse | null = this.data();
+      const reasons: Map<string, string> = new Map();
+      if (!data) return reasons;
+      const unprepared: ReadonlyMap<string, readonly BillingBooking[]> = groupByStudentCurrency(
+        data.bookings.filter(
+          (booking: BillingBooking): boolean =>
+            booking.charge_id === null && booking.billing_frequency === BillingFrequency.Monthly,
+        ),
+      );
+      for (const bill of data.bills) {
+        if (bill.billing_frequency !== BillingFrequency.Monthly) continue;
+        const bookings: readonly BillingBooking[] =
+          unprepared.get(`${bill.currency}:${bill.student_id}`) ?? [];
+        const reason: string | null = this.preparationReason(bill, bookings);
+        if (reason) reasons.set(bill.id, reason);
+      }
+      return reasons;
+    },
+  );
+  protected readonly billGroups: Signal<readonly BillGroup[]> = computed(
+    (): readonly BillGroup[] => {
+      const due: Bill[] = [];
+      const review: Bill[] = [];
+      const paid: Bill[] = [];
+      for (const bill of this.data()?.bills ?? []) {
+        if (this.quoteBlockReason(bill)) review.push(bill);
+        else if (bill.balance_minor > 0) due.push(bill);
+        else paid.push(bill);
+      }
+      const groups: BillGroup[] = [{ label: 'To pay', bills: due }];
+      if (review.length) groups.push({ label: 'Needs review', bills: review });
+      if (paid.length) groups.push({ label: 'Paid', bills: paid });
+      return groups;
+    },
+  );
+  protected readonly canPrepare: Signal<boolean> = computed((): boolean => {
+    const data: BillingResponse | null = this.data();
+    if (!data) return false;
+    return (
+      data.bookings.some((booking: BillingBooking): boolean => !booking.awaiting_reply) ||
+      data.bills.some((bill: Bill): boolean => this.hasDeductibleCarryover(bill))
+    );
+  });
+  private readonly descriptions: Signal<ReadonlyMap<string, BillDescription>> = computed(
+    (): ReadonlyMap<string, BillDescription> => {
+      const response: BillingResponse | null = this.data();
+      return new Map(
+        response?.bills.map((bill: Bill): [string, BillDescription] => [
+          bill.id,
+          describeBill(bill, response.business_timezone),
+        ]),
+      );
+    },
+  );
+  private latestCopy: PaymentMessage | null = null;
+  protected readonly fallbackMessage: WritableSignal<PaymentMessage | null> = signal(null);
   protected readonly saving: WritableSignal<boolean> = signal(false);
   protected readonly stale: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
@@ -162,6 +284,7 @@ export class Billing {
   protected loadMonth(): void {
     if (this.saving()) return;
     this.readSubscription?.unsubscribe();
+    this.clearMessage();
     this.error.set(null);
     this.notice.set(null);
     this.data.set(null);
@@ -190,24 +313,81 @@ export class Billing {
   }
 
   protected generate(): void {
-    if (!this.canEdit()) return;
+    if (!this.canEdit() || !this.canPrepare()) return;
     this.mutate(
       this.api.generate(this.selectedMonth(), this.includeCourtCosts()),
-      'Charges generated for eligible bookings. Existing charges and receipts have been kept.',
+      'Bills prepared. Eligible carried lessons have been deducted. No payment was recorded.',
     );
   }
 
-  protected carryoversFor(bill: Bill): readonly AvailableCarryover[] {
+  protected quoteBlockReason(bill: Bill): string | null {
+    return this.reviewReasons().get(bill.id) ?? null;
+  }
+
+  private preparationReason(bill: Bill, unprepared: readonly BillingBooking[]): string | null {
+    if (
+      unprepared.some(
+        (booking: BillingBooking): boolean =>
+          (booking.awaiting_student_reply ?? booking.awaiting_reply) === true,
+      )
+    )
+      return 'Waiting for date confirmations on this monthly bill.';
+    if (unprepared.some((booking: BillingBooking): boolean => booking.awaiting_reply === true))
+      return 'A confirmed shared lesson is waiting for other students to reply.';
+    if (unprepared.some((booking: BillingBooking): boolean => booking.pricing_issue !== null))
+      return 'Review the booking price, then prepare bills.';
+    if (unprepared.length) return 'Prepare bills to include all confirmed bookings.';
+    return this.hasDeductibleCarryover(bill) ? 'Prepare bills to deduct the carried lesson.' : null;
+  }
+
+  private hasDeductibleCarryover(bill: Bill): boolean {
     return (
-      this.data()?.carryovers?.filter(
+      bill.billing_frequency === BillingFrequency.Monthly &&
+      this.carryoversFor(bill).some(
         (credit: AvailableCarryover): boolean =>
-          credit.student_id === bill.student_id && credit.currency === bill.currency,
-      ) ?? []
+          credit.apply_on_prepare === true && credit.amount_minor <= bill.balance_minor,
+      )
     );
+  }
+
+  protected billSummary(bill: Bill): string {
+    return this.descriptions().get(bill.id)?.summary ?? '';
+  }
+
+  protected canQuote(bill: Bill): boolean {
+    return this.canEdit() && bill.balance_minor > 0 && this.quoteBlockReason(bill) === null;
+  }
+
+  protected async copyMessage(bill: Bill): Promise<void> {
+    const text: string | undefined = this.descriptions().get(bill.id)?.message;
+    if (!text || !this.canQuote(bill)) return;
+    const message: PaymentMessage = { billId: bill.id, text };
+    this.latestCopy = message;
+    this.fallbackMessage.set(null);
+    this.notice.set(null);
+    try {
+      await navigator.clipboard.writeText(text);
+      if (this.latestCopy === message)
+        this.notice.set(`Message for ${bill.student_name} copied. No payment recorded.`);
+    } catch {
+      if (this.latestCopy !== message) return;
+      this.fallbackMessage.set(message);
+      this.notice.set('Select and copy the message below. No payment recorded.');
+    }
+  }
+
+  private clearMessage(): void {
+    this.latestCopy = null;
+    this.fallbackMessage.set(null);
+  }
+
+  protected carryoversFor(bill: Bill): readonly AvailableCarryover[] {
+    return this.carryoversByAccount().get(`${bill.currency}:${bill.student_id}`) ?? [];
   }
 
   protected applyCarryover(bill: Bill, credit: AvailableCarryover): void {
     if (!this.canEdit() || bill.balance_minor < credit.amount_minor) return;
+    this.clearMessage();
     this.saving.set(true);
     this.error.set(null);
     this.notice.set(null);
@@ -290,10 +470,8 @@ export class Billing {
     this.advancedBills.set(expanded);
   }
 
-  protected markPaid(bill: Bill, event: Event): void {
-    const checkbox: HTMLInputElement = event.target as HTMLInputElement;
-    checkbox.checked = bill.balance_minor === 0;
-    if (!this.canEdit() || bill.balance_minor <= 0) return;
+  protected markPaid(bill: Bill): void {
+    if (!this.canQuote(bill)) return;
     this.beginPayment({
       kind: PaymentKind.Settlement,
       billId: bill.id,
@@ -457,6 +635,7 @@ export class Billing {
   }
 
   private sendPayment(attempt: PaymentAttempt): void {
+    this.clearMessage();
     this.saving.set(true);
     this.error.set(null);
     this.notice.set(null);
@@ -515,6 +694,7 @@ export class Billing {
   }
 
   private mutate(request: Observable<BillingResponse>, notice: string): void {
+    this.clearMessage();
     this.saving.set(true);
     this.error.set(null);
     this.notice.set(null);

@@ -26,6 +26,7 @@ from shuttle_scholar.persistence.models import (
 )
 from shuttle_scholar.planning.domain import LessonClock
 from shuttle_scholar.reconciliation.domain import EntitlementStatus
+from shuttle_scholar.reconciliation.ledger import EVENT_APPEND_ORDER
 from shuttle_scholar.reconciliation.schemas import (
     AdvanceNoticeOptions,
     AdvanceNoticeRequest,
@@ -383,29 +384,11 @@ class ReconciliationService(OwnerCatalogAccess):
             raise CatalogConflict(
                 "Choose this student's bill in the same currency in a later month."
             )
-        detail = self.billing.read_bill(bill.id)
-        if detail.balance_minor < entitlement.amount_minor:
+        if not self.billing.try_apply_carryover(entitlement, bill, request.note):
             raise CatalogConflict("The later bill must have enough balance for the whole credit.")
-        remaining = entitlement.amount_minor
-        for charge in detail.charges:
-            amount = min(remaining, charge.balance_minor)
-            if amount:
-                self.session.add(
-                    CreditAllocationRecord(
-                        id=str(uuid4()),
-                        business_id=self.business_id,
-                        entitlement_id=entitlement.id,
-                        charge_id=charge.id,
-                        amount_minor=amount,
-                        is_active=True,
-                    )
-                )
-                remaining -= amount
-        entitlement.status = EntitlementStatus.CREDIT_APPLIED.value
-        entitlement.target_bill_id = bill.id
-        entitlement.version += 1
-        bill.version += 1
-        return self._finish(entitlement, "credit_applied", request.note)
+        result = self._response(entitlement)
+        self.commit()
+        return result
 
     def reverse(self, entitlement_id: str, request: ReconciliationRequest) -> EntitlementResponse:
         entitlement = self._entitlement(entitlement_id, request.version)
@@ -509,18 +492,7 @@ class ReconciliationService(OwnerCatalogAccess):
         self, entitlement: LessonEntitlementRecord, action: str, note: str, *, commit: bool = True
     ) -> EntitlementResponse:
         self.session.flush()
-        self.session.add(
-            ReconciliationEventRecord(
-                id=str(uuid4()),
-                business_id=self.business_id,
-                entitlement_id=entitlement.id,
-                action=action,
-                note=note,
-                actor_id=self.actor_id,
-                replacement_participant_id=entitlement.replacement_participant_id,
-                target_bill_id=entitlement.target_bill_id,
-            )
-        )
+        self.billing.ledger.record_event(entitlement, action, note, self.actor_id)
         self.session.flush()
         result = self._response(entitlement)
         if commit:
@@ -573,7 +545,7 @@ class ReconciliationService(OwnerCatalogAccess):
                 ReconciliationEventRecord.business_id == self.business_id,
                 ReconciliationEventRecord.entitlement_id == row.id,
             )
-            .order_by(ReconciliationEventRecord.created_at, ReconciliationEventRecord.id)
+            .order_by(EVENT_APPEND_ORDER)
         )
         return EntitlementResponse(
             id=row.id,

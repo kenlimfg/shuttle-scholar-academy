@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en-SG">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>January billing · Shuttle Scholar</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font:
+          100%/1.5 Inter,
+          'Segoe UI',
+          system-ui,
+          sans-serif;
+        color: #18392f;
+        background: #f5f6ef;
+        --green: #164d3c;
+        --muted: #53685d;
+        --rule: #d6dfd3;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      header {
+        border-bottom: 1px solid var(--rule);
+        background: white;
+      }
+      .bar,
+      main {
+        width: min(100% - 2rem, 52rem);
+        margin-inline: auto;
+      }
+      .bar {
+        min-height: 4rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+      }
+      .brand {
+        font-size: 1.15rem;
+        font-weight: 750;
+        letter-spacing: -0.04em;
+      }
+      .sample {
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+      main {
+        padding-block: clamp(1.5rem, 5vw, 3rem);
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(1.85rem, 5vw, 2.6rem);
+        line-height: 1.15;
+        letter-spacing: -0.045em;
+      }
+      .month {
+        margin-top: 0.3rem;
+        color: var(--muted);
+        font-size: 1.1rem;
+      }
+      section {
+        margin-top: 1.75rem;
+      }
+      h2 {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 0.55rem;
+        font-size: 1.15rem;
+      }
+      h2 span {
+        font-size: 0.87rem;
+        color: var(--muted);
+        font-weight: 500;
+      }
+      .list {
+        border: 1px solid var(--rule);
+        border-radius: 0.8rem;
+        background: white;
+        overflow: hidden;
+      }
+      article {
+        padding: 1.1rem 1.25rem;
+      }
+      article + article {
+        border-top: 1px solid var(--rule);
+      }
+      .line {
+        display: flex;
+        align-items: baseline;
+        gap: 1rem;
+        justify-content: space-between;
+      }
+      h3 {
+        font-size: 1.1rem;
+      }
+      .amount {
+        font-size: 1.25rem;
+        color: var(--green);
+        font-variant-numeric: tabular-nums;
+      }
+      .summary,
+      .empty {
+        color: var(--muted);
+      }
+      .summary {
+        margin-top: 0.15rem;
+      }
+      .empty {
+        padding: 1rem 1.25rem;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        margin-top: 0.85rem;
+      }
+      button,
+      textarea {
+        font: inherit;
+      }
+      button {
+        min-height: 2.75rem;
+        padding: 0.48rem 0.9rem;
+        border-radius: 0.5rem;
+        border: 1px solid #a5b9ab;
+        background: white;
+        color: var(--green);
+        cursor: pointer;
+        font-weight: 600;
+      }
+      button:hover {
+        background: #eff3e8;
+      }
+      .primary {
+        background: var(--green);
+        color: white;
+        border-color: var(--green);
+      }
+      .primary:hover {
+        background: #103e30;
+      }
+      :focus-visible {
+        outline: 3px solid #41855e;
+        outline-offset: 3px;
+      }
+      .message {
+        margin-top: 0.9rem;
+        padding: 0.8rem 1rem;
+        background: #f2f6ec;
+        border-radius: 0.5rem;
+      }
+      .message label {
+        font-weight: 650;
+      }
+      .message textarea {
+        display: block;
+        width: 100%;
+        min-height: 6em;
+        margin-top: 0.45rem;
+        border: 1px solid var(--rule);
+        border-radius: 0.25rem;
+        padding: 0.5rem;
+        background: white;
+        color: inherit;
+      }
+      .feedback:empty {
+        margin: 0;
+      }
+      .feedback:not(:empty) {
+        margin-top: 1rem;
+        padding: 0.65rem 0.9rem;
+        background: #e6efdf;
+        border-radius: 0.5rem;
+      }
+      footer {
+        margin-top: 1.5rem;
+      }
+      footer button {
+        border: 0;
+        background: transparent;
+        padding-inline: 0;
+        text-decoration: underline;
+      }
+      @media (max-width: 34rem) {
+        article {
+          padding: 0.9rem;
+        }
+        .bar,
+        main {
+          width: calc(100% - 1.5rem);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <span class="brand">Shuttle Scholar</span><span class="sample">Fictional billing demo</span>
+      </div>
+    </header>
+    <main>
+      <h1>Monthly billing</h1>
+      <p class="month">January 2027</p>
+      <p class="feedback" id="feedback" role="status"></p>
+      <section aria-labelledby="due-heading">
+        <h2 id="due-heading" tabindex="-1">To pay <span id="due-count"></span></h2>
+        <div class="list" id="due"></div>
+      </section>
+      <section aria-labelledby="waiting-heading">
+        <h2 id="waiting-heading">Awaiting dates <span id="waiting-count"></span></h2>
+        <div class="list" id="waiting"></div>
+      </section>
+      <section aria-labelledby="paid-heading">
+        <h2 id="paid-heading">Paid <span id="paid-count"></span></h2>
+        <div class="list" id="paid"></div>
+      </section>
+      <footer><button type="button" id="reset">Reset example</button></footer>
+    </main>
+    <template id="student-row">
+      <article>
+        <div class="line">
+          <h3></h3>
+          <strong class="amount"></strong>
+        </div>
+        <p class="summary"></p>
+      </article>
+    </template>
+    <template id="bill-actions">
+      <div class="actions">
+        <button type="button" class="primary copy">Copy message</button>
+        <button type="button" class="record">Mark paid</button>
+      </div>
+      <div class="message" hidden>
+        <label>Message to copy<textarea readonly></textarea></label>
+      </div>
+    </template>
+    <script>
+      // These are prepared January bills at the same S$65 rate as the carried lesson.
+      const fee = 65;
+      const students = [
+        { name: 'Ken', dates: 4, carried: 1, received: 0 },
+        { name: 'Maya', dates: 2, carried: 0, received: 0 },
+        { name: 'Chloe', dates: null, carried: 0, received: 0 },
+        { name: 'Alex', dates: 4, carried: 0, received: 260 },
+      ];
+      const feedback = document.querySelector('#feedback');
+
+      function paymentMessage(student, balance) {
+        const booking = `Hi ${student.name}, you’re booked for ${student.dates} Tuesdays in January.`;
+        if (student.carried === 1) {
+          return `${booking} One is covered by your December payment, so the amount to transfer is S$${balance}. Thanks!`;
+        }
+        return `${booking} The amount to transfer is S$${balance}. Thanks!`;
+      }
+
+      async function copyMessage(panel, message, name) {
+        const field = panel.querySelector('textarea');
+        field.value = message;
+        panel.hidden = false;
+        try {
+          await navigator.clipboard.writeText(message);
+          if (panel.isConnected)
+            feedback.textContent = `Message for ${name} copied. No payment recorded.`;
+        } catch {
+          if (!panel.isConnected) return;
+          field.focus();
+          field.select();
+          feedback.textContent = 'Select and copy the message below. No payment recorded.';
+        }
+      }
+
+      function renderBills() {
+        const groups = {
+          due: document.querySelector('#due'),
+          waiting: document.querySelector('#waiting'),
+          paid: document.querySelector('#paid'),
+        };
+        for (const group of Object.values(groups)) group.replaceChildren();
+        for (const student of students) {
+          const row = document
+            .querySelector('#student-row')
+            .content.firstElementChild.cloneNode(true);
+          row.querySelector('h3').textContent = student.name;
+          const summary = row.querySelector('.summary');
+          if (student.dates === null) {
+            summary.textContent = 'January dates not yet confirmed.';
+            groups.waiting.append(row);
+            continue;
+          }
+          const lessonsToPay = student.dates - student.carried;
+          const balance = lessonsToPay * fee - student.received;
+          const parts = [`${student.dates} Tuesdays confirmed`];
+          if (student.carried) parts.push(`${student.carried} already paid in December`);
+          const amount = row.querySelector('.amount');
+          if (balance === 0) {
+            amount.textContent = `S$${student.received} received`;
+            groups.paid.append(row);
+          } else {
+            if (student.carried) parts.push(`${lessonsToPay} to pay`);
+            amount.textContent = `S$${balance} to pay`;
+            row.append(document.querySelector('#bill-actions').content.cloneNode(true));
+            row
+              .querySelector('.copy')
+              .addEventListener('click', () =>
+                copyMessage(
+                  row.querySelector('.message'),
+                  paymentMessage(student, balance),
+                  student.name,
+                ),
+              );
+            row.querySelector('.record').addEventListener('click', () => {
+              student.received += balance;
+              renderBills();
+              feedback.textContent = `S$${balance} received from ${student.name}. Moved to Paid.`;
+              document.querySelector('#due-heading').focus();
+            });
+            groups.due.append(row);
+          }
+          summary.textContent = parts.join(' · ');
+        }
+        for (const [id, group] of Object.entries(groups)) {
+          document.querySelector(`#${id}-count`).textContent = group.childElementCount;
+        }
+        if (!groups.due.childElementCount) {
+          const empty = document.createElement('p');
+          empty.className = 'empty';
+          empty.textContent = 'No confirmed students have a balance to pay.';
+          groups.due.append(empty);
+        }
+      }
+      document.querySelector('#reset').addEventListener('click', () => location.reload());
+      renderBills();
+    </script>
+  </body>
+</html>

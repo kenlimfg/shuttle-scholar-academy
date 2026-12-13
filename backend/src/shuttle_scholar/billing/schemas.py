@@ -66,6 +66,7 @@ class BookingBilling(BaseModel):
     pricing_issue: str | None
     charge_id: str | None
     awaiting_reply: bool = False
+    awaiting_student_reply: bool = False
 
 
 class ChargeResponse(BaseModel):
@@ -107,6 +108,7 @@ class BillResponse(BaseModel):
     balance_minor: int
     charges: list[ChargeResponse]
     receipts: list[ReceiptResponse]
+    applied_carryovers: list[AvailableCarryover] = Field(default_factory=list)
 
 
 class BillingResponse(BaseModel):

@@ -160,9 +160,10 @@ test('uses one paid absence for a makeup, reverses it, then carries its credit t
     receipts: [],
   });
   await openBillingMonth(page, targetMonth);
-  await expect(page.locator(`[data-bill-id="${laterBill.id}"]`)).toContainText(
-    'Credit applied SGD 65.00',
-  );
+  const adjustedCard: Locator = page.locator(`[data-bill-id="${laterBill.id}"]`);
+  await expect(adjustedCard).toContainText('S$130 to pay');
+  await adjustedCard.getByRole('button', { name: 'Advanced', exact: true }).click();
+  await expect(adjustedCard).toContainText('Credit applied SGD 65.00');
   await openReconciliation(page, sourceMonth);
   await decisionCard(page, credited).locator('summary').click();
   await expect(decisionCard(page, credited)).toContainText('Carry paid absence into February');
@@ -234,7 +235,7 @@ test('retains a stale cancellation draft, cancels an unpaid charge, and restores
   await openBillingMonth(page, month);
   const card: Locator = page.locator(`[data-bill-id="${bill.id}"]`);
   await expect(card).toContainText('Settled with adjustments');
-  await expect(card.getByRole('checkbox', { name: /^Paid:/ })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Mark paid', exact: true })).toHaveCount(0);
   await openReconciliation(page, month);
   await reverseDecision(page, cancelled);
   expect(

@@ -1,11 +1,16 @@
 from datetime import timedelta
+from typing import cast
 from uuid import uuid4
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from shuttle_scholar.auth.api import SessionResponse
+from shuttle_scholar.persistence.database import Database
+from shuttle_scholar.persistence.models import ReconciliationEventRecord
 from tests.test_billing import Biller
 
 MONTH = "2080-01"
@@ -27,7 +32,7 @@ def change(
 
 
 def test_paid_and_unpaid_cancellation_is_atomic_repeatable_and_credit_stays_usable(
-    biller: Biller,
+    biller: Biller, application: FastAPI
 ) -> None:
     source = biller.planner.source(fee=6400)
     plan = biller.attendance.confirm(biller.planner.generate(MONTH))
@@ -58,27 +63,36 @@ def test_paid_and_unpaid_cancellation_is_atomic_repeatable_and_credit_stays_usab
     assert sum(charge.waived_minor for row in final_bills for charge in row.charges) == 6400
     carryovers = biller.read("2080-02").carryovers
     assert len(carryovers) == 1 and carryovers[0].amount_minor == 6400
+    # The approval was recorded before the host clock was corrected backwards.
+    database = cast(Database, application.state.database)
+    with database.session_factory.begin() as session:
+        approval = session.scalars(
+            select(ReconciliationEventRecord).where(
+                ReconciliationEventRecord.entitlement_id == carryovers[0].id
+            )
+        ).one()
+        approval.created_at += timedelta(days=1)
     destination_plan = biller.attendance.confirm(biller.planner.generate("2080-02"))
     later_bills = biller.detail(biller.generate("2080-02")).bills
     later = next(row for row in later_bills if row.student_id == first.student_id)
-    credit = biller.client.post(
-        f"/api/v1/reconciliation/{carryovers[0].id}/apply-credit",
-        headers=biller.catalog.headers,
-        json={
-            "version": carryovers[0].version,
-            "target_bill_id": later.id,
-            "bill_version": later.version,
-        },
-    )
-    assert credit.status_code == 200, credit.text
+    assert later.credited_minor == 6400
+    assert [row.id for row in later.applied_carryovers] == [carryovers[0].id]
     assert biller.attendance.read(destination_plan.lessons[0].id).lesson.participant_count == 2
     path = f"/api/v1/reconciliation/{carryovers[0].id}"
     restored = biller.client.post(
         f"{path}/reverse",
         headers=biller.catalog.headers,
-        json={"version": credit.json()["version"]},
+        json={"version": later.applied_carryovers[0].version},
     )
     assert restored.status_code == 200 and restored.json()["status"] == "available"
+    prepared = biller.detail(biller.generate("2080-02"))
+    assert all(row.credited_minor == 0 and not row.applied_carryovers for row in prepared.bills)
+    assert len(prepared.carryovers) == 1 and not prepared.carryovers[0].apply_on_prepare
+    assert [event["action"] for event in restored.json()["events"]] == [
+        "approved_paid",
+        "credit_applied",
+        "reversed",
+    ]
     target = biller.planner.request(
         "2080-02",
         "lessons",

@@ -94,7 +94,9 @@ Phone browser tests use an emulated viewport. A physical phone still needs the r
 
 **Other calendar journeys to keep visible:** Add a late student or trial to an existing lesson and see any resulting court or coach shortage. When recording payment from a lesson, make clear whether it settles just that lesson or the student's whole monthly bill.
 
-**Last-minute change in the five-Tuesday example:** If the student paid for all five but later cannot attend one, keep the original five-lesson bill. A same-week replacement uses that paid lesson with no extra charge. If the student declines the replacement, record one paid lesson carried from December into January. When reviewing January's bill, show January's available dates separately from the carried lesson. Whether it offsets one of those dates or remains a separately bookable makeup has not been explicitly confirmed.
+**Last-minute change in the five-Tuesday example (clarified 13 December 2026):** If a student paid for all five December Tuesdays but cannot attend one, the December bill stays paid. If no same-week replacement works and the student confirms four January Tuesdays, they attend all four but pay for only three. The carried lesson covers one January date; it is not also available for an extra makeup.
+
+**Monthly billing:** The coach messages each student individually with the amount to transfer. In **Billing → Prepare bills**, the four-Tuesday example at S$65 per lesson leaves **S$195** to request. **Copy message** copies the explanation for the coach to paste into WhatsApp; it neither sends the message nor marks the student paid. **Mark paid** is a separate action for when the transfer arrives. Students still **Awaiting dates** are listed separately. See the [billing guide](billing.md#recording-payment) for the working flow or try the standalone [January billing mock-up](mockups/coach-billing.html) with fictional bills.
 
 ### Questions raised during the initial calendar discussion
 

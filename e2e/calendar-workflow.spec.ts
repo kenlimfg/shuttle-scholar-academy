@@ -323,7 +323,7 @@ test('adds a student, moves a dated booking, marks attendance, and records payme
   expect(bill.charges[0].lesson_id).toBe(source.id);
   const paid: Locator = page
     .locator(`[data-bill-id="${bill.id}"]`)
-    .getByRole('checkbox', { name: /^Paid:/ });
+    .getByRole('button', { name: 'Mark paid', exact: true });
   const settlement: Promise<Response> = page.waitForResponse(
     (response: Response): boolean =>
       new URL(response.url()).pathname === `/api/v1/bills/${bill.id}/settle` &&
@@ -338,7 +338,9 @@ test('adds a student, moves a dated booking, marks attendance, and records payme
     received_minor: 3000,
     balance_minor: 0,
   });
-  await expect(paid).toBeChecked();
+  await expect(
+    page.getByRole('region', { name: /^Paid\b/ }).locator(`[data-bill-id="${bill.id}"]`),
+  ).toBeVisible();
   await returnToCalendar(page, month);
   await page.screenshot({
     path: testInfo.outputPath('calendar-completed-journey.png'),

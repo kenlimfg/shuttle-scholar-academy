@@ -1,6 +1,6 @@
 # Charges and receipts
 
-Owners can open **Billing** from a lesson or from **More tools** to review bookings, generate charges, and record receipts. Regular lessons require a confirmed plan. Published one-date lessons can be billed without confirming unrelated regular classes. Planning exclusions, closed dates, and unpublished regular lessons do not create charges. Attendance remains independent: an absence does not cancel a charge or create a credit, and payment does not mark a student present.
+Owners can open **Billing** from a lesson or from **More tools**. Choose the month and select **Prepare bills** to calculate what to request from each student. Monthly bills group that student's confirmed bookings by currency; after-lesson bills stay separate. Regular lessons require a confirmed plan. Published one-date lessons can be billed without confirming unrelated regular classes. Planning exclusions, closed dates, and unpublished regular lessons do not create charges. Attendance remains independent: an absence does not cancel a charge or create a credit, and payment does not mark a student present.
 
 ## Preparing bills
 
@@ -18,9 +18,11 @@ Whole-lesson fees are divided equally among the original eligible participants w
 
 ## Recording payment
 
-If a student has an available paid lesson carried from an earlier month, their later bill shows it separately from the amount owed. Opening the carryover shows the balance after applying it; **Apply credit to this bill** is an explicit deduction, never an automatic payment. It does not consume the credit merely by displaying it. A separate makeup remains possible until one of the two benefits has been used.
+Preparing a monthly bill deducts eligible paid lessons carried forward from an earlier month. For example, four January lessons at S$65 with one paid lesson carried from December leave **S$195 to pay**. All four January bookings remain on the calendar. The December receipt stays intact, and the deduction does not create a January cash receipt. Credits must belong to the student, use the same currency, and fit in full. Taking a makeup instead consumes the benefit once. A general missed-lesson approval without a carry-forward decision remains a manual choice.
 
-The **Paid** checkbox records a receipt for the bill's outstanding balance. For a monthly student this settles the combined monthly bill; for an after-lesson student it settles only that lesson. A zero balance needs no receipt. A balance cleared by a waiver or credit is labelled separately from a cash payment. The checkbox cannot erase a saved receipt by being unchecked.
+Under **To pay**, **Copy message** prepares a personal message with the amount to transfer. Paste it into the student's usual chat. If the browser cannot copy to the clipboard, select and copy the displayed text. This action neither sends the message nor changes the balance. **Awaiting dates** lists students whose replies are still needed; do not quote an unfinished monthly bill.
+
+When the transfer arrives, **Mark paid** records a receipt for the bill's outstanding balance. For a monthly student this settles the combined monthly bill; for an after-lesson student it settles only that lesson. A zero balance needs no receipt. A balance cleared by a waiver or credit is labelled separately from a cash payment.
 
 **Advanced** shows individual charges, receipts, allocations, amounts received, and remaining balances. Record a partial amount, with an optional note, and allocate it to outstanding charges. All received money must be allocated to that bill; overpayments and allocations exceeding a charge balance are rejected. Cross-student receipts and unapplied cash are outside P08.
 
@@ -39,7 +41,7 @@ Paths are relative to `/api/v1`. All billing routes require an owner session sco
 | Method/path | Body | Result |
 | --- | --- | --- |
 | GET `/billing?month=YYYY-MM` | None | Eligible original bookings, price issues, bills, charges, receipts, and allocations. |
-| POST `/billing/{month}/generate` | `{include_court_costs: boolean}` | Generate missing charges atomically and return the month's billing view. |
+| POST `/billing/{month}/generate` | `{include_court_costs: boolean}` | Prepare missing charges and eligible monthly carryover deductions atomically; return the month's billing view. |
 | PUT `/participants/{id}/billing` | `{version, billing_frequency, fee_amount_minor?}` | Override an uncharged original booking's billing arrangement. A null fee preserves the saved price. |
 | POST `/bills/{id}/settle` | `{request_key, version}` | Settle the outstanding bill balance and return the bill. |
 | POST `/bills/{id}/receipts` | `{request_key, version, amount_minor, note?, allocations?}` | Record a partial or full receipt; omitted allocations apply in charge order. |

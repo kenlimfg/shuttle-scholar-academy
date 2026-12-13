@@ -101,9 +101,9 @@ From an upcoming lesson’s roster, expand the student’s name and choose **Mov
 
 ## Charges and receipts
 
-Open **More tools → Billing**, choose a month, review the saved fees and billing preferences, and generate charges. Students awaiting a reply are not charged; a shared-fee group waits until all its included students have replied. Carried lessons are shown separately and never automatically deducted. Each monthly student has a combined bill; after-lesson students have a separate bill for each booking. Override an individual booking before charging when needed. Moving a booking retains one charge in its original month.
+Open **More tools → Billing**, choose a month, and select **Prepare bills**. Under **To pay**, each bill shows the amount to request, after eligible paid carryovers. Students still **Awaiting dates** are not charged for those bookings; a shared-fee group waits until everyone included has replied. Monthly students get a combined bill per currency; after-lesson bills stay separate. A moved booking keeps one charge in its original month.
 
-Use **Paid** to settle the relevant outstanding balance. **Advanced** shows individual charges and allocations and lets you record a partial receipt. Attendance remains separate from payment, and retries cannot record the same receipt twice. See the [billing details](docs/billing.md) for shared lesson fees, optional court costs, and correction boundaries.
+Use **Copy message** to paste an individual payment request into your usual chat. Only use **Mark paid** after the transfer arrives. **Advanced** shows charges and allocations and lets you record a partial receipt. Copying a message does not record payment or attendance, and retries cannot record the same receipt twice. See the [billing guide](docs/billing.md) for booking overrides, shared fees, court costs, and corrections.
 
 ## Missed lessons and figures
 

@@ -4,7 +4,9 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session
 
+from shuttle_scholar.auth.domain import SessionIdentity
 from shuttle_scholar.billing.domain import ChargePricing
 from shuttle_scholar.billing.schemas import (
     Allocation,
@@ -32,7 +34,9 @@ from shuttle_scholar.persistence.models import (
     BillRecord,
     BusinessRecord,
     ChargeRecord,
+    CreditAllocationRecord,
     LessonChangeRecord,
+    LessonEntitlementRecord,
     LessonParticipantRecord,
     LessonRecord,
     LessonResourceRecord,
@@ -41,6 +45,7 @@ from shuttle_scholar.persistence.models import (
     ReceiptRecord,
 )
 from shuttle_scholar.planning.domain import PlanningMonth, PlanStatus
+from shuttle_scholar.reconciliation.domain import EntitlementStatus
 from shuttle_scholar.reconciliation.ledger import ReconciliationLedger
 
 
@@ -49,6 +54,10 @@ class BookingSource:
     participant: LessonParticipantRecord
     lesson: LessonRecord
     plan: MonthlyPlanRecord
+
+    @property
+    def awaiting_student_reply(self) -> bool:
+        return not self.participant.reply_confirmed and not self.participant.operational_added
 
 
 @dataclass(frozen=True)
@@ -59,6 +68,11 @@ class PricedBooking:
 
 
 class BillingService(OwnerCatalogAccess):
+    def __init__(self, session: Session, identity: SessionIdentity) -> None:
+        super().__init__(session, identity)
+        self.actor_id = identity.user.id
+        self.ledger = ReconciliationLedger(session, self.business_id)
+
     def read_bill(self, bill_id: str) -> BillResponse:
         bill = self.session.get(BillRecord, (bill_id, self.business_id))
         if bill is None:
@@ -100,6 +114,7 @@ class BillingService(OwnerCatalogAccess):
                     pricing_issue=issue,
                     charge_id=charge.id if charge is not None else None,
                     awaiting_reply=charge is None and participant.id in awaiting,
+                    awaiting_student_reply=charge is None and source.awaiting_student_reply,
                 )
             )
         business = self.session.get(BusinessRecord, self.business_id)
@@ -122,7 +137,7 @@ class BillingService(OwnerCatalogAccess):
             business_timezone=plans.business_timezone if plans is not None else business.timezone,
             bookings=bookings,
             bills=[self._bill_response(bill) for bill in bills],
-            carryovers=ReconciliationLedger(self.session, self.business_id).available_before(month),
+            carryovers=self.ledger.available_before(month),
         )
 
     def generate(self, month: str, request: GenerateChargesRequest) -> BillingResponse:
@@ -164,11 +179,60 @@ class BillingService(OwnerCatalogAccess):
         for bill in changed_bills.values():
             bill.version += 1
         self.session.flush()
+        self._apply_monthly_carryovers(month)
         response = self.read(month)
         for bill_response in response.bills:
             ChargePricing.checked(bill_response.total_minor)
         self.commit()
         return response
+
+    def _apply_monthly_carryovers(self, month: str) -> None:
+        carryovers = [row for row in self.ledger.available_before(month) if row.apply_on_prepare]
+        if not carryovers:
+            return
+        monthly_bills = self.session.scalars(
+            select(BillRecord).where(
+                BillRecord.business_id == self.business_id,
+                BillRecord.month == month,
+                BillRecord.billing_frequency == BillingFrequency.MONTHLY.value,
+            )
+        )
+        by_student_currency = {(bill.student_id, bill.currency): bill for bill in monthly_bills}
+        for carryover in carryovers:
+            bill = by_student_currency.get((carryover.student_id, carryover.currency))
+            if bill is None:
+                continue
+            entitlement = self.session.get(
+                LessonEntitlementRecord, (carryover.id, self.business_id)
+            )
+            if entitlement is None:
+                raise CatalogNotFound("Missed-lesson decision not found.")
+            self.try_apply_carryover(entitlement, bill, "Included when preparing monthly bills.")
+
+    def try_apply_carryover(
+        self, entitlement: LessonEntitlementRecord, bill: BillRecord, note: str
+    ) -> bool:
+        detail = self._bill_response(bill)
+        if detail.balance_minor < entitlement.amount_minor:
+            return False
+        for allocation in self._allocations(detail, entitlement.amount_minor):
+            self.session.add(
+                CreditAllocationRecord(
+                    id=str(uuid4()),
+                    business_id=self.business_id,
+                    entitlement_id=entitlement.id,
+                    charge_id=allocation.charge_id,
+                    amount_minor=allocation.amount_minor,
+                    is_active=True,
+                )
+            )
+        entitlement.status = EntitlementStatus.CREDIT_APPLIED.value
+        entitlement.target_bill_id = bill.id
+        entitlement.version += 1
+        bill.version += 1
+        self.ledger.record_event(entitlement, "credit_applied", note, self.actor_id)
+        self.session.flush()
+        return True
 
     def override(self, participant_id: str, request: BookingBillingRequest) -> BillingResponse:
         participant = self.session.get(LessonParticipantRecord, (participant_id, self.business_id))
@@ -293,10 +357,10 @@ class BillingService(OwnerCatalogAccess):
 
     @staticmethod
     def _allocations(
-        bill: BillResponse, amount: int, request: SettlementRequest | ReceiptRequest
+        bill: BillResponse, amount: int, request: SettlementRequest | ReceiptRequest | None = None
     ) -> list[Allocation]:
-        balances = {charge.id: charge.balance_minor for charge in bill.charges}
         if isinstance(request, ReceiptRequest) and request.allocations is not None:
+            balances = {charge.id: charge.balance_minor for charge in bill.charges}
             for allocation in request.allocations:
                 if allocation.charge_id not in balances:
                     raise CatalogConflict("Choose charges belonging to this bill.")
@@ -363,11 +427,7 @@ class BillingService(OwnerCatalogAccess):
 
     @staticmethod
     def _awaiting_replies(roots: list[BookingSource]) -> set[str]:
-        awaiting = {
-            row.participant.id
-            for row in roots
-            if not row.participant.reply_confirmed and not row.participant.operational_added
-        }
+        awaiting = {row.participant.id for row in roots if row.awaiting_student_reply}
         # Freeze a shared fee only after its entire group has replied; otherwise early
         # charges would permanently set a split before the final participants are known.
         waiting_shared_lessons = {
@@ -521,7 +581,7 @@ class BillingService(OwnerCatalogAccess):
             by_receipt.setdefault(row.receipt_id, []).append(Allocation.model_validate(row))
         total = sum(row.amount_minor for row in charges)
         received = sum(row.amount_minor for row in receipts)
-        waivers, credits = ReconciliationLedger(self.session, self.business_id).adjustments()
+        waivers, credits = self.ledger.adjustments()
         waived = sum(waivers.get(row.id, 0) for row in charges)
         credited = sum(credits.get(row.id, 0) for row in charges)
         return BillResponse(
@@ -537,6 +597,7 @@ class BillingService(OwnerCatalogAccess):
             waived_minor=waived,
             credited_minor=credited,
             balance_minor=total - received - waived - credited,
+            applied_carryovers=self.ledger.applied_to(bill.id) if credited else [],
             charges=[
                 ChargeResponse(
                     id=row.id,

@@ -102,6 +102,8 @@ class AvailableCarryover(BaseModel):
     student_name: str
     lesson_title: str
     source_month: str
+    original_bill_month: str
     starts_at: datetime
     amount_minor: int
     currency: str
+    apply_on_prepare: bool = False
