@@ -64,6 +64,19 @@ class Reconciler:
         )
         return response
 
+    def carry_forward(self, candidate: ReconciliationCandidate) -> AttendanceResponse:
+        return self.biller.attendance.roster(
+            self.client.post(
+                f"/api/v1/participants/{candidate.participant_id}/advance-notice",
+                headers=self.headers,
+                json={
+                    "version": candidate.version,
+                    "bill_version": candidate.bill_version,
+                    "carry_over": True,
+                },
+            )
+        )
+
     def action(
         self, entitlement: EntitlementResponse, operation: str, **fields: object
     ) -> httpx.Response:
@@ -158,29 +171,24 @@ def test_unpaid_advance_notice_does_not_create_a_credit_or_change_the_bill(
 def test_restoring_notice_cannot_erase_a_consumed_credit(reconciler: Reconciler) -> None:
     candidate = reconciler.prepare()
     url = f"/api/v1/participants/{candidate.participant_id}"
-    saved = reconciler.biller.attendance.roster(
-        reconciler.client.post(
-            url + "/advance-notice",
-            headers=reconciler.headers,
-            json={
-                "version": candidate.version,
-                "bill_version": candidate.bill_version,
-                "carry_over": True,
-            },
-        )
-    )
+    saved = reconciler.carry_forward(candidate)
     entitlement = reconciler.read().entitlements[0]
-    later = reconciler.later_bill(candidate.student_id)
     carried = reconciler.biller.read("2027-01").carryovers
     assert [(row.id, row.student_id, row.amount_minor) for row in carried] == [
         (entitlement.id, candidate.student_id, 6500)
     ]
-    assert [item.id for item in reconciler.biller.read("2027-01").carryovers] == [entitlement.id]
-    applied = reconciler.entitlement(
-        reconciler.action(
-            entitlement, "apply-credit", target_bill_id=later.id, bill_version=later.version
-        )
-    )
+    assert carried[0].apply_on_prepare
+    assert reconciler.read().entitlements == [entitlement]
+    later = reconciler.later_bill(candidate.student_id)
+    assert later.total_minor == 26000 and later.balance_minor == 19500
+    assert [row.id for row in later.applied_carryovers] == [entitlement.id]
+    assert later.applied_carryovers[0].source_month == "2026-12"
+    assert later.applied_carryovers[0].original_bill_month == "2026-12"
+    assert reconciler.biller.read("2027-01").carryovers == []
+    applied = reconciler.read().entitlements[0]
+    assert [event.action for event in applied.events] == ["approved_paid", "credit_applied"]
+    assert applied.events[-1].target_bill_id == later.id
+    assert reconciler.biller.detail(reconciler.biller.generate("2027-01")).bills[0] == later
     blocked = reconciler.client.post(
         url + "/restore-place", headers=reconciler.headers, json={"version": saved.version}
     )
@@ -202,6 +210,7 @@ def test_paid_absence_carries_65_and_reduces_later_260_to_195_once(
     candidate = reconciler.prepare()
     entitlement = reconciler.entitlement(reconciler.approve(candidate))
     assert entitlement.status == "available" and entitlement.amount_minor == 6500
+    assert not reconciler.biller.read("2027-01").carryovers[0].apply_on_prepare
     assert reconciler.read().candidates == []
     assert reconciler.read("2030-01").entitlements == [entitlement]
     assert reconciler.approve(candidate).status_code == 409
@@ -231,6 +240,74 @@ def test_paid_absence_carries_65_and_reduces_later_260_to_195_once(
     paid = reconciler.biller.bill(reconciler.biller.pay(saved, "remaining"))
     assert paid.balance_minor == 0 and paid.received_minor == 19500
     assert sum(row.received_minor for row in reconciler.biller.read().bills) == 26000
+
+
+@pytest.mark.parametrize("receipt,expected_credit", [(1000, 6500), (24000, 0)])
+def test_reprepare_existing_month_uses_only_whole_carryovers_and_keeps_receipts(
+    reconciler: Reconciler, receipt: int, expected_credit: int
+) -> None:
+    candidate = reconciler.prepare()
+    biller = reconciler.biller
+    original = biller.read().bills[0]
+    later = reconciler.later_bill(candidate.student_id)
+    partial = biller.bill(biller.pay(later, "january-partial", amount_minor=receipt))
+    reconciler.carry_forward(candidate)
+    before = biller.read("2027-01")
+    assert before.bills[0] == partial and len(before.carryovers) == 1
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        prepared = list(pool.map(lambda _: biller.detail(biller.generate("2027-01")), range(2)))
+    assert prepared[0] == prepared[1]
+    bill = prepared[0].bills[0]
+    assert bill.receipts == partial.receipts and bill.received_minor == receipt
+    assert bill.credited_minor == expected_credit
+    assert bill.balance_minor == bill.total_minor - receipt - expected_credit
+    assert len(prepared[0].carryovers) == (0 if expected_credit else 1)
+    assert biller.read().bills[0].receipts == original.receipts
+
+
+def test_preparation_does_not_consume_carryover_on_after_lesson_bills(
+    reconciler: Reconciler,
+) -> None:
+    candidate = reconciler.prepare()
+    reconciler.carry_forward(candidate)
+    biller = reconciler.biller
+    biller.attendance.confirm(biller.planner.generate("2027-01"))
+    for booking in biller.read("2027-01").bookings:
+        if booking.student_id == candidate.student_id:
+            assert biller.override(booking, billing_frequency="after_lesson").status_code == 200
+    prepared = biller.detail(biller.generate("2027-01"))
+    student_bills = [bill for bill in prepared.bills if bill.student_id == candidate.student_id]
+    assert len(student_bills) == 4 and all(bill.balance_minor == 6500 for bill in student_bills)
+    assert all(not bill.applied_carryovers for bill in prepared.bills)
+    assert len(prepared.carryovers) == 1 and prepared.carryovers[0].apply_on_prepare
+
+
+def test_makeup_booked_before_preparation_leaves_the_other_january_lessons_at_full_price(
+    reconciler: Reconciler,
+) -> None:
+    candidate = reconciler.prepare()
+    reconciler.carry_forward(candidate)
+    carryover = reconciler.read().entitlements[0]
+    biller = reconciler.biller
+    plan = biller.attendance.confirm(
+        biller.planner.exclude_first(biller.planner.generate("2027-01"))
+    )
+    target = biller.attendance.read(plan.lessons[0].id)
+    makeup = reconciler.entitlement(
+        reconciler.action(
+            carryover,
+            "makeup",
+            target_lesson_id=target.lesson.id,
+            target_version=target.version,
+        )
+    )
+    prepared = biller.detail(biller.generate("2027-01"))
+    bill = next(row for row in prepared.bills if row.student_id == candidate.student_id)
+    assert len(bill.charges) == 3 and bill.balance_minor == bill.total_minor == 19500
+    assert bill.received_minor == bill.credited_minor == 0
+    assert not bill.applied_carryovers and not prepared.carryovers
+    assert reconciler.read().entitlements == [makeup]
 
 
 def test_unpaid_cancellation_waives_debt_without_creating_credit_and_can_reverse(
@@ -579,6 +656,8 @@ def test_preexisting_move_approves_the_terminal_absence_against_original_paid_ch
     entitlement = reconciler.entitlement(reconciler.approve(moved_candidate))
     assert entitlement.participant_id == moved_candidate.participant_id
     assert entitlement.amount_minor == 6500 and entitlement.charge_id == candidate.charge_id
+    carried = reconciler.biller.read("2027-02").carryovers[0]
+    assert carried.source_month == "2027-01" and carried.original_bill_month == "2026-12"
     target = reconciler.biller.attendance.read(target.lesson.id)
     assert reconciler.biller.attendance.mark(target, "present").status_code == 409
     another = reconciler.biller.attendance.read(

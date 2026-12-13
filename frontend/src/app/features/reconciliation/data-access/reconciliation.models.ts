@@ -63,12 +63,14 @@ export interface ReconciliationResponse {
 }
 
 export interface AvailableCarryover {
+  readonly apply_on_prepare?: boolean;
   readonly id: string;
   readonly version: number;
   readonly student_id: string;
   readonly student_name: string;
   readonly lesson_title: string;
   readonly source_month: string;
+  readonly original_bill_month?: string;
   readonly starts_at: string;
   readonly amount_minor: number;
   readonly currency: string;

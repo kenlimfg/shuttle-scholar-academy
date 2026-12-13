@@ -33,7 +33,8 @@ import {
   type BillingMonth,
   type BillingReceipt,
 } from './helpers/billing.js';
-import { CatalogCollection, readCatalogRecord } from './helpers/catalog.js';
+import { CatalogCollection, readCatalogRecord, sessionCsrfToken } from './helpers/catalog.js';
+import { generateBilling, reconciliationMonth } from './helpers/reconciliation.js';
 import {
   BillingFrequency,
   PlanningScenario,
@@ -56,8 +57,12 @@ function billCard(page: Page, bill: Bill): Locator {
   return page.locator(`[data-bill-id="${bill.id}"]`);
 }
 
-function paidCheckbox(page: Page, bill: Bill): Locator {
-  return billCard(page, bill).getByRole('checkbox', { name: /^Paid:/ });
+function markPaidButton(page: Page, bill: Bill): Locator {
+  return billCard(page, bill).getByRole('button', { name: 'Mark paid', exact: true });
+}
+
+function settledCard(page: Page, bill: Bill): Locator {
+  return page.getByRole('region', { name: /^Paid\b/ }).locator(`[data-bill-id="${bill.id}"]`);
 }
 
 async function expectNoHorizontalOverflow(page: Page): Promise<void> {
@@ -72,12 +77,83 @@ async function settleBill(page: Page, bill: Bill): Promise<Bill> {
       new URL(response.url()).pathname === `/api/v1/bills/${bill.id}/settle` &&
       response.request().method() === 'POST',
   );
-  await paidCheckbox(page, bill).click();
+  await markPaidButton(page, bill).click();
   const response: Response = await responsePromise;
   expect(response.status()).toBe(200);
   const payload: unknown = await response.json();
   return parseBill(payload);
 }
+
+test('prepares a monthly bill with a paid carryover, copies its net amount, and records only the transfer', async ({
+  page,
+}: Pick<PlaywrightTestArgs, 'page'>, testInfo: TestInfo): Promise<void> => {
+  test.setTimeout(90_000);
+  const fixture: PlanningFixture = await createPlanningFixture(page.request, testInfo);
+  const student: PlanningStudent = fixture.students[0];
+  const sourceMonth: string = reconciliationMonth(testInfo, '11');
+  const billMonth: string = reconciliationMonth(testInfo, '12');
+  const source: MonthlyPlan = await prepareBillingMonth(page.request, sourceMonth, fixture);
+  const missed: PlannedLesson = lessonsForSlot(source, fixture.slot.id)[0];
+  const original: Bill = billsForStudent(
+    await generateBilling(page.request, sourceMonth),
+    student.id,
+  )[0];
+  const headers: Record<string, string> = { 'X-CSRF-Token': await sessionCsrfToken(page.request) };
+  const settled: APIResponse = await page.request.post(`/api/v1/bills/${original.id}/settle`, {
+    headers,
+    data: { version: original.version, request_key: `monthly-carryover-${original.id}` },
+  });
+  expect(settled.status()).toBe(200);
+  const roster: AttendanceRoster = await readAttendanceRoster(page.request, missed.id);
+  const notice: APIResponse = await page.request.post(
+    `/api/v1/participants/${participantFor(missed, student.id).id}/advance-notice`,
+    {
+      headers,
+      data: {
+        version: roster.version,
+        bill_version: parseBill(await settled.json()).version,
+        carry_over: true,
+      },
+    },
+  );
+  expect(notice.status()).toBe(200);
+
+  await prepareBillingMonth(page.request, billMonth, fixture);
+  await openBillingMonth(page, billMonth);
+  const bill: Bill = billsForStudent(await generateCharges(page, billMonth), student.id)[0];
+  expect(bill).toMatchObject({
+    total_minor: 26000,
+    credited_minor: 6500,
+    balance_minor: 19500,
+    receipts: [],
+  });
+  expect(bill.charges).toHaveLength(4);
+  const card: Locator = billCard(page, bill);
+  await expect(card).toContainText('November');
+  await expect(card).toContainText('195');
+  // Exercise manual copy on LAN browsers without clipboard access.
+  await page.evaluate((): void => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined });
+  });
+  await card.getByRole('button', { name: 'Copy message', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: /message/i })).toHaveValue(/November.*195/s);
+  expect(billsForStudent(await readBillingMonth(page.request, billMonth), student.id)).toEqual([
+    bill,
+  ]);
+
+  const paid: Bill = await settleBill(page, bill);
+  expect(paid).toMatchObject({
+    total_minor: 26000,
+    credited_minor: 6500,
+    received_minor: 19500,
+    balance_minor: 0,
+  });
+  expect(paid.receipts).toHaveLength(1);
+  await expect(settledCard(page, paid)).toBeVisible();
+  await expect(settledCard(page, paid).getByRole('button', { name: 'Copy message' })).toHaveCount(
+    0,
+  );
+});
 
 test('bills four included snapshotted lessons, records a partial receipt, and settles independently of attendance', async ({
   page,
@@ -124,8 +200,8 @@ test('bills four included snapshotted lessons, records a partial receipt, and se
   ).toMatchObject({ recurring_slot_ids: [fixture.slot.id] });
 
   const card: Locator = billCard(page, bill);
-  await expect(card).toContainText('SGD 260.00');
-  await expect(paidCheckbox(page, bill)).not.toBeChecked();
+  await expect(card).toContainText('S$260 to pay');
+  await expect(markPaidButton(page, bill)).toBeEnabled();
   await card.getByRole('button', { name: 'Advanced', exact: true }).click();
   await card.getByRole('button', { name: 'Record partial payment', exact: true }).click();
   await page.getByLabel('Amount received (SGD)', { exact: true }).fill('100');
@@ -157,8 +233,8 @@ test('bills four included snapshotted lessons, records a partial receipt, and se
       { charge_id: bill.charges[1].id, amount_minor: 3500 },
     ]),
   );
-  await expect(paidCheckbox(page, bill)).not.toBeChecked();
-  await expect(card).toContainText('SGD 160.00');
+  await expect(markPaidButton(page, bill)).toBeEnabled();
+  await expect(card).toContainText('S$160 to pay');
   await expectNoHorizontalOverflow(page);
   await page.screenshot({
     path: testInfo.outputPath('billing-partial-receipt.png'),
@@ -171,7 +247,7 @@ test('bills four included snapshotted lessons, records a partial receipt, and se
   expect(
     paid.receipts.map((receipt: BillingReceipt): number => receipt.amount_minor).sort(),
   ).toEqual([10000, 16000]);
-  await expect(paidCheckbox(page, paid)).toBeChecked();
+  await expect(settledCard(page, paid)).toBeVisible();
   const beforeAttendance: AttendanceRoster = await readAttendanceRoster(
     page.request,
     firstLesson.id,
@@ -189,7 +265,7 @@ test('bills four included snapshotted lessons, records a partial receipt, and se
   expect(billsForStudent(await readBillingMonth(page.request, month), student.id)).toEqual([paid]);
   await page.reload();
   await openBillingMonth(page, month);
-  await expect(paidCheckbox(page, paid)).toBeChecked();
+  await expect(settledCard(page, paid)).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
 
@@ -254,7 +330,7 @@ test('honors a booking override and settles only the selected after-lesson balan
   expect(saved.filter((bill: Bill): boolean => bill.balance_minor === 0)).toEqual([paid]);
   expect(saved.filter((bill: Bill): boolean => bill.balance_minor === 6500)).toHaveLength(3);
   for (const unpaid of lessonBills.slice(1)) {
-    await expect(paidCheckbox(page, unpaid)).not.toBeChecked();
+    await expect(markPaidButton(page, unpaid)).toBeEnabled();
   }
   expect(
     attendanceFor(
@@ -289,7 +365,7 @@ test('retries a committed settlement after a lost response without recording ano
     },
     { times: 1 },
   );
-  await paidCheckbox(page, bill).click();
+  await markPaidButton(page, bill).click();
   await expect(page.getByRole('alert')).toBeVisible();
   const committed: Bill = billsForStudent(
     await readBillingMonth(page.request, month),
@@ -317,7 +393,7 @@ test('retries a committed settlement after a lost response without recording ano
   expect(billsForStudent(await readBillingMonth(page.request, month), student.id)).toEqual([
     committed,
   ]);
-  await expect(paidCheckbox(page, committed)).toBeChecked();
+  await expect(settledCard(page, committed)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Calendar', exact: true })).toBeEnabled();
   await expect(page.getByLabel('Month', { exact: true })).toBeEnabled();
   await expectNoHorizontalOverflow(page);

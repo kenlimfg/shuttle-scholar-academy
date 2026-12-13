@@ -79,8 +79,12 @@ def biller(client: TestClient, owner: SessionResponse) -> Biller:
     return Biller(client, owner)
 
 
-def test_awaiting_students_do_not_generate_charges_until_they_reply(biller: Biller) -> None:
+@pytest.mark.parametrize("fee_scope", ["student", "lesson"])
+def test_awaiting_students_do_not_generate_charges_until_they_reply(
+    biller: Biller, fee_scope: str
+) -> None:
     source = biller.planner.source(fee=6500)
+    biller.catalog.update("class-types", source.class_type, fee_scope=fee_scope)
     month = "2026-12"
     plan = biller.planner.generate(month)
     plan = biller.planner.plan(biller.planner.request(month, "confirm", {"version": plan.version}))
@@ -100,8 +104,14 @@ def test_awaiting_students_do_not_generate_charges_until_they_reply(biller: Bill
     )
     assert reply.status_code == 200, reply.text
     result = biller.detail(biller.generate(month))
-    assert [bill.student_id for bill in result.bills] == [confirmed]
-    assert all(row.awaiting_reply == (row.student_id != confirmed) for row in result.bookings)
+    assert all(
+        row.awaiting_student_reply == (row.student_id != confirmed) for row in result.bookings
+    )
+    if fee_scope == "lesson":
+        assert result.bills == [] and all(row.awaiting_reply for row in result.bookings)
+    else:
+        assert [bill.student_id for bill in result.bills] == [confirmed]
+        assert all(row.awaiting_reply == row.awaiting_student_reply for row in result.bookings)
 
 
 def test_four_snapshotted_lessons_total_260_and_generation_does_not_record_attendance(

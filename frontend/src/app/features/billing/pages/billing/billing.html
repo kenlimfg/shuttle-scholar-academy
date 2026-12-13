@@ -1,10 +1,5 @@
 <header class="page-heading">
-  <div>
-    <h1>Billing</h1>
-    <p class="page-copy">
-      Generate bills from confirmed bookings and record the payments you receive.
-    </p>
-  </div>
+  <h1>Billing</h1>
   <div class="field month-field">
     <label for="billing-month">Month</label>
     <input
@@ -80,253 +75,291 @@
   <button class="secondary-button" type="button" (click)="loadMonth()">Retry</button>
 </section>
 } @else if (data(); as current) {
-<section class="billing-toolbar" aria-label="Generate bills">
-  <div>
-    @if (heldBookings()) {
-    <p class="form-message">
-      {{ heldBookings() }} {{ heldBookings() === 1 ? 'booking is' : 'bookings are' }} waiting for
-      date confirmations. These bookings will not be billed yet.
-    </p>
-    }
-    <p class="field-help">
-      Monthly bills group a student's bookings. After-lesson bills keep each booking separate. Saved
-      fees and booking preferences apply.
-    </p>
-    <label class="checkbox-label"
-      ><input
+<section class="billing-toolbar" aria-label="Prepare bills">
+  <button
+    class="primary-button"
+    type="button"
+    [disabled]="!canEdit() || !canPrepare()"
+    (click)="generate()"
+  >
+    Prepare bills
+  </button>
+  <details class="billing-options">
+    <summary>Billing options</summary>
+    <label class="checkbox-label">
+      <input
         type="checkbox"
         [checked]="includeCourtCosts()"
         [disabled]="!canEdit()"
         (change)="includeCourtCosts.set(!includeCourtCosts())"
-      />Include confirmed court costs in shared lesson fees</label
-    >
-  </div>
-  <div class="toolbar-actions">
-    <button
-      class="primary-button"
-      type="button"
-      [disabled]="!canEdit() || current.bookings.length === heldBookings()"
-      (click)="generate()"
-    >
-      Generate charges
-    </button>
-    <button class="secondary-button" type="button" [disabled]="!canEdit()" (click)="loadMonth()">
-      Reload bills
-    </button>
-  </div>
-</section>
-
-<div class="section-heading">
-  <h2>Bills <span class="count">{{ current.bills.length }}</span></h2>
-  <div>
+      />Include confirmed court costs in shared lesson fees
+    </label>
     @for (balance of balances(); track balance.currency) {
     <p class="field-help">Outstanding {{ money(balance.amount, balance.currency) }}</p>
     }
-  </div>
-</div>
-@if (current.bills.length === 0) {
-<p class="state-panel">
-  {{ current.bookings.length > 0 ? 'No bills yet. Review the booking details, then generate
-  charges.' : 'No confirmed bookings to bill in this month. Prepare and confirm the month in Monthly
-  planning first.' }}
-</p>
-}
-<section class="bill-list" aria-label="Student bills">
-  @for (bill of current.bills; track bill.id) {
-  <article
-    class="bill-card"
-    [attr.data-bill-id]="bill.id"
-    [attr.aria-labelledby]="'bill-' + bill.id"
-  >
-    <div class="bill-heading">
-      <div>
-        <h3 [id]="'bill-' + bill.id">{{ bill.student_name }}</h3>
-        <p class="field-help">{{ billLabel(bill) }}</p>
-        @for (credit of carryoversFor(bill); track credit.id) {
-        <details class="carryover-review">
-          <summary>
-            Paid lesson carried from {{ credit.source_month }} · {{ money(credit.amount_minor,
-            credit.currency) }}
-          </summary>
-          <p>{{ credit.lesson_title }}. This credit has not been deducted.</p>
-          @if (bill.balance_minor >= credit.amount_minor) {
-          <p>
-            Applying it leaves {{ money(bill.balance_minor - credit.amount_minor, bill.currency) }}
-            due on this bill.
-          </p>
-          <button
-            class="secondary-button"
-            type="button"
-            [disabled]="!canEdit()"
-            (click)="applyCarryover(bill, credit)"
-          >
-            Apply credit to this bill
-          </button>
-          } @else {
-          <p>This bill cannot take the whole credit. It remains available.</p>
-          }
-        </details>
-        } @if (bill.billing_frequency === frequency.AfterLesson) {
-        <p class="field-help">{{ bill.charges[0].lesson_title }}</p>
-        }
-      </div>
-      <div class="bill-payment">
-        <strong class="balance">{{ money(bill.balance_minor, bill.currency) }}</strong>
-        <span class="field-help"
-          >{{ bill.balance_minor === 0 ? 'Balance settled' : 'Outstanding' }}</span
-        >
-        @if (bill.balance_minor === 0 && (bill.waived_minor > 0 || bill.credited_minor > 0)) {
-        <span class="field-help">Settled with adjustments</span>
-        } @else {
-        <label class="checkbox-label" [for]="'paid-' + bill.id">
-          <input
-            [id]="'paid-' + bill.id"
-            type="checkbox"
-            [checked]="bill.balance_minor === 0"
-            [disabled]="!canEdit() || bill.balance_minor === 0"
-            [attr.aria-label]="'Paid: ' + bill.student_name + ' — ' + billLabel(bill)"
-            (change)="markPaid(bill, $event)"
-          />Paid
-        </label>
-        }
-      </div>
-    </div>
-    <p class="field-help">
-      {{ bill.charges.length }} {{ bill.charges.length === 1 ? 'charge' : 'charges' }} · Total {{
-      money(bill.total_minor, bill.currency) }} · Received {{ money(bill.received_minor,
-      bill.currency) }} @if (bill.waived_minor > 0) { · Cancelled {{ money(bill.waived_minor,
-      bill.currency) }} } @if (bill.credited_minor > 0) { · Credit applied {{
-      money(bill.credited_minor, bill.currency) }} }
-    </p>
-    <button
-      class="secondary-button advanced-toggle"
-      type="button"
-      [attr.aria-expanded]="advancedBills().has(bill.id)"
-      [attr.aria-controls]="'advanced-' + bill.id"
-      [disabled]="pending()"
-      (click)="toggleAdvanced(bill.id)"
-    >
-      Advanced
+    <button class="secondary-button" type="button" [disabled]="!canEdit()" (click)="loadMonth()">
+      Reload bills
     </button>
-    @if (advancedBills().has(bill.id)) {
-    <div class="advanced-panel" [id]="'advanced-' + bill.id">
-      <h4>Charges and balances</h4>
-      <ul class="charge-list">
-        @for (charge of bill.charges; track charge.id) {
-        <li [attr.data-charge-id]="charge.id">
-          <div>
-            <strong>{{ charge.lesson_title }}</strong>
-            <p class="field-help">
-              {{ dateLabel(charge.starts_at) }} · Fee {{ money(charge.fee_amount_minor,
-              bill.currency) }} @if (charge.court_amount_minor > 0) { · Court costs {{
-              money(charge.court_amount_minor, bill.currency) }} }
-            </p>
-          </div>
-          <p class="field-help">
-            Charge {{ money(charge.amount_minor, bill.currency) }} · Received {{
-            money(charge.received_minor, bill.currency) }} · Balance {{ money(charge.balance_minor,
-            bill.currency) }} @if (charge.waived_minor > 0) { · Cancelled {{
-            money(charge.waived_minor, bill.currency) }} } @if (charge.credited_minor > 0) { ·
-            Credit applied {{ money(charge.credited_minor, bill.currency) }} }
-          </p>
-        </li>
+  </details>
+</section>
+
+@if (preparationHint(); as hint) {
+<p class="field-help">{{ hint }}</p>
+} @for (group of billGroups(); track group.label) { @if (group.bills.length || $first) {
+<section class="bill-list" [attr.aria-labelledby]="'bill-group-' + $index">
+  <h2 [id]="'bill-group-' + $index">
+    {{ group.label }} <span class="count">{{ group.bills.length }}</span>
+  </h2>
+  @if (group.bills.length === 0) {
+  <p class="state-panel">
+    @if (!current.bookings.length && !current.bills.length) { No confirmed bookings to bill in this
+    month. } @else { No bills ready to request. }
+  </p>
+  } @else {
+  <div class="bill-rows">
+    @for (bill of group.bills; track bill.id) { @let reviewReason = quoteBlockReason(bill);
+    <article
+      class="bill-card"
+      [attr.data-bill-id]="bill.id"
+      [attr.aria-labelledby]="'bill-heading-' + bill.id"
+    >
+      <div class="bill-heading">
+        <div>
+          <h3 [id]="'bill-heading-' + bill.id" tabindex="-1">{{ bill.student_name }}</h3>
+          @if (bill.billing_frequency === frequency.AfterLesson) {
+          <p class="field-help">{{ billLabel(bill) }} · {{ bill.charges[0].lesson_title }}</p>
+          }
+        </div>
+        @if (!reviewReason && bill.balance_minor === 0) { @if (bill.received_minor > 0) {
+        <strong class="balance"
+          >{{ paymentAmount(bill.received_minor, bill.currency) }} received</strong
+        >
+        } @else {
+        <strong class="balance">Nothing to pay</strong>
+        } } @else if (!reviewReason) {
+        <strong class="balance"
+          >{{ paymentAmount(bill.balance_minor, bill.currency) }} to pay</strong
+        >
         }
-      </ul>
-      <h4>Receipts</h4>
-      @if (bill.receipts.length === 0) {
-      <p class="field-help">No payments recorded.</p>
-      } @for (receipt of bill.receipts; track receipt.id) {
-      <section class="receipt" [attr.data-receipt-id]="receipt.id">
+      </div>
+      @if (reviewReason) {
+      <p class="field-help">{{ reviewReason }}</p>
+      } @else {
+      <p class="field-help">{{ billSummary(bill) }}</p>
+      } @if (!reviewReason && bill.balance_minor === 0 && (bill.waived_minor > 0 ||
+      bill.credited_minor > 0)) {
+      <p class="field-help">Settled with adjustments</p>
+      } @for (credit of carryoversFor(bill); track credit.id) {
+      <details class="carryover-review">
+        <summary>
+          Paid lesson carried from {{ credit.source_month }} · {{ money(credit.amount_minor,
+          credit.currency) }}
+        </summary>
+        <p>{{ credit.lesson_title }}. This credit has not been deducted.</p>
+        @if (bill.balance_minor >= credit.amount_minor) {
         <p>
-          <strong>{{ money(receipt.amount_minor, bill.currency) }}</strong> · {{
-          dateLabel(receipt.created_at) }}
+          Applying it leaves {{ money(bill.balance_minor - credit.amount_minor, bill.currency) }}
+          due on this bill.
         </p>
-        @if (receipt.note) {
-        <p class="field-help">{{ receipt.note }}</p>
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="!canEdit()"
+          (click)="applyCarryover(bill, credit)"
+        >
+          Apply credit to this bill
+        </button>
+        } @else {
+        <p>This bill cannot take the whole credit. It remains available.</p>
         }
-        <ul>
-          @for (allocation of receipt.allocations; track allocation.charge_id) {
-          <li>
-            {{ money(allocation.amount_minor, bill.currency) }} allocated to {{ chargeLabel(bill,
-            allocation.charge_id) }}
+      </details>
+      }
+      <div class="bill-actions">
+        @if (bill.balance_minor > 0 && !reviewReason) {
+        <button
+          class="primary-button"
+          type="button"
+          [disabled]="!canQuote(bill)"
+          (click)="copyMessage(bill)"
+        >
+          Copy message
+        </button>
+        <button
+          class="secondary-button"
+          type="button"
+          [id]="'paid-' + bill.id"
+          [disabled]="!canEdit()"
+          (click)="markPaid(bill)"
+        >
+          Mark paid
+        </button>
+        }
+        <button
+          class="advanced-toggle"
+          type="button"
+          [attr.aria-expanded]="advancedBills().has(bill.id)"
+          [attr.aria-controls]="'advanced-' + bill.id"
+          [disabled]="pending()"
+          (click)="toggleAdvanced(bill.id)"
+        >
+          Advanced
+        </button>
+      </div>
+      @if (fallbackMessage(); as fallback) { @if (fallback.billId === bill.id && bill.balance_minor
+      > 0 && !reviewReason) {
+      <div class="field copy-fallback">
+        <label [for]="'message-' + bill.id">Message to copy</label>
+        <textarea
+          #message
+          [id]="'message-' + bill.id"
+          readonly
+          (focus)="message.select()"
+          [value]="fallback.text"
+        ></textarea>
+      </div>
+      } } @if (advancedBills().has(bill.id)) {
+      <div class="advanced-panel" [id]="'advanced-' + bill.id">
+        <p class="field-help">
+          {{ billLabel(bill) }} · Total {{ money(bill.total_minor, bill.currency) }} · Received {{
+          money(bill.received_minor, bill.currency) }} @if (bill.waived_minor > 0) { · Cancelled {{
+          money(bill.waived_minor, bill.currency) }} } @if (bill.credited_minor > 0) { · Credit
+          applied {{ money(bill.credited_minor, bill.currency) }} }
+        </p>
+        <h4>Charges and balances</h4>
+        <ul class="charge-list">
+          @for (charge of bill.charges; track charge.id) {
+          <li [attr.data-charge-id]="charge.id">
+            <div>
+              <strong>{{ charge.lesson_title }}</strong>
+              <p class="field-help">
+                {{ dateLabel(charge.starts_at) }} · Fee {{ money(charge.fee_amount_minor,
+                bill.currency) }} @if (charge.court_amount_minor > 0) { · Court costs {{
+                money(charge.court_amount_minor, bill.currency) }} }
+              </p>
+            </div>
+            <p class="field-help">
+              Charge {{ money(charge.amount_minor, bill.currency) }} · Received {{
+              money(charge.received_minor, bill.currency) }} · Balance {{
+              money(charge.balance_minor, bill.currency) }} @if (charge.waived_minor > 0) { ·
+              Cancelled {{ money(charge.waived_minor, bill.currency) }} } @if (charge.credited_minor
+              > 0) { · Credit applied {{ money(charge.credited_minor, bill.currency) }} }
+            </p>
           </li>
           }
         </ul>
-      </section>
-      } @if (draft(); as receiptDraft) { @if (receiptDraft.billId === bill.id) {
-      <form
-        class="receipt-form"
-        aria-label="Record receipt"
-        (submit)="$event.preventDefault(); saveReceipt(bill)"
-      >
-        <fieldset [disabled]="busy() || attempt() !== null || stale()">
-          <legend>Record a payment</legend>
-          <div class="field-row">
-            <div class="field">
-              <label for="receipt-amount">Amount received ({{ bill.currency }})</label
-              ><input
-                id="receipt-amount"
-                inputmode="decimal"
-                [value]="receiptDraft.amount"
-                (input)="changeReceiptAmount($event)"
-              />
-            </div>
-            <div class="field">
-              <label for="receipt-note">Payment note</label
-              ><input
-                id="receipt-note"
-                maxlength="500"
-                [value]="receiptDraft.note"
-                (input)="changeReceiptNote($event)"
-              />
-            </div>
-          </div>
-          <label class="checkbox-label"
-            ><input
-              type="checkbox"
-              [checked]="receiptDraft.customAllocations"
-              (change)="changeAllocationMode($event)"
-            />Choose charge allocations</label
-          >
-          @if (receiptDraft.customAllocations) { @for (charge of bill.charges; track charge.id) {
-          @if (charge.balance_minor > 0) {
-          <div class="field allocation-field">
-            <label [for]="'allocation-' + charge.id"
-              >Allocate to {{ charge.lesson_title }} on {{ dateLabel(charge.starts_at) }}</label
-            ><input
-              [id]="'allocation-' + charge.id"
-              inputmode="decimal"
-              [value]="receiptDraft.allocations.get(charge.id) ?? ''"
-              (input)="changeAllocation(charge, $event)"
-            />
-            <p class="field-help">Up to {{ money(charge.balance_minor, bill.currency) }}</p>
-          </div>
-          } } } @else {
-          <p class="field-help">The payment will cover the earliest outstanding charges first.</p>
+        <h4>Receipts</h4>
+        @if (bill.receipts.length === 0) {
+        <p class="field-help">No payments recorded.</p>
+        } @for (receipt of bill.receipts; track receipt.id) {
+        <section class="receipt" [attr.data-receipt-id]="receipt.id">
+          <p>
+            <strong>{{ money(receipt.amount_minor, bill.currency) }}</strong> · {{
+            dateLabel(receipt.created_at) }}
+          </p>
+          @if (receipt.note) {
+          <p class="field-help">{{ receipt.note }}</p>
           }
-          <div class="form-actions">
-            <button class="primary-button" type="submit">Save receipt</button
-            ><button class="secondary-button" type="button" (click)="discardChanges()">
-              Discard changes
-            </button>
-          </div>
-        </fieldset>
-      </form>
-      } } @else if (bill.balance_minor > 0) {
-      <button
-        class="secondary-button"
-        type="button"
-        [disabled]="!canEdit()"
-        (click)="startReceipt(bill)"
-      >
-        Record partial payment
-      </button>
+          <ul>
+            @for (allocation of receipt.allocations; track allocation.charge_id) {
+            <li>
+              {{ money(allocation.amount_minor, bill.currency) }} allocated to {{ chargeLabel(bill,
+              allocation.charge_id) }}
+            </li>
+            }
+          </ul>
+        </section>
+        } @if (draft(); as receiptDraft) { @if (receiptDraft.billId === bill.id) {
+        <form
+          class="receipt-form"
+          aria-label="Record receipt"
+          (submit)="$event.preventDefault(); saveReceipt(bill)"
+        >
+          <fieldset [disabled]="busy() || attempt() !== null || stale()">
+            <legend>Record a payment</legend>
+            <div class="field-row">
+              <div class="field">
+                <label for="receipt-amount">Amount received ({{ bill.currency }})</label
+                ><input
+                  id="receipt-amount"
+                  inputmode="decimal"
+                  [value]="receiptDraft.amount"
+                  (input)="changeReceiptAmount($event)"
+                />
+              </div>
+              <div class="field">
+                <label for="receipt-note">Payment note</label
+                ><input
+                  id="receipt-note"
+                  maxlength="500"
+                  [value]="receiptDraft.note"
+                  (input)="changeReceiptNote($event)"
+                />
+              </div>
+            </div>
+            <label class="checkbox-label"
+              ><input
+                type="checkbox"
+                [checked]="receiptDraft.customAllocations"
+                (change)="changeAllocationMode($event)"
+              />Choose charge allocations</label
+            >
+            @if (receiptDraft.customAllocations) { @for (charge of bill.charges; track charge.id) {
+            @if (charge.balance_minor > 0) {
+            <div class="field allocation-field">
+              <label [for]="'allocation-' + charge.id"
+                >Allocate to {{ charge.lesson_title }} on {{ dateLabel(charge.starts_at) }}</label
+              ><input
+                [id]="'allocation-' + charge.id"
+                inputmode="decimal"
+                [value]="receiptDraft.allocations.get(charge.id) ?? ''"
+                (input)="changeAllocation(charge, $event)"
+              />
+              <p class="field-help">Up to {{ money(charge.balance_minor, bill.currency) }}</p>
+            </div>
+            } } } @else {
+            <p class="field-help">The payment will cover the earliest outstanding charges first.</p>
+            }
+            <div class="form-actions">
+              <button class="primary-button" type="submit">Save receipt</button
+              ><button class="secondary-button" type="button" (click)="discardChanges()">
+                Discard changes
+              </button>
+            </div>
+          </fieldset>
+        </form>
+        } } @else if (bill.balance_minor > 0) {
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="!canEdit()"
+          (click)="startReceipt(bill)"
+        >
+          Record partial payment
+        </button>
+        }
+      </div>
       }
-    </div>
+    </article>
     }
-  </article>
+  </div>
   }
 </section>
+} @if ($first && awaitingStudents().length) {
+<section class="bill-list" aria-labelledby="awaiting-heading">
+  <h2 id="awaiting-heading">
+    Awaiting dates <span class="count">{{ awaitingStudents().length }}</span>
+  </h2>
+  <p class="field-help">Waiting for these students to confirm their dates.</p>
+  <ul class="awaiting-list">
+    @for (student of awaitingStudents(); track student.id) {
+    <li>{{ student.name }}</li>
+    }
+  </ul>
+  @if (sharedFeesOnHold()) {
+  <p class="field-help">Shared lesson fees wait until everyone in that lesson has confirmed.</p>
+  }
+</section>
+} }
 
 <section class="booking-section" aria-label="Booking billing details">
   <button
@@ -356,7 +389,10 @@
         billing' : 'After-lesson billing' }}
       </p>
       @if (booking.awaiting_reply) {
-      <p class="field-help">Waiting for date confirmations before billing.</p>
+      <p class="field-help">
+        {{ booking.awaiting_student_reply === false ? 'Dates confirmed. Waiting for other replies
+        before splitting the lesson fee.' : 'Waiting for date confirmations before billing.' }}
+      </p>
       } @if (booking.pricing_issue) {
       <p class="form-message error-message">{{ booking.pricing_issue }}</p>
       } @else if (booking.amount_minor !== null) {

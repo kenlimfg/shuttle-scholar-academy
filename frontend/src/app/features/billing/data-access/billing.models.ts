@@ -19,6 +19,7 @@ export interface BillingBooking {
   readonly pricing_issue: string | null;
   readonly charge_id: string | null;
   readonly awaiting_reply?: boolean;
+  readonly awaiting_student_reply?: boolean;
 }
 
 export interface Charge {
@@ -65,6 +66,7 @@ export interface Bill {
   readonly balance_minor: number;
   readonly charges: readonly Charge[];
   readonly receipts: readonly Receipt[];
+  readonly applied_carryovers?: readonly AvailableCarryover[];
 }
 
 export interface BillingResponse {

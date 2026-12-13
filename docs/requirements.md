@@ -34,9 +34,9 @@ The coach records actual attendance. A student can move to another suitable less
 
 Each missed-lesson entitlement must be tracked once. Moving a booking, arranging a makeup, and applying a rollover deduction must not each create an independent benefit for the same original lesson. A makeup consumes the linked entitlement; a deduction consumes it instead. An unpaid cancelled charge must not manufacture a paid credit. Planning exclusions and closures must remain distinguishable from absences after a lesson was billed.
 
-Billing preference belongs to the student: monthly by default, with after-lesson billing and ad hoc overrides supported. The normal interface offers a simple paid checkbox. An Advanced view exposes amounts, partial payments, and outstanding balances. Marking attendance must not mark a bill paid, and marking payment must not mark attendance.
+Billing preference belongs to the student: monthly by default, with after-lesson billing and ad hoc overrides supported. The coach sees the amount to request, can copy an individual payment message, and uses **Mark paid** only after receiving the transfer. An Advanced view exposes amounts, partial payments, and outstanding balances. Marking attendance must not mark a bill paid, and marking payment must not mark attendance.
 
-Private doubles are provisionally priced at 100 per hour for the pair, excluding a court example of 40 per hour. Passing through that court cost gives a total charge of 140 and assumed equal shares of 70. These units, pass-through treatment, and equal allocation need coach confirmation. Each participant needs a separate payment checkbox even though they share the lesson.
+Private doubles are provisionally priced at 100 per hour for the pair, excluding a court example of 40 per hour. Passing through that court cost gives a total charge of 140 and assumed equal shares of 70. These units, pass-through treatment, and equal allocation need coach confirmation. Each student's share can be marked paid independently even though they share the lesson.
 
 ## Calendar and financial visibility
 

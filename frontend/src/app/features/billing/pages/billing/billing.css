@@ -1,73 +1,117 @@
 @import '../../../academy/ui/catalog.css';
 
+:host {
+  max-width: 62rem;
+  margin-inline: auto;
+}
+.page-heading {
+  align-items: baseline;
+}
 .month-field {
   min-width: 11rem;
   margin: 0;
 }
 .billing-toolbar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.5rem;
-  margin: 1.5rem 0 2rem;
-}
-.toolbar-actions {
-  display: flex;
+  align-items: start;
   flex-wrap: wrap;
-  gap: 0.65rem;
-  flex-shrink: 0;
+  gap: 0.5rem 1.25rem;
 }
-.section-heading,
+.billing-options summary,
+.carryover-review summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 600;
+  padding-block: 0.7rem;
+  font-size: 0.875rem;
+}
+.billing-options[open],
+.carryover-review[open] {
+  padding-bottom: 0.7rem;
+}
+.billing-options button {
+  margin-top: 0.6rem;
+}
 .bill-heading {
   display: flex;
   justify-content: space-between;
-  align-items: start;
-  gap: 1rem;
-}
-.section-heading {
   align-items: baseline;
-  margin-bottom: 1rem;
-}
-.section-heading h2 {
-  margin: 0;
-}
-.count {
-  margin-left: 0.4rem;
-  color: var(--text-secondary);
-  font-size: 1rem;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
 }
 .bill-list {
-  display: grid;
-  gap: 1rem;
+  margin-top: 1.75rem;
 }
-.bill-card {
-  min-width: 0;
-  padding: 1.4rem;
+.bill-list h2 {
+  margin: 0 0 0.55rem;
+  font-size: 1.15rem;
+}
+.count {
+  margin-left: 0.25rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+  font-size: 0.9rem;
+}
+.bill-rows,
+.awaiting-list {
   border: 1px solid var(--border);
   border-radius: 0.8rem;
   background: var(--surface);
 }
-.bill-card h3 {
-  margin: 0 0 0.4rem;
-  color: var(--green);
-  font-size: 1.2rem;
+.bill-card {
+  min-width: 0;
+  padding: 1rem 1.25rem;
   overflow-wrap: anywhere;
 }
-.bill-payment {
+.bill-card + .bill-card,
+.awaiting-list li + li {
+  border-top: 1px solid var(--border);
+}
+.awaiting-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.55rem 0 0;
+}
+.awaiting-list li {
+  padding: 0.8rem 1.25rem;
+  overflow-wrap: anywhere;
+}
+.bill-card h3 {
+  margin: 0;
+  color: var(--green);
+  font-size: 1.1rem;
+}
+.bill-actions {
   display: flex;
-  flex-direction: column;
-  align-items: end;
-  flex-shrink: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.7rem;
+  margin-top: 0.65rem;
 }
 .balance {
   color: var(--green);
   font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
 }
 .advanced-toggle {
-  margin-top: 1rem;
+  min-height: 2.75rem;
+  padding: 0.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--green);
+  font-size: 0.875rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.advanced-toggle:disabled {
+  opacity: 0.55;
+}
+.copy-fallback {
+  margin: 0.8rem 0 0;
 }
 .advanced-panel {
-  margin-top: 1.25rem;
+  margin-top: 0.8rem;
+  padding-top: 0.8rem;
   border-top: 1px solid var(--border);
 }
 h4 {
@@ -129,20 +173,8 @@ h4 {
 .form-message p {
   margin: 0 0 0.75rem;
 }
-@media (max-width: 45rem) {
-  .billing-toolbar {
-    align-items: start;
-    flex-direction: column;
-  }
-}
 @media (max-width: 30rem) {
   .bill-card {
     padding: 1rem;
-  }
-  .bill-heading {
-    flex-direction: column;
-  }
-  .bill-payment {
-    align-items: start;
   }
 }
